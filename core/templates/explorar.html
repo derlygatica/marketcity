@@ -1,0 +1,435 @@
+{% load l10n %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Explorar Locales y Ofertas | MarketCity</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #F8FAFC; color: #0F172A; font-family: system-ui, -apple-system, sans-serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased max-w-md mx-auto min-h-screen relative shadow-lg pb-24">
+
+    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
+        {% if request.user.is_authenticated %}
+        <div class="bg-slate-950/80 border-b border-slate-800 px-4 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+            <span class="text-slate-300 truncate">
+                👤 <strong class="text-white">{{ request.user.get_full_name|default:request.user.username }}</strong>
+            </span>
+            <div class="flex items-center gap-2.5 shrink-0">
+                <a href="{% url 'owner_dashboard' %}" class="text-cyan-400 hover:text-cyan-300 font-bold">Mi Panel</a>
+                {% if request.user.is_staff %}
+                <a href="/admin/" class="text-amber-300 hover:text-amber-200 font-bold">Admin</a>
+                {% endif %}
+                <form method="POST" action="{% url 'user_logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="text-rose-400 hover:text-rose-300 font-extrabold">Salir ⎋</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="px-4 py-3 flex items-center justify-between gap-2">
+            <a href="{% url 'explore_directory' %}" class="flex items-center gap-2">
+                <span class="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center font-black text-sm text-white shadow">M</span>
+                <div>
+                    <span class="text-sm font-black tracking-tight text-white">MARKET<span class="text-cyan-400">CITY</span></span>
+                    <p class="text-[10px] text-slate-400 leading-none">Directorio Hiperlocal en Vivo</p>
+                </div>
+            </a>
+
+            <div class="flex items-center gap-1.5">
+                <button type="button" onclick="activarMiRadarGPS(true)" id="btn-radar-gps"
+                        class="text-[11px] font-extrabold px-2.5 py-1.5 rounded-full border transition flex items-center gap-1
+                        {% if has_gps %}bg-emerald-500/20 text-emerald-300 border-emerald-500/40{% else %}bg-slate-800 hover:bg-slate-700 text-cyan-400 border-slate-700{% endif %}">
+                    <span>📍</span>
+                    <span id="gps-btn-label">{% if has_gps %}GPS Activo{% else %}Activar GPS{% endif %}</span>
+                </button>
+                {% if not request.user.is_authenticated %}
+                <a href="{% url 'owner_dashboard' %}" class="text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 rounded-full border border-slate-700">
+                    Iniciar Sesión
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <section class="bg-white border-b border-slate-200 px-4 pt-3.5 pb-3">
+        <form id="directory-filter-form" method="GET" action="{% url 'explore_directory' %}" class="space-y-2.5">
+            <input type="hidden" name="lat" id="input-user-lat" value="{{ user_lat }}">
+            <input type="hidden" name="lng" id="input-user-lng" value="{{ user_lng }}">
+            <input type="hidden" name="category" id="input-category" value="{{ category_filter }}">
+            <input type="hidden" name="open" id="input-open" value="{% if only_open %}1{% endif %}">
+
+            <div class="flex gap-2">
+                <div class="relative flex-1">
+                    <input type="text" name="q" value="{{ q }}"
+                           placeholder="¿Qué buscas hoy? (café, completos, clavos...)"
+                           class="w-full rounded-xl border border-slate-300 bg-slate-50 pl-3.5 pr-8 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-sky-600">
+                    {% if q %}
+                    <a href="{% url 'explore_directory' %}?lat={{ user_lat }}&lng={{ user_lng }}" class="absolute right-2.5 top-2.5 text-xs text-slate-400 font-bold">✕</a>
+                    {% endif %}
+                </div>
+
+                <select name="radius" onchange="aplicarRadioDistancia(this)"
+                        class="rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2.5 text-xs font-extrabold text-slate-700">
+                    <option value="" {% if not radius_km %}selected{% endif %}>Todo el barrio</option>
+                    <option value="1" {% if radius_km == '1' %}selected{% endif %}>Radio 1 km</option>
+                    <option value="2" {% if radius_km == '2' %}selected{% endif %}>Radio 2 km</option>
+                    <option value="5" {% if radius_km == '5' %}selected{% endif %}>Radio 5 km</option>
+                </select>
+
+                <button type="submit" class="bg-sky-600 hover:bg-sky-500 text-white font-extrabold px-3.5 py-2.5 rounded-xl text-xs shadow-sm">🔍</button>
+            </div>
+
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                <button type="button" onclick="toggleFiltroAbiertos()"
+                        class="shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold border transition
+                        {% if only_open %}bg-emerald-600 text-white border-emerald-600 shadow-sm{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                    🟢 Abiertos Ahora
+                </button>
+
+                <button type="button" onclick="seleccionarCategoriaUnica('')"
+                        class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition
+                        {% if not category_filter %}bg-slate-900 text-white border-slate-900 shadow-sm{% else %}bg-white text-slate-600 border-slate-200{% endif %}">
+                    Todos los rubros
+                </button>
+
+                {% if dynamic_categories %}
+                    {% for cat in dynamic_categories %}
+                    <button type="button" onclick="seleccionarCategoriaUnica('{{ cat.slug }}')"
+                            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition
+                            {% if category_filter == cat.slug %}bg-sky-600 text-white border-sky-600 shadow-sm{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                        {{ cat.icon }} {{ cat.name }}
+                    </button>
+                    {% endfor %}
+                {% else %}
+                    <button type="button" onclick="seleccionarCategoriaUnica('food_truck')"
+                            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition {% if category_filter == 'food_truck' %}bg-sky-600 text-white border-sky-600 shadow-sm{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                        🚚 Carritos / Food Trucks
+                    </button>
+                    <button type="button" onclick="seleccionarCategoriaUnica('cafeteria')"
+                            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition {% if category_filter == 'cafeteria' %}bg-sky-600 text-white border-sky-600 shadow-sm{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                        ☕ Cafeterías
+                    </button>
+                    <button type="button" onclick="seleccionarCategoriaUnica('bakery')"
+                            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition {% if category_filter == 'bakery' %}bg-sky-600 text-white border-sky-600 shadow-sm{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                        🥐 Panaderías
+                    </button>
+                    <button type="button" onclick="seleccionarCategoriaUnica('restaurant')"
+                            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition {% if category_filter == 'restaurant' %}bg-sky-600 text-white border-sky-600 shadow-sm{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                        🍽️ Picadas / Rest.
+                    </button>
+                    <button type="button" onclick="seleccionarCategoriaUnica('producer')"
+                            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition {% if category_filter == 'producer' %}bg-emerald-700 text-white border-emerald-700 shadow-sm{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                        🌱 Mercado Campesino
+                    </button>
+                {% endif %}
+            </div>
+        </form>
+    </section>
+
+    <main class="px-4 pt-4 space-y-5">
+
+        {% if active_promotions %}
+        <section>
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1">
+                    ⚡ Ofertas Flash y Rescate Cerca de Ti
+                </h2>
+                <span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">En vivo</span>
+            </div>
+
+            <div class="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                {% for promo in active_promotions %}
+                <a href="{% if promo.business.has_active_catalog %}{% url 'public_menu' promo.business.slug %}{% else %}{% url 'business_profile' promo.business.slug %}{% endif %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                   class="shrink-0 w-64 bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-3.5 shadow-sm hover:shadow transition flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-1 mb-1">
+                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-sky-100 text-sky-800">
+                                {{ promo.get_promo_type_display }}
+                            </span>
+                            <span class="text-[10px] font-black text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
+                                -{{ promo.discount_pct }}%
+                            </span>
+                        </div>
+                        <h3 class="font-extrabold text-sm text-slate-900 truncate">{{ promo.title }}</h3>
+                        <p class="text-[11px] font-bold text-slate-700 truncate mt-0.5">🏪 {{ promo.business.name }}</p>
+
+                        {% if promo.distance_label %}
+                        <p class="text-[10px] font-extrabold text-cyan-800 bg-white/80 border border-amber-200 rounded-lg px-2 py-0.5 mt-1.5 inline-block">
+                            📍 {{ promo.distance_label }} · 🚶 {{ promo.walk_mins }} min · 🚗 {{ promo.drive_mins }} min
+                        </p>
+                        {% endif %}
+                    </div>
+
+                    <div class="mt-2.5 pt-2 border-t border-amber-200/70 flex items-baseline justify-between gap-2">
+                        <div>
+                            {% if promo.business.has_active_prices %}
+                                <span class="text-base font-black text-emerald-700">${{ promo.promo_price }}</span>
+                                {% if promo.original_price %}
+                                <span class="text-[11px] text-slate-400 line-through ml-1">${{ promo.original_price }}</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-xs font-extrabold text-emerald-700">Ver oferta en ficha</span>
+                            {% endif %}
+                        </div>
+                        <span class="text-[10px] font-bold text-amber-900">⏳ Hasta {{ promo.valid_until|date:"H:i" }}</span>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <section class="space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">
+                    Comercios en tu Zona ({{ businesses|length }})
+                </h2>
+                {% if has_gps %}
+                <span class="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span> Ordenados por estado y GPS
+                </span>
+                {% endif %}
+            </div>
+
+            {% for b in businesses %}
+            {% with live=b.computed_live %}
+            <article class="bg-white rounded-2xl p-4 shadow-sm border {% if b.is_featured %}border-sky-400 ring-1 ring-sky-200{% else %}border-slate-200{% endif %} transition">
+                <div class="flex items-start justify-between gap-3">
+                    <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}" class="flex items-center gap-3 min-w-0 flex-1">
+                        {% if b.logo %}
+                        <img src="{{ b.logo.url }}" alt="{{ b.name }}" class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
+                        {% else %}
+                        <div class="w-14 h-14 rounded-2xl bg-slate-900 text-cyan-400 flex items-center justify-center font-black text-xl shrink-0">
+                            {{ b.name|make_list|first|upper }}
+                        </div>
+                        {% endif %}
+
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                {% if b.is_featured %}
+                                <span class="bg-amber-400 text-slate-950 text-[9px] font-black uppercase px-1.5 py-0.5 rounded">★ Destacado</span>
+                                {% endif %}
+                                <h3 class="font-black text-base text-slate-900 truncate">{{ b.name }}</h3>
+                            </div>
+
+                            <p class="text-xs font-bold text-sky-600 truncate">
+                                {{ b.display_category_name }}{% if b.commune %} · {{ b.commune }}{% endif %}
+                            </p>
+
+                            {% if b.distance_label %}
+                            <div class="mt-1 inline-flex items-center gap-1.5 flex-wrap bg-cyan-50 border border-cyan-200 text-cyan-900 text-[11px] font-extrabold px-2 py-0.5 rounded-lg">
+                                <span>📍 {{ b.distance_label }}</span>
+                                <span>·</span>
+                                <span>🚶 {{ b.walk_mins }} min</span>
+                                <span>·</span>
+                                <span>🚗 {{ b.drive_mins }} min</span>
+                            </div>
+                            {% endif %}
+
+                            {% if b.institutional_badge != 'none' %}
+                            <span class="block mt-1 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full w-fit">
+                                {{ b.get_institutional_badge_display }}
+                            </span>
+                            {% endif %}
+                        </div>
+                    </a>
+
+                    <div class="shrink-0 text-right">
+                        {% if live.state == 'open' %}
+                            <span class="inline-flex items-center gap-1 bg-emerald-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
+                                <span class="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span> Abierto
+                            </span>
+                            {% if live.closes_at %}
+                            <p class="text-[10px] font-bold text-emerald-700 mt-0.5">Cierra {{ live.closes_at|time:"H:i" }}</p>
+                            {% endif %}
+                        {% elif live.state == 'closing_soon' %}
+                            <span class="inline-flex items-center gap-1 bg-orange-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
+                                🟠 Cierra pronto
+                            </span>
+                            {% if live.closes_at %}
+                            <p class="text-[10px] font-bold text-orange-700 mt-0.5">a las {{ live.closes_at|time:"H:i" }}</p>
+                            {% endif %}
+                        {% elif live.state == 'opening_soon' %}
+                            <span class="inline-flex items-center gap-1 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
+                                🟡 Por abrir
+                            </span>
+                            {% if live.opens_at %}
+                            <p class="text-[10px] font-bold text-amber-800 mt-0.5">a las {{ live.opens_at|time:"H:i" }}</p>
+                            {% endif %}
+                        {% else %}
+                            <span class="inline-flex items-center gap-1 bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
+                                🔴 Cerrado
+                            </span>
+                            {% if live.opens_next %}
+                            <p class="text-[10px] font-semibold text-slate-400 mt-0.5">Abre {{ live.opens_next }}</p>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if b.tags_list %}
+                <div class="mt-2 flex flex-wrap gap-1">
+                    {% for tag in b.tags_list %}
+                    <span class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold">#{{ tag }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <div class="mt-2.5">
+                    {% if b.latitude and b.longitude %}
+                    <a href="https://www.google.com/maps/search/?api=1&query={{ b.latitude|unlocalize }},{{ b.longitude|unlocalize }}"
+                       target="_blank" rel="noopener"
+                       class="inline-flex items-center justify-between w-full bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-300 rounded-xl px-3 py-2 text-xs font-bold text-sky-700 transition group">
+                        <span class="truncate">📌 {{ b.location_reference|default:b.address|default:b.commune }}{% if b.commune %} ({{ b.commune }}){% endif %}</span>
+                        <span class="text-[11px] font-extrabold text-sky-600 shrink-0 ml-2 group-hover:underline">Abrir Mapa ↗</span>
+                    </a>
+                    {% elif b.address %}
+                    <a href="https://www.google.com/maps/search/?api=1&query={{ b.address|urlencode }},%20{{ b.commune|urlencode }}"
+                       target="_blank" rel="noopener"
+                       class="inline-flex items-center justify-between w-full bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-300 rounded-xl px-3 py-2 text-xs font-bold text-sky-700 transition group">
+                        <span class="truncate">📌 {{ b.address }}{% if b.commune %} ({{ b.commune }}){% endif %}</span>
+                        <span class="text-[11px] font-extrabold text-sky-600 shrink-0 ml-2 group-hover:underline">Abrir Mapa ↗</span>
+                    </a>
+                    {% else %}
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-600">
+                        📌 {{ b.location_reference|default:b.commune }}
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex gap-2">
+                    <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                       class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-center font-extrabold text-xs py-2.5 px-3 rounded-xl transition">
+                        🏪 Ver Ficha
+                    </a>
+                    {% if b.has_active_catalog %}
+                    <a href="{% url 'public_menu' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                       class="flex-1 bg-sky-600 hover:bg-sky-500 text-white text-center font-extrabold text-xs py-2.5 px-3 rounded-xl shadow-sm transition">
+                        {% if b.has_active_prices %}📋 Ver Carta QR{% else %}📋 Ver Catálogo{% endif %}
+                    </a>
+                    {% else %}
+                    <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                       class="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-center font-extrabold text-xs py-2.5 px-3 rounded-xl shadow-sm transition">
+                        💬 Contacto y Mapa
+                    </a>
+                    {% endif %}
+                </div>
+            </article>
+            {% endwith %}
+            {% empty %}
+            <div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
+                <p class="text-base font-extrabold text-slate-800">No encontramos locales con esos filtros</p>
+                <p class="text-xs text-slate-500 mt-1 mb-4">Prueba seleccionando "Todos los rubros" o ampliando el radio de búsqueda.</p>
+                <a href="{% url 'explore_directory' %}?lat={{ user_lat }}&lng={{ user_lng }}"
+                   class="inline-block bg-sky-600 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl">
+                    Ver todos los comercios
+                </a>
+            </div>
+            {% endfor %}
+        </section>
+    </main>
+
+    {% if ad_banner %}
+    <div id="floating-dir-ad" class="fixed bottom-3 inset-x-0 z-40 px-3 pointer-events-none">
+        <div class="max-w-md mx-auto pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl px-3.5 py-2.5 shadow-xl border border-slate-700/80 flex items-center justify-between gap-2.5">
+            <a href="{{ ad_banner.target_url }}" target="_blank" rel="noopener" class="flex items-center gap-2.5 min-w-0 flex-1">
+                {% if ad_banner.image %}
+                <img src="{{ ad_banner.image.url }}" alt="{{ ad_banner.advertiser_name }}" class="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-700">
+                {% else %}
+                <span class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center text-xs font-black shrink-0">✨</span>
+                {% endif %}
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">Destacado Barrio</span>
+                        <p class="text-xs font-extrabold text-white truncate">{{ ad_banner.advertiser_name }}</p>
+                    </div>
+                    <p class="text-[11px] text-slate-300 truncate">{{ ad_banner.title }}</p>
+                </div>
+                <span class="text-cyan-400 text-xs font-bold shrink-0">Ir ↗</span>
+            </a>
+            <button type="button" onclick="document.getElementById('floating-dir-ad').classList.add('hidden')"
+                    class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-1 shrink-0">✕</button>
+        </div>
+    </div>
+    {% endif %}
+
+    <script>
+        const form = document.getElementById('directory-filter-form');
+        const HAS_GPS_IN_URL = {{ has_gps|yesno:"true,false" }};
+
+        function toggleFiltroAbiertos() {
+            const inputOpen = document.getElementById('input-open');
+            inputOpen.value = (inputOpen.value === '1') ? '' : '1';
+            form.submit();
+        }
+
+        function seleccionarCategoriaUnica(cat) {
+            const inputCat = document.getElementById('input-category');
+            inputCat.value = (inputCat.value === cat) ? '' : cat;
+            form.submit();
+        }
+
+        function aplicarRadioDistancia(selectEl) {
+            const val = selectEl.value;
+            const lat = document.getElementById('input-user-lat').value;
+            const lng = document.getElementById('input-user-lng').value;
+            if (val && (!lat || !lng)) {
+                activarMiRadarGPS(true);
+            } else {
+                form.submit();
+            }
+        }
+
+        function activarMiRadarGPS(forzarAlerta) {
+            const label = document.getElementById('gps-btn-label');
+            if (!navigator.geolocation) {
+                if (forzarAlerta) alert("Tu navegador no soporta geolocalización.");
+                return;
+            }
+            if (label) label.textContent = "Localizando...";
+
+            navigator.geolocation.getCurrentPosition(
+                function(pos) {
+                    const lat = pos.coords.latitude.toFixed(6);
+                    const lng = pos.coords.longitude.toFixed(6);
+                    sessionStorage.setItem('mc_user_lat', lat);
+                    sessionStorage.setItem('mc_user_lng', lng);
+                    sessionStorage.removeItem('mc_gps_denied');
+                    document.getElementById('input-user-lat').value = lat;
+                    document.getElementById('input-user-lng').value = lng;
+                    form.submit();
+                },
+                function() {
+                    sessionStorage.setItem('mc_gps_denied', '1');
+                    if (label) label.textContent = "Activar GPS";
+                    if (forzarAlerta) alert("Permite el acceso a tu ubicación en el navegador para ver a cuántos minutos están los locales.");
+                },
+                { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+            );
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            if (!HAS_GPS_IN_URL) {
+                const savedLat = sessionStorage.getItem('mc_user_lat');
+                const savedLng = sessionStorage.getItem('mc_user_lng');
+                const denied = sessionStorage.getItem('mc_gps_denied');
+
+                if (savedLat && savedLng) {
+                    document.getElementById('input-user-lat').value = savedLat;
+                    document.getElementById('input-user-lng').value = savedLng;
+                    form.submit();
+                } else if (!denied) {
+                    activarMiRadarGPS(false);
+                }
+            }
+        });
+    </script>
+</body>
+</html>
