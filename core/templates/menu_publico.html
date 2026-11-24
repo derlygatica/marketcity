@@ -11,95 +11,115 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-900 antialiased max-w-md mx-auto min-h-screen relative shadow-lg pb-36">
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen relative pb-36">
 
-    <!-- 1. BARRA SUPERIOR ANTI-MARCA BLANCA -->
-    <nav class="sticky top-0 z-40 bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between shadow-md">
-        <a href="{% url 'business_profile' business.slug %}?src={{ source }}{% if user_lat and user_lng %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-           class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 hover:text-white text-xs font-extrabold px-3 py-1.5 rounded-full transition">
-            <span>←</span>
-            <span>Perfil del Local</span>
-        </a>
-        <a href="{% url 'explore_directory' %}{% if user_lat and user_lng %}?lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-           class="flex items-center gap-1.5">
-            <span class="w-5 h-5 rounded bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center text-[10px] font-black text-white">M</span>
-            <span class="text-xs font-black tracking-tight text-white">MARKET<span class="text-cyan-400">CITY</span></span>
-        </a>
-    </nav>
+    <!-- 1. BARRA SUPERIOR FIJA + BARRA GLOBAL DE SESIÓN (#5) -->
+    <header class="sticky top-0 z-40 bg-slate-900 text-white shadow-md">
+        {% include 'partials/session_bar.html' with bar_max_width='max-w-3xl' %}
 
-    <!-- 2. CABECERA DEL LOCAL + DISTANCIA + SEMÁFORO DE 4 ESTADOS -->
-    {% with live=business.live_status %}
-    <header class="bg-white border-b border-slate-200 px-4 py-3.5 space-y-2.5">
-        <div class="flex items-center gap-3">
-            {% if business.logo %}
-            <img src="{{ business.logo.url }}" alt="{{ business.name }}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0">
-            {% else %}
-            <div class="w-12 h-12 rounded-xl bg-slate-900 text-cyan-400 font-black flex items-center justify-center text-lg shrink-0">
-                {{ business.name|slice:":2"|upper }}
-            </div>
-            {% endif %}
-            <div class="min-w-0 flex-1">
-                <h1 class="text-base font-black text-slate-900 truncate">{{ business.name }}</h1>
-                <p class="text-xs font-semibold text-slate-500 truncate">
-                    {{ business.display_category_name }}{% if business.commune %} · {{ business.commune }}{% endif %}
-                </p>
-                <div id="menu-distance-pill"
-                     class="{% if not distance_label %}hidden{% endif %} mt-1 inline-flex items-center gap-1 bg-cyan-50 border border-cyan-200 text-cyan-900 text-[10px] font-extrabold px-2 py-0.5 rounded-md">
-                    <span id="menu-dist-text">
-                        {% if distance_label %}📍 A {{ distance_label }} · 🚶 {{ walk_mins }} min · 🚗 {{ drive_mins }} min{% endif %}
-                    </span>
-                </div>
-            </div>
+        <div class="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between">
+            <a href="{% url 'business_profile' business.slug %}?src={{ source }}{% if user_lat and user_lng %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+               class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 hover:text-white text-xs font-extrabold px-3 py-1.5 rounded-full transition">
+                <span>←</span>
+                <span>Perfil del Local</span>
+            </a>
+            <a href="{% url 'explore_directory' %}{% if user_lat and user_lng %}?lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+               class="flex items-center gap-1.5">
+                <span class="w-5 h-5 rounded bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center text-[10px] font-black text-white">M</span>
+                <span class="text-xs font-black tracking-tight text-white">MARKET<span class="text-cyan-400">CITY</span></span>
+            </a>
         </div>
-
-        <div class="flex flex-wrap items-center gap-1.5">
-            {% if live.state == 'open' %}
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">🟢 Abierto</span>
-                {% if live.closes_at %}<span class="text-[11px] font-semibold text-slate-500">Hasta las {{ live.closes_at|time:"H:i" }}</span>{% endif %}
-            {% elif live.state == 'closing_soon' %}
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-orange-100 text-orange-800">🟠 Cierra pronto</span>
-                {% if live.closes_at %}<span class="text-[11px] font-semibold text-orange-700">a las {{ live.closes_at|time:"H:i" }}</span>{% endif %}
-            {% elif live.state == 'opening_soon' %}
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900">🟡 Por abrir a las {{ live.opens_at|time:"H:i" }}</span>
-            {% else %}
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800">🔴 Cerrado</span>
-                {% if live.opens_next %}<span class="text-[11px] font-semibold text-slate-500">Abre {{ live.opens_next }}</span>{% endif %}
-            {% endif %}
-        </div>
-
-        {% if categories %}
-        <div class="flex gap-1.5 overflow-x-auto no-scrollbar pt-1">
-            <button type="button" onclick="filtrarCategoria('all', this)"
-                    class="cat-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold bg-slate-900 text-white border border-slate-900 transition">
-                Todos
-            </button>
-            {% for cat in categories %}
-            <button type="button" onclick="filtrarCategoria('{{ cat.id }}', this)"
-                    class="cat-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-200 transition">
-                {{ cat.name }}
-            </button>
-            {% endfor %}
-        </div>
-        {% endif %}
     </header>
 
-    <main class="px-4 pt-4 space-y-5">
+    <!-- 2. CABECERA DEL LOCAL + DISTANCIA (HORAS/MIN #1) + SEMÁFORO DE 4 ESTADOS -->
+    {% with live=business.live_status %}
+    <section class="bg-white border-b border-slate-200">
+        <div class="max-w-3xl mx-auto px-4 py-3.5 space-y-2.5">
+            <div class="flex items-center gap-3">
+                {% if business.logo %}
+                <img src="{{ business.logo.url }}" alt="{{ business.name }}" class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover border border-slate-200 shrink-0">
+                {% else %}
+                <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-slate-900 text-cyan-400 font-black flex items-center justify-center text-lg shrink-0">
+                    {{ business.name|slice:":2"|upper }}
+                </div>
+                {% endif %}
+                <div class="min-w-0 flex-1">
+                    <h1 class="text-base sm:text-lg font-black text-slate-900 truncate">{{ business.name }}</h1>
+                    <p class="text-xs font-semibold text-slate-500 truncate">
+                        {{ business.display_category_name }}{% if business.commune %} · {{ business.commune }}{% endif %}
+                    </p>
+                    <div id="menu-distance-pill"
+                         class="{% if not distance_label %}hidden{% endif %} mt-1 inline-flex items-center gap-1 bg-cyan-50 border border-cyan-200 text-cyan-900 text-[10px] font-extrabold px-2 py-0.5 rounded-md">
+                        <span id="menu-dist-text">
+                            {% if distance_label %}📍 A {{ distance_label }} · 🚶 {{ walk_mins }} · 🚗 {{ drive_mins }}{% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
 
-        <!-- 3. SECCIÓN DE OFERTAS Y RESCATE -->
+            <div class="flex flex-wrap items-center gap-1.5">
+                {% if live.state == 'open' %}
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">🟢 Abierto</span>
+                    {% if live.closes_at %}<span class="text-[11px] font-semibold text-slate-500">Hasta las {{ live.closes_at|time:"H:i" }}</span>{% endif %}
+                {% elif live.state == 'closing_soon' %}
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-orange-100 text-orange-800">🟠 Cierra pronto</span>
+                    {% if live.closes_at %}<span class="text-[11px] font-semibold text-orange-700">a las {{ live.closes_at|time:"H:i" }}</span>{% endif %}
+                {% elif live.state == 'opening_soon' %}
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900">🟡 Por abrir a las {{ live.opens_at|time:"H:i" }}</span>
+                {% else %}
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800">🔴 Cerrado</span>
+                    {% if live.opens_next %}<span class="text-[11px] font-semibold text-slate-500">Abre {{ live.opens_next }}</span>{% endif %}
+                {% endif %}
+            </div>
+
+            {% if categories %}
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pt-1">
+                <button type="button" onclick="filtrarCategoria('all', this)"
+                        class="cat-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold bg-slate-900 text-white border border-slate-900 transition">
+                    Todos
+                </button>
+                {% for cat in categories %}
+                <button type="button" onclick="filtrarCategoria('{{ cat.id }}', this)"
+                        class="cat-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-200 transition">
+                    {{ cat.name }}
+                </button>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <main class="max-w-3xl mx-auto px-4 pt-4 space-y-5">
+
+        <!-- 3. SLIDER DE OFERTAS, COMBOS 2x1 Y RESCATE (#8 y #10) -->
         {% if active_promotions %}
         <section id="promos-section" class="space-y-2.5">
-            <h2 class="text-xs font-black uppercase tracking-wider text-amber-800">⚡ Ofertas y Lotes de Rescate Hoy</h2>
-            <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-black uppercase tracking-wider text-amber-800">⚡ Ofertas, Combos y Rescate Hoy</h2>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="scrollMenuPromos(-1)" aria-label="Anterior"
+                            class="w-7 h-7 rounded-full bg-white border border-amber-300 text-amber-900 font-black text-sm flex items-center justify-center shadow-sm hover:bg-amber-50">‹</button>
+                    <button type="button" onclick="scrollMenuPromos(1)" aria-label="Siguiente"
+                            class="w-7 h-7 rounded-full bg-white border border-amber-300 text-amber-900 font-black text-sm flex items-center justify-center shadow-sm hover:bg-amber-50">›</button>
+                </div>
+            </div>
+
+            <div id="menu-promo-track" class="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-1">
                 {% for promo in active_promotions %}
-                <div class="promo-card bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-2xl p-3 flex items-center justify-between gap-3"
+                <div class="promo-card snap-start shrink-0 w-[88%] sm:w-80 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-2xl p-3.5 flex items-center justify-between gap-3"
                      data-category="{% if promo.product and promo.product.category %}{{ promo.product.category.id }}{% else %}general{% endif %}">
                     <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1.5 mb-0.5">
+                        <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
                             <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-200 text-amber-900">{{ promo.get_promo_type_display }}</span>
                             <span class="text-[10px] font-black text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">-{{ promo.discount_pct }}%</span>
                         </div>
-                        <h3 class="font-extrabold text-sm text-slate-900">{{ promo.title }}</h3>
-                        {% if promo.description %}<p class="text-xs text-slate-600 line-clamp-2">{{ promo.description }}</p>{% endif %}
+                        <h3 class="font-extrabold text-sm text-slate-900 truncate">{{ promo.title }}</h3>
+                        {% if promo.items.all %}
+                        <p class="text-[11px] font-semibold text-amber-950 mt-0.5">
+                            Incluye: {% for pi in promo.items.all %}{{ pi.quantity }}x {{ pi.product.name }}{% if not forloop.last %} + {% endif %}{% endfor %}
+                        </p>
+                        {% endif %}
+                        {% if promo.description %}<p class="text-xs text-slate-600 line-clamp-2 mt-0.5">{{ promo.description }}</p>{% endif %}
                         <p class="text-[10px] font-bold text-amber-900 mt-1">⏳ Hasta las {{ promo.valid_until|date:"H:i" }} hrs{% if promo.stock_limit %} · Cupos: {{ promo.stock_limit }}{% endif %}</p>
                     </div>
 
@@ -124,76 +144,78 @@
         </section>
         {% endif %}
 
-        <!-- 4. LISTADO GENERAL DE PRODUCTOS -->
+        <!-- 4. LISTADO GENERAL DE PRODUCTOS (2 Columnas en Laptop #13) -->
         <section class="space-y-3">
             <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">
                 {% if business.has_active_prices %}Carta del Local{% else %}Catálogo Informativo{% endif %}
             </h2>
 
-            {% for prod in products %}
-            <article class="product-card bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex items-center gap-3 {% if not prod.is_available %}opacity-55{% endif %}"
-                     data-category="{{ prod.category.id|default:'none' }}">
-                {% if prod.image %}
-                <img src="{{ prod.image.url }}" alt="{{ prod.name }}" class="w-20 h-20 rounded-xl object-cover border border-slate-100 shrink-0">
-                {% endif %}
-
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        {% if prod.is_star_item %}
-                        <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">⭐ Estrella</span>
-                        {% endif %}
-                        {% if prod.active_promo %}
-                        <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">-{{ prod.active_promo.discount_pct }}% OFERTA</span>
-                        {% endif %}
-                    </div>
-
-                    <h3 class="font-extrabold text-sm text-slate-900 mt-0.5">{{ prod.name }}</h3>
-                    {% if prod.description %}
-                    <p class="text-xs text-slate-500 line-clamp-2 mt-0.5">{{ prod.description }}</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {% for prod in products %}
+                <article class="product-card bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex items-center gap-3 {% if not prod.is_available %}opacity-55{% endif %}"
+                         data-category="{{ prod.category.id|default:'none' }}">
+                    {% if prod.image %}
+                    <img src="{{ prod.image.url }}" alt="{{ prod.name }}" class="w-20 h-20 rounded-xl object-cover border border-slate-100 shrink-0">
                     {% endif %}
 
-                    <div class="mt-2 flex items-center justify-between gap-2">
-                        {% if business.has_active_prices %}
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            {% if prod.is_star_item %}
+                            <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">⭐ Estrella</span>
+                            {% endif %}
                             {% if prod.active_promo %}
-                            <div class="flex items-baseline gap-1.5">
-                                <span class="text-sm font-black text-emerald-700">${{ prod.active_promo.promo_price }}</span>
-                                <span class="text-xs line-through text-slate-400">${{ prod.price }}</span>
-                            </div>
-                            {% else %}
-                            <span class="text-sm font-black text-slate-900">${{ prod.price }}</span>
+                            <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">-{{ prod.active_promo.discount_pct }}% OFERTA</span>
                             {% endif %}
+                        </div>
 
-                            {% if not prod.is_available %}
-                                <span class="text-[11px] font-extrabold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg">Agotado</span>
-                            {% elif live.state == 'open' or live.state == 'closing_soon' %}
-                                <button type="button"
-                                        onclick="addToCart('{{ prod.id }}', '{{ prod.id }}', '{{ prod.name|escapejs }}', {% if prod.active_promo %}{{ prod.active_promo.promo_price }}{% else %}{{ prod.price }}{% endif %})"
-                                        class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow-sm">
-                                    + Pedir
-                                </button>
-                            {% endif %}
-                        {% else %}
-                            {% if not prod.is_available %}
-                                <span class="text-[11px] font-extrabold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg">Agotado</span>
-                            {% else %}
-                                <span class="text-[11px] font-semibold text-slate-400">Consultar valor en local o WhatsApp</span>
-                            {% endif %}
+                        <h3 class="font-extrabold text-sm text-slate-900 mt-0.5">{{ prod.name }}</h3>
+                        {% if prod.description %}
+                        <p class="text-xs text-slate-500 line-clamp-2 mt-0.5">{{ prod.description }}</p>
                         {% endif %}
+
+                        <div class="mt-2 flex items-center justify-between gap-2">
+                            {% if business.has_active_prices %}
+                                {% if prod.active_promo %}
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-sm font-black text-emerald-700">${{ prod.active_promo.promo_price }}</span>
+                                    <span class="text-xs line-through text-slate-400">${{ prod.price }}</span>
+                                </div>
+                                {% else %}
+                                <span class="text-sm font-black text-slate-900">${{ prod.price }}</span>
+                                {% endif %}
+
+                                {% if not prod.is_available %}
+                                    <span class="text-[11px] font-extrabold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg">Agotado</span>
+                                {% elif live.state == 'open' or live.state == 'closing_soon' %}
+                                    <button type="button"
+                                            onclick="addToCart('{{ prod.id }}', '{{ prod.id }}', '{{ prod.name|escapejs }}', {% if prod.active_promo %}{{ prod.active_promo.promo_price }}{% else %}{{ prod.price }}{% endif %})"
+                                            class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow-sm">
+                                        + Pedir
+                                    </button>
+                                {% endif %}
+                            {% else %}
+                                {% if not prod.is_available %}
+                                    <span class="text-[11px] font-extrabold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg">Agotado</span>
+                                {% else %}
+                                    <span class="text-[11px] font-semibold text-slate-400">Consultar valor en local o WhatsApp</span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
                     </div>
+                </article>
+                {% empty %}
+                <div class="md:col-span-2 bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+                    <p class="text-sm font-bold text-slate-700">Este local aún está cargando su catálogo.</p>
                 </div>
-            </article>
-            {% empty %}
-            <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
-                <p class="text-sm font-bold text-slate-700">Este local aún está cargando su catálogo.</p>
+                {% endfor %}
             </div>
-            {% endfor %}
         </section>
     </main>
 
     <!-- 5. PÍLDORA PUBLICITARIA FLOTANTE -->
     {% if business.shows_ads and ad_banner %}
     <div id="floating-menu-ad" class="fixed bottom-20 inset-x-0 z-30 px-3 pointer-events-none">
-        <div class="max-w-md mx-auto pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl px-3.5 py-2 shadow-xl border border-slate-700/80 flex items-center justify-between gap-2">
+        <div class="max-w-xl mx-auto pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl px-3.5 py-2 shadow-xl border border-slate-700/80 flex items-center justify-between gap-2">
             <a href="{{ ad_banner.target_url }}" target="_blank" rel="noopener" class="min-w-0 flex-1">
                 <span class="text-[9px] font-extrabold uppercase text-cyan-300 block">Anuncio Vecinal · {{ ad_banner.advertiser_name }}</span>
                 <p class="text-xs font-bold text-white truncate">{{ ad_banner.title }}</p>
@@ -204,11 +226,11 @@
     </div>
     {% endif %}
 
-    <!-- 6. BARRA INFERIOR: CARRITO (SOLO CON PRECIOS + ABIERTO) O CONSULTA WHATSAPP -->
+    <!-- 6. BARRA INFERIOR: CARRITO O CONSULTA WHATSAPP -->
     {% if not business.has_active_prices %}
         {% if business.show_whatsapp and business.phone_whatsapp %}
         <div class="fixed bottom-3 inset-x-0 z-40 px-4">
-            <div class="max-w-md mx-auto">
+            <div class="max-w-xl mx-auto">
                 <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }},%20vi%20tu%20cat%C3%A1logo%20en%20MarketCity%20y%20quiero%20hacer%20una%20consulta"
                    target="_blank" rel="noopener"
                    class="block w-full text-center bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl px-4 py-3.5 shadow-xl font-extrabold text-sm transition">
@@ -219,7 +241,7 @@
         {% endif %}
     {% elif live.state == 'open' or live.state == 'closing_soon' %}
     <div id="cart-bar" class="hidden fixed bottom-3 inset-x-0 z-40 px-4">
-        <div class="max-w-md mx-auto">
+        <div class="max-w-xl mx-auto">
             <button type="button" onclick="openCheckoutModal()"
                     class="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl px-4 py-3.5 shadow-xl flex items-center justify-between font-extrabold text-sm transition">
                 <span class="flex items-center gap-2">
@@ -232,7 +254,7 @@
     </div>
     {% else %}
     <div class="fixed bottom-3 inset-x-0 z-40 px-4">
-        <div class="max-w-md mx-auto bg-slate-900 text-white rounded-2xl px-4 py-3 shadow-xl text-center">
+        <div class="max-w-xl mx-auto bg-slate-900 text-white rounded-2xl px-4 py-3 shadow-xl text-center">
             {% if live.state == 'opening_soon' %}
             <p class="text-xs font-extrabold text-amber-300">🟡 Por abrir a las {{ live.opens_at|time:"H:i" }} hrs</p>
             <p class="text-[11px] text-slate-300">Pronto podrás enviar tu pedido por WhatsApp.</p>
@@ -245,10 +267,10 @@
     {% endif %}
     {% endwith %}
 
-    <!-- 7. MODAL CHECKOUT "RESERVA PRIMERO, PAGO DESPUÉS" (SOLO SI MUESTRA PRECIOS) -->
+    <!-- 7. MODAL CHECKOUT CON SELECTOR VISUAL DE MESAS (#2) -->
     {% if business.has_active_prices %}
     <div id="checkout-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
                     <h2 class="text-base font-black text-slate-900">Confirmar Solicitud de Reserva</h2>
@@ -306,10 +328,27 @@
                     {% endif %}
                 </div>
 
-                <div id="field-table-number" class="hidden">
+                <!-- SELECTOR VISUAL DE MESAS TIPO ASIENTOS DE BUS (#2) -->
+                <div id="field-table-number" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                    {% if business.table_numbers %}
+                    <div class="flex items-center justify-between">
+                        <label class="text-[11px] font-extrabold text-slate-700">🪑 Selecciona tu Mesa *</label>
+                        <span id="selected-table-badge" class="text-[11px] font-black text-sky-700">Sin seleccionar</span>
+                    </div>
+                    <input type="hidden" id="co-table" value="">
+                    <div class="grid grid-cols-5 sm:grid-cols-6 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                        {% for num in business.table_numbers %}
+                        <button type="button" onclick="selectTableSeat('{{ num }}', this)"
+                                class="table-seat-btn py-2 rounded-xl border border-slate-300 bg-white hover:border-sky-500 text-slate-800 text-xs font-black transition">
+                            {{ num }}
+                        </button>
+                        {% endfor %}
+                    </div>
+                    {% else %}
                     <label class="block text-[11px] font-bold text-slate-600 mb-1">Número de Mesa *</label>
                     <input type="text" id="co-table" placeholder="Ej: Mesa 4"
-                           class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold">
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">
+                    {% endif %}
                 </div>
 
                 <div id="field-delivery-address" class="hidden space-y-2">
@@ -395,10 +434,35 @@
             return '$' + Number(val || 0).toLocaleString('es-CL');
         }
 
+        function formatDuration(mins) {
+            if (mins < 60) return `${mins} min`;
+            const h = Math.floor(mins / 60), m = mins % 60;
+            return m === 0 ? `${h} h` : `${h} h ${m} min`;
+        }
+
+        function selectTableSeat(num, btn) {
+            document.getElementById('co-table').value = num;
+            const badge = document.getElementById('selected-table-badge');
+            if (badge) badge.textContent = `Mesa N° ${num}`;
+
+            document.querySelectorAll('.table-seat-btn').forEach(b => {
+                b.className = 'table-seat-btn py-2 rounded-xl border border-slate-300 bg-white hover:border-sky-500 text-slate-800 text-xs font-black transition';
+            });
+            btn.className = 'table-seat-btn py-2 rounded-xl border border-sky-600 bg-sky-600 text-white text-xs font-black shadow-sm transition';
+        }
+
+        function scrollMenuPromos(dir) {
+            const track = document.getElementById('menu-promo-track');
+            if (!track) return;
+            const step = 300;
+            const maxScroll = track.scrollWidth - track.clientWidth;
+            if (dir > 0 && track.scrollLeft >= maxScroll - 8) track.scrollTo({ left: 0, behavior: 'smooth' });
+            else if (dir < 0 && track.scrollLeft <= 8) track.scrollTo({ left: maxScroll, behavior: 'smooth' });
+            else track.scrollBy({ left: dir * step, behavior: 'smooth' });
+        }
+
         function addToCart(key, productId, name, price) {
-            if (!cart[key]) {
-                cart[key] = { product_id: productId || null, name: name, price: Number(price), qty: 0 };
-            }
+            if (!cart[key]) cart[key] = { product_id: productId || null, name: name, price: Number(price), qty: 0 };
             cart[key].qty += 1;
             renderCartBar();
         }
@@ -414,10 +478,7 @@
 
         function getCartTotals() {
             let count = 0, total = 0;
-            Object.values(cart).forEach(item => {
-                count += item.qty;
-                total += item.qty * item.price;
-            });
+            Object.values(cart).forEach(item => { count += item.qty; total += item.qty * item.price; });
             return { count, total };
         }
 
@@ -509,28 +570,16 @@
             const name = document.getElementById('co-name').value.trim();
             const phone = document.getElementById('co-phone').value.trim();
             const deliveryType = document.querySelector('input[name="co_delivery_type"]:checked')?.value || 'pickup';
-            const tableNumber = document.getElementById('co-table').value.trim();
-            const address = document.getElementById('co-address').value.trim();
-            const reference = document.getElementById('co-reference').value.trim();
+            const tableNumber = document.getElementById('co-table')?.value.trim() || '';
+            const address = document.getElementById('co-address')?.value.trim() || '';
+            const reference = document.getElementById('co-reference')?.value.trim() || '';
             const paymentMethod = document.querySelector('input[name="co_payment"]:checked')?.value || 'cash';
             const cashAmount = document.getElementById('co-cash-amount')?.value || null;
             const notes = document.getElementById('co-notes').value.trim();
 
-            if (!name) {
-                errEl.textContent = 'Por favor ingresa tu nombre.';
-                errEl.classList.remove('hidden');
-                return;
-            }
-            if (deliveryType === 'dine_in' && !tableNumber) {
-                errEl.textContent = 'Ingresa tu número de mesa.';
-                errEl.classList.remove('hidden');
-                return;
-            }
-            if (deliveryType === 'delivery' && !address) {
-                errEl.textContent = 'Ingresa tu dirección de entrega.';
-                errEl.classList.remove('hidden');
-                return;
-            }
+            if (!name) { errEl.textContent = 'Por favor ingresa tu nombre.'; errEl.classList.remove('hidden'); return; }
+            if (deliveryType === 'dine_in' && !tableNumber) { errEl.textContent = 'Selecciona o ingresa tu número de mesa.'; errEl.classList.remove('hidden'); return; }
+            if (deliveryType === 'delivery' && !address) { errEl.textContent = 'Ingresa tu dirección de entrega.'; errEl.classList.remove('hidden'); return; }
 
             btn.disabled = true;
             btn.textContent = 'Generando reserva...';
@@ -554,13 +603,9 @@
                     })
                 });
                 const data = await res.json();
-                if (!res.ok || !data.ok) {
-                    throw new Error(data.error || 'No pudimos generar tu reserva.');
-                }
+                if (!res.ok || !data.ok) throw new Error(data.error || 'No pudimos generar tu reserva.');
 
-                if (data.whatsapp_url) {
-                    window.open(data.whatsapp_url, '_blank');
-                }
+                if (data.whatsapp_url) window.open(data.whatsapp_url, '_blank');
                 closeCheckoutModal();
             } catch (e) {
                 errEl.textContent = e.message;
@@ -609,9 +654,23 @@
                     const urbanKm = distKm * 1.3;
                     const walk = Math.max(1, Math.round((urbanKm/4.8)*60));
                     const drive = Math.max(1, Math.round((urbanKm/28.0)*60));
-                    document.getElementById('menu-dist-text').textContent = `📍 A ${label} · 🚶 ${walk} min · 🚗 ${drive} min`;
+                    document.getElementById('menu-dist-text').textContent = `📍 A ${label} · 🚶 ${formatDuration(walk)} · 🚗 ${formatDuration(drive)}`;
                     document.getElementById('menu-distance-pill').classList.remove('hidden');
                 }
+            }
+
+            const track = document.getElementById('menu-promo-track');
+            if (track && track.querySelectorAll('.promo-card').length > 1) {
+                let paused = false;
+                const pauseTemp = () => {
+                    paused = true;
+                    clearTimeout(track._rt);
+                    track._rt = setTimeout(() => { paused = false; }, 6000);
+                };
+                track.addEventListener('mouseenter', () => paused = true);
+                track.addEventListener('mouseleave', () => paused = false);
+                track.addEventListener('touchstart', pauseTemp, { passive: true });
+                setInterval(() => { if (!paused) scrollMenuPromos(1); }, 4500);
             }
 
             const currentState = "{{ business.live_status.state }}";

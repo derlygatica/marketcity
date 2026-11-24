@@ -47,16 +47,23 @@ def compress_to_webp(image_field, max_width=1000, quality=82):
 
 
 # ==============================================================================
-# UTILIDAD RT-02: Geocodificación Automática de Dirección Física a Coordenadas
+# UTILIDAD RT-02: Geocodificación Abierta (Todo Chile, sin límite a Hualpén)
 # ==============================================================================
-def geocode_physical_address(address, commune="Hualpén"):
+def geocode_physical_address(address, commune=""):
+    """
+    Convierte una dirección física de cualquier comuna de Chile en coordenadas
+    (latitud, longitud) usando Nominatim (OpenStreetMap).
+    """
     if not address or not address.strip():
         return None, None
 
-    queries = [
-        f"{address.strip()}, {commune.strip() if commune else 'Hualpén'}, Biobío, Chile",
-        f"{address.strip()}, {commune.strip() if commune else 'Concepción'}, Chile",
-    ]
+    clean_addr = address.strip()
+    clean_commune = (commune or "").strip()
+
+    queries = []
+    if clean_commune:
+        queries.append(f"{clean_addr}, {clean_commune}, Chile")
+    queries.append(f"{clean_addr}, Chile")
 
     for q in queries:
         try:
@@ -69,9 +76,9 @@ def geocode_physical_address(address, commune="Hualpén"):
             url = f"https://nominatim.openstreetmap.org/search?{params}"
             req = urllib.request.Request(
                 url,
-                headers={'User-Agent': 'MarketCityPWA/1.0 (Hualpen-Concepcion-Chile)'}
+                headers={'User-Agent': 'MarketCityPWA/2.0 (Chile-LocalCommerce)'}
             )
-            with urllib.request.urlopen(req, timeout=4) as response:
+            with urllib.request.urlopen(req, timeout=5) as response:
                 data = json.loads(response.read().decode('utf-8'))
                 if data and len(data) > 0:
                     lat = round(float(data[0]['lat']), 7)
@@ -133,7 +140,7 @@ class MembershipPlan(models.Model):
 
     default_catalog = models.BooleanField('Incluye Catálogo / Carta Digital', default=True)
     default_promos = models.BooleanField('Incluye Promociones y Lotes de Rescate', default=False)
-    default_orders = models.BooleanField('Incluye Recepción de Pedidos / Checkout', default=True)
+    default_orders = models.BooleanField('Incluye Panel de Reservas / Pedidos', default=True)
     default_pos = models.BooleanField('Incluye Punto de Venta (POS)', default=False)
     default_inventory = models.BooleanField('Incluye Inventario Compuesto (BOM)', default=False)
     show_ads = models.BooleanField('Muestra Banners Publicitarios Vecinales', default=True)
@@ -164,7 +171,10 @@ class UserProfile(models.Model):
     )
     rut = models.CharField('RUT', max_length=15, blank=True, null=True, help_text='Ej: 12.345.678-9')
     phone = models.CharField('Teléfono', max_length=20, blank=True, null=True)
-    profile_picture = models.ImageField('Foto de Perfil', upload_to='users/profiles/', blank=True, null=True)
+    profile_picture = models.ImageField(
+        'Foto de Perfil', upload_to='users/profiles/', blank=True, null=True,
+        help_text='Medida recomendada: 500 × 500 px (1:1 cuadrada, optimizada a WebP).'
+    )
     role = models.CharField('Rol en la Plataforma', max_length=20, choices=ROLE_CHOICES, default='cliente')
 
     class Meta:
@@ -282,9 +292,15 @@ class Business(models.Model):
         help_text='Palabras clave separadas por coma. Ej: clavos, tornillos, herramientas, cemento'
     )
 
-    # Multimedia optimizada a WebP (RT-04)
-    logo = models.ImageField('Logo del Local', upload_to='businesses/logos/', blank=True, null=True)
-    cover_photo = models.ImageField('Foto de Fachada/Portada', upload_to='businesses/covers/', blank=True, null=True)
+    # Multimedia optimizada a WebP con guía oficial de medidas (#4)
+    logo = models.ImageField(
+        'Logo del Local', upload_to='businesses/logos/', blank=True, null=True,
+        help_text='Medida recomendada: 600 × 600 px (1:1 cuadrada, WebP).'
+    )
+    cover_photo = models.ImageField(
+        'Foto de Fachada/Portada', upload_to='businesses/covers/', blank=True, null=True,
+        help_text='Medida recomendada: 1000 × 560 px (16:9 horizontal, WebP).'
+    )
 
     # Contacto, Teléfono, Web y Switches de Visibilidad
     phone_whatsapp = models.CharField('WhatsApp (Ej: 56912345678)', max_length=20, blank=True, null=True)
@@ -294,12 +310,12 @@ class Business(models.Model):
     website = models.URLField('Sitio Web Principal', blank=True, null=True)
     show_website = models.BooleanField('Mostrar Sitio Web en Perfil', default=True)
 
-    # Ubicación y Georreferenciación (RT-02)
+    # Ubicación y Georreferenciación Abierta (Sin límite a Hualpén - #9)
     address = models.CharField('Dirección Física Fija', max_length=255, blank=True, null=True)
-    commune = models.CharField('Comuna', max_length=100, blank=True, null=True, default='Hualpén')
+    commune = models.CharField('Comuna / Ciudad', max_length=100, blank=True, null=True)
     location_reference = models.CharField(
         'Ubicación referencial', max_length=150, blank=True, null=True,
-        help_text='Ej: Frente a Plaza Latorre o Costanera esquina Puente'
+        help_text='Ej: Frente a Plaza o esquina con calle principal'
     )
     latitude = models.DecimalField('Latitud', max_digits=10, decimal_places=8, blank=True, null=True)
     longitude = models.DecimalField('Longitud', max_digits=11, decimal_places=8, blank=True, null=True)
@@ -321,18 +337,23 @@ class Business(models.Model):
     # CAPA 2: EXCEPCIONES DEL SUPERADMIN
     override_catalog = models.BooleanField('Excepción SuperAdmin: Catálogo', null=True, blank=True)
     override_promos = models.BooleanField('Excepción SuperAdmin: Promos/Rescate', null=True, blank=True)
-    override_orders = models.BooleanField('Excepción SuperAdmin: Pedidos', null=True, blank=True)
+    override_orders = models.BooleanField('Excepción SuperAdmin: Pedidos/Reservas', null=True, blank=True)
     override_pos = models.BooleanField('Excepción SuperAdmin: POS', null=True, blank=True)
     override_inventory = models.BooleanField('Excepción SuperAdmin: Inventario BOM', null=True, blank=True)
 
-    # CAPA 3: PREFERENCIAS DE VISIBILIDAD DEL LOCATARIO (Perfil Vitrina)
+    # CAPA 3: PREFERENCIAS DE VISIBILIDAD DEL LOCATARIO (Perfil Vitrina y Módulos)
     show_catalog = models.BooleanField('Mostrar Catálogo / Carta Pública', default=True)
     show_prices = models.BooleanField('Mostrar Precios Públicos', default=True)
     show_promos = models.BooleanField('Mostrar Promociones', default=True)
+    show_orders = models.BooleanField('Mostrar Panel de Pedidos / Reservas', default=True)
     show_inventory = models.BooleanField('Usar Control de Inventario', default=False)
 
-    # MODALIDADES DE ATENCIÓN Y MEDIOS DE PAGO
-    accepts_dine_in = models.BooleanField('Atención en Local (Pide N° de Mesa)', default=True)
+    # MODALIDADES DE ATENCIÓN, MESAS (#2) Y MEDIOS DE PAGO
+    accepts_dine_in = models.BooleanField('Atención en Local (Mesas)', default=True)
+    table_count = models.PositiveSmallIntegerField(
+        'Cantidad de Mesas', default=0,
+        help_text='Si es mayor a 0, el cliente verá botones numerados (1..N) para elegir su mesa.'
+    )
     accepts_pickup = models.BooleanField('Retiro en Local (Pide Nombre)', default=True)
     accepts_delivery = models.BooleanField('Delivery Propio (Pide Dirección)', default=False)
     external_delivery_ubereats = models.URLField('Enlace Uber Eats (Legacy)', blank=True, null=True)
@@ -366,13 +387,18 @@ class Business(models.Model):
             self.current_status = 'closed'
 
         address_changed = False
+        coords_changed = False
         if self.pk:
-            old = Business.objects.filter(pk=self.pk).values('address', 'commune').first()
-            if old and (old['address'] != self.address or old['commune'] != self.commune):
-                address_changed = True
+            old = Business.objects.filter(pk=self.pk).values('address', 'commune', 'latitude', 'longitude').first()
+            if old:
+                if old['address'] != self.address or old['commune'] != self.commune:
+                    address_changed = True
+                if old['latitude'] != self.latitude or old['longitude'] != self.longitude:
+                    coords_changed = True
 
-        if self.address and (self.latitude is None or self.longitude is None or address_changed):
-            lat, lon = geocode_physical_address(self.address, self.commune or 'Hualpén')
+        # Solo geocodificar automáticamente si faltan coordenadas o cambió dirección sin coordenadas nuevas explícitas
+        if self.address and ((self.latitude is None or self.longitude is None) or (address_changed and not coords_changed)):
+            lat, lon = geocode_physical_address(self.address, self.commune or '')
             if lat is not None and lon is not None:
                 self.latitude = lat
                 self.longitude = lon
@@ -384,7 +410,7 @@ class Business(models.Model):
         return self.name
 
     # ==========================================================================
-    # EVALUADOR DE MATRIZ DE PERMISOS DE 3 CAPAS
+    # EVALUADOR DE MATRIZ DE PERMISOS DE 3 CAPAS Y MESAS
     # ==========================================================================
     def _eval_permission(self, plan_attr, override_attr, fallback_default=False):
         override = getattr(self, override_attr, None)
@@ -425,6 +451,15 @@ class Business(models.Model):
     @property
     def has_active_promos(self):
         return self.can_use_promos and self.show_promos
+
+    @property
+    def has_active_orders_panel(self):
+        """Módulo de gestión de reservas en /panel/ (3 capas)."""
+        return self.can_use_orders and self.show_orders
+
+    @property
+    def table_numbers(self):
+        return list(range(1, self.table_count + 1)) if self.table_count else []
 
     @property
     def shows_ads(self):
@@ -605,7 +640,6 @@ class BusinessLink(models.Model):
     ]
 
     PLATFORM_CHOICES = [
-        # Redes Sociales y Web
         ('instagram', '📸 Instagram'),
         ('facebook', '📘 Facebook'),
         ('tiktok', '🎵 TikTok'),
@@ -613,7 +647,6 @@ class BusinessLink(models.Model):
         ('x_twitter', '𝕏 X / Twitter'),
         ('website', '🌐 Sitio Web'),
         ('other_social', '🔗 Otro Enlace'),
-        # Apps de Delivery
         ('ubereats', '🛵 Uber Eats'),
         ('pedidosya', '🛵 PedidosYa'),
         ('rappi', '🛵 Rappi'),
@@ -747,7 +780,10 @@ class Product(models.Model):
     name = models.CharField('Nombre del Plato/Producto', max_length=120)
     description = models.TextField('Descripción / Ingredientes', blank=True, null=True)
     price = models.PositiveIntegerField('Precio Normal (CLP)')
-    image = models.ImageField('Foto del Producto', upload_to='products/images/', blank=True, null=True)
+    image = models.ImageField(
+        'Foto del Producto', upload_to='products/images/', blank=True, null=True,
+        help_text='Medida recomendada: 800 × 800 px (1:1 cuadrada, optimizada a WebP).'
+    )
 
     is_available = models.BooleanField('Disponible (En Stock)', default=True)
     is_star_item = models.BooleanField('⭐ Plato Estrella (Destacado)', default=False)
@@ -857,6 +893,12 @@ class Order(models.Model):
             return self.payment_amount - self.total_amount
         return 0
 
+    @property
+    def clean_customer_phone(self):
+        if not self.customer_phone:
+            return ''
+        return ''.join(ch for ch in self.customer_phone if ch.isdigit())
+
     def __str__(self):
         return f"{self.order_code} - {self.business.name} (${self.total_amount})"
 
@@ -887,11 +929,12 @@ class OrderItem(models.Model):
 
 
 # ==============================================================================
-# 6. MOTOR DE OFERTAS, HORAS VALLE Y LOTES DE RESCATE / DONACIÓN
+# 6. MOTOR DE OFERTAS, COMBOS 2x1 (#10), VENCIMIENTO (#11) Y RESCATE
 # ==============================================================================
 class Promotion(models.Model):
     PROMO_TYPE_CHOICES = [
         ('daily_deal', '🔥 Oferta del Día'),
+        ('combo_2x1', '🎉 2x1 / Combo Pack'),
         ('happy_hour', '☕ Hora Valle (15:30 - 19:00 hrs)'),
         ('rescue_pack', '♻️ Lote de Rescate Nocturno (Evita Merma)'),
         ('donation_pack', '🤝 Lote Donación Solidaria (Ley 21.210)'),
@@ -903,10 +946,10 @@ class Promotion(models.Model):
     )
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, null=True, blank=True,
-        related_name='promotions', verbose_name='Producto Asociado (Opcional si es Pack Sorpresa)'
+        related_name='promotions', verbose_name='Producto Principal Asociado (Opcional)'
     )
     promo_type = models.CharField('Tipo de Promoción', max_length=20, choices=PROMO_TYPE_CHOICES, default='daily_deal')
-    title = models.CharField('Título de la Oferta', max_length=120, help_text='Ej: Pack 4 Medialunas o 20% Dto. Italiano')
+    title = models.CharField('Título de la Oferta', max_length=120, help_text='Ej: 2x1 Completos Italianos o Pack 4 Medialunas')
     description = models.TextField('Detalle breve', blank=True, null=True)
 
     original_price = models.PositiveIntegerField('Precio Original (CLP)', blank=True, null=True)
@@ -928,13 +971,17 @@ class Promotion(models.Model):
         if self.product and not self.original_price:
             self.original_price = self.product.price
 
-        if self.original_price and self.discount_pct:
-            calculated = int(round(self.original_price * (1 - (self.discount_pct / 100.0))))
+        if self.original_price is not None and self.original_price > 0:
+            calculated = int(round(self.original_price * (1 - ((self.discount_pct or 0) / 100.0))))
             self.promo_price = max(0, calculated)
-        elif not self.promo_price:
+        elif self.promo_price is None:
             self.promo_price = 0
 
         super().save(*args, **kwargs)
+
+    @property
+    def is_expired(self):
+        return timezone.now() > self.valid_until
 
     @property
     def is_currently_valid(self):
@@ -942,8 +989,37 @@ class Promotion(models.Model):
         has_stock = True if self.stock_limit is None else self.stock_limit > 0
         return self.is_active and has_stock and (self.valid_from <= now <= self.valid_until)
 
+    @property
+    def display_status(self):
+        if self.is_expired:
+            return 'vencida'
+        if self.stock_limit is not None and self.stock_limit <= 0:
+            return 'agotada'
+        if not self.is_active:
+            return 'pausada'
+        return 'activa'
+
     def __str__(self):
         return f"{self.title} ({self.business.name}) - ${self.promo_price}"
+
+
+class PromotionItem(models.Model):
+    """Permite armar promociones multi-producto o 2x1 (ej. 2x Completo + 1x Bebida)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    promotion = models.ForeignKey(
+        Promotion, on_delete=models.CASCADE, related_name='items', verbose_name='Promoción'
+    )
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name='promotion_items', verbose_name='Producto'
+    )
+    quantity = models.PositiveSmallIntegerField('Cantidad', default=1)
+
+    class Meta:
+        verbose_name = 'Producto en Promoción'
+        verbose_name_plural = 'Productos en Promoción'
+
+    def __str__(self):
+        return f"{self.quantity}x {self.product.name} ({self.promotion.title})"
 
 
 # ==============================================================================
@@ -953,9 +1029,12 @@ class AdBanner(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     advertiser_name = models.CharField('Nombre del Anunciante / Local Vecino', max_length=100)
     title = models.CharField('Texto del Banner', max_length=140, help_text='Ej: ¿Postre? A 2 cuadras tienes 10% dto. en Pastelería San Martín')
-    image = models.ImageField('Imagen Banner Horizontal (Opcional)', upload_to='ads/banners/', blank=True, null=True)
+    image = models.ImageField(
+        'Imagen Banner Horizontal (Opcional)', upload_to='ads/banners/', blank=True, null=True,
+        help_text='Medida recomendada: 800 × 250 px (horizontal panorámica, WebP).'
+    )
     target_url = models.URLField('URL de Destino')
-    target_commune = models.CharField('Comuna Objetivo', max_length=80, blank=True, null=True, default='Hualpén')
+    target_commune = models.CharField('Comuna Objetivo (vacío = Global)', max_length=80, blank=True, null=True)
 
     target_categories = models.ManyToManyField(
         BusinessCategory, blank=True, related_name='targeted_ads',

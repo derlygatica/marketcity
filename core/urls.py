@@ -23,7 +23,7 @@ urlpatterns = [
     path('salir/', views.user_logout, name='user_logout'),
 
     # --------------------------------------------------------------------------
-    # 2. CAPA DEL LOCATARIO (Panel Móvil Multi-Local de 4 Pestañas)
+    # 2. CAPA DEL LOCATARIO (Panel Multi-Local Modular)
     # --------------------------------------------------------------------------
     path('panel/', views.owner_dashboard, name='owner_dashboard'),
     path('panel/switch-business/', views.switch_active_business, name='switch_active_business'),
@@ -34,7 +34,10 @@ urlpatterns = [
     path('panel/closure/add/', views.add_special_closure, name='add_special_closure'),
     path('panel/closure/<uuid:closure_id>/delete/', views.delete_special_closure, name='delete_special_closure'),
 
-    # Pestaña 2: Gestión Completa de Carta
+    # Gestión de Reservas / Pedidos (Modularizado por Plan)
+    path('panel/order/<uuid:order_id>/status/', views.update_order_status, name='update_order_status'),
+
+    # Gestión Completa de Carta (CRUD + Buscador/Paginación)
     path('panel/category/add/', views.add_category, name='add_category'),
     path('panel/category/<uuid:category_id>/edit/', views.edit_category, name='edit_category'),
     path('panel/category/<uuid:category_id>/delete/', views.delete_category, name='delete_category'),
@@ -44,12 +47,13 @@ urlpatterns = [
     path('panel/product/<uuid:product_id>/toggle/', views.toggle_product_status, name='toggle_product_status'),
     path('panel/product/<uuid:product_id>/delete/', views.delete_product, name='delete_product'),
 
-    # Pestaña 3: Motor de Promos, Horas Valle y Lotes de Rescate
+    # Motor de Promos, Combos 2x1 y Lotes de Rescate (Editar y Republicar)
     path('panel/promo/add/', views.add_promotion, name='add_promotion'),
+    path('panel/promo/<uuid:promo_id>/edit/', views.edit_promotion, name='edit_promotion'),
     path('panel/promo/<uuid:promo_id>/toggle/', views.toggle_promotion, name='toggle_promotion'),
     path('panel/promo/<uuid:promo_id>/delete/', views.delete_promotion, name='delete_promotion'),
 
-    # Pestaña 4: Perfil, Preferencias Capa 3 y Enlaces Ilimitados (Redes / Delivery)
+    # Perfil, Preferencias Capa 3 y Enlaces Ilimitados (Redes / Delivery)
     path('panel/profile/update/', views.update_business_profile, name='update_business_profile'),
     path('panel/preferences/update/', views.update_business_preferences, name='update_business_preferences'),
     path('panel/link/add/', views.add_business_link, name='add_business_link'),
@@ -57,9 +61,10 @@ urlpatterns = [
     path('panel/link/<uuid:link_id>/delete/', views.delete_business_link, name='delete_business_link'),
 
     # --------------------------------------------------------------------------
-    # 3. APIs INTERNAS (Vigía 5s, Telemetría SendBeacon y Checkout Order-First)
+    # 3. APIs INTERNAS (Vigía 5s, Telemetría, Checkout y Autocompletado Real)
     # --------------------------------------------------------------------------
     path('api/status/<uuid:business_id>/', views.api_check_status, name='api_check_status'),
     path('api/telemetry/<uuid:business_id>/', views.api_record_telemetry, name='api_record_telemetry'),
     path('api/order/<uuid:business_id>/', views.api_create_order, name='api_create_order'),
+    path('api/geocode/suggest/', views.api_geocode_suggest, name='api_geocode_suggest'),
 ]

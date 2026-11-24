@@ -1,0 +1,28 @@
+{% if request.user.is_authenticated %}
+<div class="bg-slate-950/90 border-b border-slate-800 text-[11px] text-slate-300">
+    <div class="{{ bar_max_width|default:'max-w-5xl' }} mx-auto px-4 py-1.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+            <span class="truncate">
+                Sesión: <strong class="text-white">{{ request.user.get_full_name|default:request.user.username }}</strong>
+            </span>
+            {% if request.user.is_superuser %}
+            <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-black uppercase shrink-0">Admin</span>
+            {% endif %}
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+            <a href="{% url 'owner_dashboard' %}" class="text-cyan-400 hover:text-cyan-300 font-bold">Mi Panel</a>
+            {% if request.user.is_staff %}
+            <a href="/admin/" class="text-amber-300 hover:text-amber-200 font-bold">SuperAdmin</a>
+            {% endif %}
+            <form method="POST" action="{% url 'user_logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="text-rose-400 hover:text-rose-300 font-extrabold">
+                    Salir ⎋
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}

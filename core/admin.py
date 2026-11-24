@@ -16,6 +16,7 @@ from .models import (
     Order,
     OrderItem,
     Promotion,
+    PromotionItem,
     AdBanner,
     AnalyticsEvent,
 )
@@ -96,6 +97,12 @@ class OrderItemInline(admin.TabularInline):
     fields = ('product', 'product_name', 'quantity', 'unit_price', 'subtotal')
 
 
+class PromotionItemInline(admin.TabularInline):
+    model = PromotionItem
+    extra = 1
+    fields = ('product', 'quantity')
+
+
 @admin.register(Business)
 class BusinessAdmin(admin.ModelAdmin):
     list_display = (
@@ -140,12 +147,12 @@ class BusinessAdmin(admin.ModelAdmin):
                 ('override_pos', 'override_inventory'),
             )
         }),
-        ('Capa 3: Preferencias del Locatario (Perfil Vitrina)', {
-            'fields': (('show_catalog', 'show_prices', 'show_promos', 'show_inventory'),)
+        ('Capa 3: Preferencias del Locatario (Perfil Vitrina y Módulos)', {
+            'fields': (('show_catalog', 'show_prices', 'show_promos', 'show_orders', 'show_inventory'),)
         }),
-        ('Modalidades de Atención y Medios de Pago', {
+        ('Modalidades de Atención, Mesas y Medios de Pago', {
             'fields': (
-                ('accepts_dine_in', 'accepts_pickup', 'accepts_delivery'),
+                ('accepts_dine_in', 'table_count', 'accepts_pickup', 'accepts_delivery'),
                 ('accepts_cash', 'accepts_transfer', 'accepts_debit', 'accepts_credit'),
             )
         }),
@@ -206,6 +213,7 @@ class PromotionAdmin(admin.ModelAdmin):
     )
     list_filter = ('promo_type', 'is_active', 'business')
     search_fields = ('title', 'business__name')
+    inlines = [PromotionItemInline]
 
 
 @admin.register(AdBanner)

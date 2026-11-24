@@ -1,10 +1,12 @@
 import json
 import math
 import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta
 
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
@@ -27,6 +29,7 @@ from .models import (
     Order,
     OrderItem,
     Promotion,
+    PromotionItem,
     AdBanner,
     AnalyticsEvent,
     geocode_physical_address,
@@ -34,7 +37,7 @@ from .models import (
 
 
 # ==============================================================================
-# UTILIDADES INTERNAS (Haversine + Factor Urbano 1.3x, Multi-Local y Anuncios)
+# UTILIDADES INTERNAS (Haversine 1.3x, Formato Horas #1, Multi-Local, Anuncios)
 # ==============================================================================
 def _haversine_km(lat1, lon1, lat2, lon2):
     try:
@@ -53,6 +56,17 @@ def _haversine_km(lat1, lon1, lat2, lon2):
         return None
 
 
+def _format_duration(total_mins):
+    """Formatea minutos: < 60 -> '45 min' | >= 60 -> '1 h 15 min' o '2 h' (#1)."""
+    if total_mins is None:
+        return None
+    if total_mins < 60:
+        return f"{total_mins} min"
+    hours = total_mins // 60
+    rem_mins = total_mins % 60
+    return f"{hours} h" if rem_mins == 0 else f"{hours} h {rem_mins} min"
+
+
 def _format_distance_metrics(dist_km):
     if dist_km is None:
         return None, None, None
@@ -60,12 +74,12 @@ def _format_distance_metrics(dist_km):
     urban_km = dist_km * 1.3
     walk_mins = max(1, int(round((urban_km / 4.8) * 60)))
     drive_mins = max(1, int(round((urban_km / 28.0) * 60)))
-    return label, walk_mins, drive_mins
+    return label, _format_duration(walk_mins), _format_duration(drive_mins)
 
 
 def _ensure_business_coordinates(business):
     if business.address and (business.latitude is None or business.longitude is None):
-        lat, lon = geocode_physical_address(business.address, business.commune or 'Hualpén')
+        lat, lon = geocode_physical_address(business.address, business.commune or '')
         if lat is not None and lon is not None:
             business.latitude = lat
             business.longitude = lon
@@ -85,12 +99,6 @@ def _extract_user_coords(request):
 
 
 def _user_can_access_panel(user):
-    """
-    Valida si el usuario autenticado corresponde a un locatario o administrador:
-    - Superusuario o staff.
-    - Perfil con rol 'comerciante' o 'admin'.
-    - Dueño de al menos un comercio activo.
-    """
     if user.is_superuser or user.is_staff:
         return True
     profile = getattr(user, 'profile', None)
@@ -163,7 +171,6 @@ def _parse_search_tags(raw_tags):
 # ==============================================================================
 @require_POST
 def user_logout(request):
-    """Cierra la sesión activa, limpia el local seleccionado y vuelve al directorio."""
     request.session.pop('active_business_id', None)
     logout(request)
     return redirect('explore_directory')
@@ -176,15 +183,25 @@ def explore_directory(request):
     q = (request.GET.get('q') or '').strip()
     category_filter = (request.GET.get('category') or '').strip()
     only_open = request.GET.get('open') == '1'
-    radius_km = (request.GET.get('radius') or '').strip()
+    radius_raw = (request.GET.get('radius') or '').strip()
     user_lat, user_lng, user_lat_raw, user_lng_raw, has_gps = _extract_user_coords(request)
 
+    # Radio dinámico estilo Tinder: 1..50 km o vacío/51 = sin límite (#7)
     max_radius = None
-    try:
-        if radius_km:
-            max_radius = float(radius_km)
-    except ValueError:
-        max_radius = None
+    radius_slider_val = 51
+    if radius_raw and radius_raw != 'all':
+        try:
+            parsed_r = int(float(radius_raw))
+            if 1 <= parsed_r <= 50:
+                max_radius = float(parsed_r)
+                radius_slider_val = parsed_r
+        except ValueError:
+            max_radius = None
+            radius_slider_val = 51
+
+    # Desactivar automáticamente promos vencidas en BD (#11)
+    now = timezone.now()
+    Promotion.objects.filter(is_active=True, valid_until__lt=now).update(is_active=False)
 
     qs = (
         Business.objects.filter(is_active=True, is_approved=True)
@@ -253,7 +270,6 @@ def explore_directory(request):
         )
     )
 
-    now = timezone.now()
     promos_qs = (
         Promotion.objects.filter(
             is_active=True,
@@ -263,6 +279,7 @@ def explore_directory(request):
             business__is_approved=True,
         )
         .select_related('business', 'business__membership_plan', 'business__business_category', 'product')
+        .prefetch_related('items__product')
         .order_by('valid_until')
     )
 
@@ -295,7 +312,8 @@ def explore_directory(request):
         'q': q,
         'category_filter': category_filter,
         'only_open': only_open,
-        'radius_km': radius_km,
+        'radius_km': str(int(max_radius)) if max_radius else '',
+        'radius_slider_val': radius_slider_val,
         'user_lat': user_lat_raw,
         'user_lng': user_lng_raw,
         'has_gps': has_gps,
@@ -321,13 +339,14 @@ def business_profile(request, slug):
 
     schedules = business.schedules.all().order_by('day', 'opening_time')
     now = timezone.now()
+    business.promotions.filter(is_active=True, valid_until__lt=now).update(is_active=False)
 
     active_promotions = []
     if business.has_active_promos:
         active_promotions = [
             p for p in business.promotions.filter(
                 is_active=True, valid_from__lte=now, valid_until__gte=now
-            ).select_related('product')
+            ).select_related('product').prefetch_related('items__product')
             if p.is_currently_valid
         ]
 
@@ -381,22 +400,26 @@ def public_menu(request, slug):
         business.products.all().select_related('category').order_by('-is_available', '-is_star_item', 'name')
     )
     now = timezone.now()
+    business.promotions.filter(is_active=True, valid_until__lt=now).update(is_active=False)
 
     active_promotions = []
     if business.has_active_promos:
         active_promotions = [
             p for p in business.promotions.filter(
                 is_active=True, valid_from__lte=now, valid_until__gte=now
-            ).select_related('product', 'product__category')
+            ).select_related('product', 'product__category').prefetch_related('items__product')
             if p.is_currently_valid
         ]
 
+    # Reflejar descuento directo solo si la promo aplica a 1 unidad de un producto individual
     promo_by_product = {}
     for promo in active_promotions:
-        if promo.product_id:
-            existing = promo_by_product.get(promo.product_id)
-            if not existing or promo.promo_price < existing.promo_price:
-                promo_by_product[promo.product_id] = promo
+        if promo.product_id and promo.items.count() <= 1:
+            first_item = promo.items.first()
+            if not first_item or first_item.quantity == 1:
+                existing = promo_by_product.get(promo.product_id)
+                if not existing or promo.promo_price < existing.promo_price:
+                    promo_by_product[promo.product_id] = promo
 
     for prod in products:
         prod.active_promo = promo_by_product.get(prod.id)
@@ -425,7 +448,7 @@ def public_menu(request, slug):
 
 
 # ==============================================================================
-# 3. CAPA DEL LOCATARIO: PANEL MULTI-LOCAL DE 4 PESTAÑAS (/panel/)
+# 3. CAPA DEL LOCATARIO: PANEL MULTI-LOCAL MODULAR (/panel/)
 # ==============================================================================
 @login_required
 def owner_dashboard(request):
@@ -439,10 +462,56 @@ def owner_dashboard(request):
             'active_tab': active_tab,
         })
 
+    # Auto-desactivar promociones vencidas en BD (#11)
+    now = timezone.now()
+    business.promotions.filter(is_active=True, valid_until__lt=now).update(is_active=False)
+
     categories = business.product_categories.all().order_by('display_order', 'name')
-    products = business.products.all().select_related('category').order_by('-is_star_item', 'name')
-    promotions = business.promotions.all().select_related('product').order_by('-created_at')
+    all_products = business.products.all().select_related('category').order_by('-is_star_item', 'name')
+
+    # Buscador dinámico, filtros y paginación escalable para la Carta (#12)
+    prod_q = (request.GET.get('prod_q') or '').strip()
+    prod_cat = (request.GET.get('prod_cat') or '').strip()
+    prod_stock = (request.GET.get('prod_stock') or '').strip()
+
+    filtered_products = all_products
+    if prod_q:
+        filtered_products = filtered_products.filter(
+            Q(name__icontains=prod_q) | Q(description__icontains=prod_q)
+        )
+    if prod_cat == 'none':
+        filtered_products = filtered_products.filter(category__isnull=True)
+    elif prod_cat:
+        filtered_products = filtered_products.filter(category_id=prod_cat)
+
+    if prod_stock == 'available':
+        filtered_products = filtered_products.filter(is_available=True)
+    elif prod_stock == 'out':
+        filtered_products = filtered_products.filter(is_available=False)
+    elif prod_stock == 'star':
+        filtered_products = filtered_products.filter(is_star_item=True)
+
+    total_products_count = all_products.count()
+    filtered_products_count = filtered_products.count()
+    paginator = Paginator(filtered_products, 25)
+    products_page = paginator.get_page(request.GET.get('page', 1))
+
+    promotions = business.promotions.all().select_related('product').prefetch_related('items__product').order_by('-created_at')
     external_links = business.external_links.all()
+
+    # Módulo de Pedidos / Reservas (#3)
+    order_status_filter = (request.GET.get('order_status') or 'pending').strip()
+    pending_orders_count = business.orders.filter(status='pending').count()
+    orders_qs = business.orders.all().prefetch_related('items').order_by('-created_at')
+    if order_status_filter == 'pending':
+        orders_qs = orders_qs.filter(status='pending')
+    elif order_status_filter == 'active':
+        orders_qs = orders_qs.filter(status__in=['confirmed', 'preparing'])
+    elif order_status_filter == 'completed':
+        orders_qs = orders_qs.filter(status='completed')
+    elif order_status_filter == 'cancelled':
+        orders_qs = orders_qs.filter(status='cancelled')
+    orders_list = orders_qs[:50]
 
     day_labels = [
         (1, 'Lunes'), (2, 'Martes'), (3, 'Miércoles'),
@@ -478,13 +547,27 @@ def owner_dashboard(request):
     public_url_qr = request.build_absolute_uri(reverse(qr_target_route, args=[business.slug])) + '?src=qr'
     public_url_web = request.build_absolute_uri(reverse('business_profile', args=[business.slug])) + '?src=web'
 
+    # Catálogo JSON ligero para autocompletado de precios en Promos (#10)
+    products_price_map = {str(p.id): p.price for p in all_products}
+
     return render(request, 'panel_locatario.html', {
         'business': business,
         'user_businesses': user_businesses,
         'active_tab': active_tab,
         'categories': categories,
-        'products': products,
+        'products': products_page,
+        'all_products': all_products,
+        'products_price_map_json': json.dumps(products_price_map),
+        'total_products_count': total_products_count,
+        'filtered_products_count': filtered_products_count,
+        'prod_q': prod_q,
+        'prod_cat': prod_cat,
+        'prod_stock': prod_stock,
         'promotions': promotions,
+        'promo_types': Promotion.PROMO_TYPE_CHOICES,
+        'orders': orders_list,
+        'order_status_filter': order_status_filter,
+        'pending_orders_count': pending_orders_count,
         'external_links': external_links,
         'link_platforms': BusinessLink.PLATFORM_CHOICES,
         'weekly_schedule': weekly_schedule,
@@ -587,6 +670,7 @@ def update_gps(request):
 @login_required
 @require_POST
 def geocode_address_view(request):
+    """Guarda dirección validada (con coordenadas exactas del autocompletado o geocodificación abierta en Chile)."""
     business, _ = _get_owner_business(request)
     if not business:
         return JsonResponse({'ok': False, 'error': 'Sin comercio asignado'}, status=400)
@@ -594,21 +678,30 @@ def geocode_address_view(request):
     try:
         payload = json.loads(request.body.decode('utf-8'))
         address = (payload.get('address') or '').strip()
-        commune = (payload.get('commune') or business.commune or 'Hualpén').strip()
+        commune = (payload.get('commune') or '').strip()
         ref = (payload.get('location_reference') or '').strip()
+        lat_raw = payload.get('latitude')
+        lon_raw = payload.get('longitude')
 
         if not address:
-            return JsonResponse({'ok': False, 'error': 'Ingresa una dirección física válida.'})
+            return JsonResponse({'ok': False, 'error': 'Ingresa o selecciona una dirección real.'})
 
-        lat, lon = geocode_physical_address(address, commune)
+        lat = lon = None
+        if lat_raw not in (None, '') and lon_raw not in (None, ''):
+            lat = round(float(lat_raw), 7)
+            lon = round(float(lon_raw), 7)
+        else:
+            lat, lon = geocode_physical_address(address, commune)
+
         if lat is None or lon is None:
             return JsonResponse({
                 'ok': False,
-                'error': 'No pudimos ubicar esa dirección exacta. Intenta con calle y número o usa el GPS del celular.',
+                'error': 'No pudimos verificar esa dirección. Elige una sugerencia real de la lista o usa el GPS del celular.',
             })
 
         business.address = address
-        business.commune = commune
+        if commune:
+            business.commune = commune
         if ref:
             business.location_reference = ref
         business.latitude = lat
@@ -616,9 +709,11 @@ def geocode_address_view(request):
         business.last_gps_update = timezone.now()
         business.save()
 
+        label = f"{business.address}, {business.commune}" if business.commune else business.address
         return JsonResponse({
             'ok': True,
-            'address': f"{business.address}, {business.commune}",
+            'address': label,
+            'commune': business.commune or '',
             'latitude': str(business.latitude),
             'longitude': str(business.longitude),
             'updated_at': timezone.localtime(business.last_gps_update).strftime('%d/%m %H:%M'),
@@ -700,6 +795,27 @@ def delete_special_closure(request, closure_id):
     if business:
         SpecialClosure.objects.filter(id=closure_id, business=business).delete()
     return redirect(f"{reverse('owner_dashboard')}?tab=operacion")
+
+
+# ==============================================================================
+# 3B. GESTIÓN DE RESERVAS / PEDIDOS (#3 - MODULARIZADO POR PLAN)
+# ==============================================================================
+@login_required
+@require_POST
+def update_order_status(request, order_id):
+    business, _ = _get_owner_business(request)
+    current_filter = request.POST.get('order_status_filter', 'pending')
+    if not business or not business.has_active_orders_panel:
+        return redirect(f"{reverse('owner_dashboard')}?tab=operacion")
+
+    order = get_object_or_404(Order, id=order_id, business=business)
+    new_status = (request.POST.get('status') or '').strip()
+    valid_statuses = {choice[0] for choice in Order.STATUS_CHOICES}
+    if new_status in valid_statuses:
+        order.status = new_status
+        order.save(update_fields=['status', 'updated_at'])
+
+    return redirect(f"{reverse('owner_dashboard')}?tab=pedidos&order_status={current_filter}")
 
 
 # ==============================================================================
@@ -831,7 +947,7 @@ def delete_product(request, product_id):
 
 
 # ==============================================================================
-# 5. PROMOCIONES, PERFIL, PREFERENCIAS Y ENLACES DINÁMICOS (REDES / DELIVERY)
+# 5. PROMOCIONES MULTI-PRODUCTO (#10), EDITAR/REPUBLICAR (#11), PERFIL Y ENLACES
 # ==============================================================================
 @login_required
 @require_POST
@@ -842,30 +958,87 @@ def add_promotion(request):
 
     title = (request.POST.get('title') or '').strip()
     promo_type = request.POST.get('promo_type', 'daily_deal')
-    product_id = request.POST.get('product_id') or None
-    orig_price = int(request.POST.get('original_price') or 0)
-    discount_pct = int(request.POST.get('discount_pct') or 20)
-    stock_limit = int(request.POST.get('stock_limit') or 5)
-    duration_hours = int(request.POST.get('duration_hours') or 3)
+    description = (request.POST.get('description') or '').strip() or None
+    orig_price_raw = (request.POST.get('original_price') or '').strip()
+    discount_pct = max(0, min(100, int(request.POST.get('discount_pct') or 20)))
+    stock_limit = max(1, int(request.POST.get('stock_limit') or 5))
+    duration_hours = max(1, int(request.POST.get('duration_hours') or 3))
+
+    item_product_ids = request.POST.getlist('item_product_id')
+    item_quantities = request.POST.getlist('item_quantity')
+
+    parsed_items = []
+    auto_orig_price = 0
+    for pid, qty_raw in zip(item_product_ids, item_quantities):
+        if not pid:
+            continue
+        prod = Product.objects.filter(id=pid, business=business).first()
+        if prod:
+            qty = max(1, int(qty_raw or 1))
+            parsed_items.append((prod, qty))
+            auto_orig_price += prod.price * qty
+
+    orig_price = int(orig_price_raw) if orig_price_raw.isdigit() else auto_orig_price
+    primary_product = parsed_items[0][0] if len(parsed_items) == 1 else None
 
     if title:
-        product = (
-            Product.objects.filter(id=product_id, business=business).first()
-            if product_id else None
-        )
         now = timezone.now()
-        Promotion.objects.create(
+        promo = Promotion.objects.create(
             business=business,
-            product=product,
+            product=primary_product,
             promo_type=promo_type,
             title=title,
+            description=description,
             original_price=orig_price,
             discount_pct=discount_pct,
             stock_limit=stock_limit,
             valid_from=now,
             valid_until=now + timedelta(hours=duration_hours),
+            is_active=True,
         )
+        for prod, qty in parsed_items:
+            PromotionItem.objects.create(promotion=promo, product=prod, quantity=qty)
 
+    return redirect(f"{reverse('owner_dashboard')}?tab=promos")
+
+
+@login_required
+@require_POST
+def edit_promotion(request, promo_id):
+    """Permite modificar y republicar una promoción existente o vencida (#11)."""
+    business, _ = _get_owner_business(request)
+    if not business or not business.can_use_promos:
+        return redirect(f"{reverse('owner_dashboard')}?tab=promos")
+
+    promo = get_object_or_404(Promotion, id=promo_id, business=business)
+    title = (request.POST.get('title') or '').strip()
+    if title:
+        promo.title = title
+
+    promo.promo_type = request.POST.get('promo_type', promo.promo_type)
+    promo.description = (request.POST.get('description') or '').strip() or None
+
+    orig_raw = (request.POST.get('original_price') or '').strip()
+    if orig_raw.isdigit():
+        promo.original_price = int(orig_raw)
+
+    disc_raw = (request.POST.get('discount_pct') or '').strip()
+    if disc_raw.isdigit():
+        promo.discount_pct = max(0, min(100, int(disc_raw)))
+
+    stock_raw = (request.POST.get('stock_limit') or '').strip()
+    if stock_raw.isdigit():
+        promo.stock_limit = max(1, int(stock_raw))
+
+    republish = request.POST.get('republish') == 'on' or promo.is_expired
+    duration_raw = (request.POST.get('duration_hours') or '').strip()
+    if republish and duration_raw.isdigit():
+        now = timezone.now()
+        promo.valid_from = now
+        promo.valid_until = now + timedelta(hours=max(1, int(duration_raw)))
+        promo.is_active = True
+
+    promo.save()
     return redirect(f"{reverse('owner_dashboard')}?tab=promos")
 
 
@@ -875,8 +1048,9 @@ def toggle_promotion(request, promo_id):
     business, _ = _get_owner_business(request)
     if business:
         promo = get_object_or_404(Promotion, id=promo_id, business=business)
-        promo.is_active = not promo.is_active
-        promo.save()
+        if not promo.is_expired:
+            promo.is_active = not promo.is_active
+            promo.save()
     return redirect(f"{reverse('owner_dashboard')}?tab=promos")
 
 
@@ -910,8 +1084,19 @@ def update_business_profile(request):
     business.show_website = request.POST.get('show_website') == 'on'
 
     business.address = (request.POST.get('address') or '').strip()
-    business.commune = (request.POST.get('commune') or 'Hualpén').strip()
+    business.commune = (request.POST.get('commune') or '').strip() or None
     business.description = (request.POST.get('description') or '').strip()
+
+    # Coordenadas validadas desde autocompletado real (#9)
+    lat_raw = (request.POST.get('latitude') or '').strip()
+    lon_raw = (request.POST.get('longitude') or '').strip()
+    if lat_raw and lon_raw:
+        try:
+            business.latitude = round(float(lat_raw), 7)
+            business.longitude = round(float(lon_raw), 7)
+            business.last_gps_update = timezone.now()
+        except ValueError:
+            pass
 
     if request.FILES.get('logo'):
         business.logo = request.FILES['logo']
@@ -932,9 +1117,16 @@ def update_business_preferences(request):
     business.show_catalog = request.POST.get('show_catalog') == 'on'
     business.show_prices = request.POST.get('show_prices') == 'on'
     business.show_promos = request.POST.get('show_promos') == 'on'
+    business.show_orders = request.POST.get('show_orders') == 'on'
     business.search_tags = (request.POST.get('search_tags') or '').strip()
 
     business.accepts_dine_in = request.POST.get('accepts_dine_in') == 'on'
+    table_count_raw = (request.POST.get('table_count') or '0').strip()
+    try:
+        business.table_count = max(0, min(200, int(table_count_raw)))
+    except ValueError:
+        business.table_count = 0
+
     business.accepts_pickup = request.POST.get('accepts_pickup') == 'on'
     business.accepts_delivery = request.POST.get('accepts_delivery') == 'on'
 
@@ -997,8 +1189,61 @@ def delete_business_link(request, link_id):
 
 
 # ==============================================================================
-# 6. APIs INTERNAS: VIGÍA 5s (4 ESTADOS), TELEMETRÍA Y CHECKOUT ORDER-FIRST
+# 6. APIs INTERNAS: VIGÍA 5s, TELEMETRÍA, CHECKOUT Y AUTOCOMPLETADO REAL (#9)
 # ==============================================================================
+@login_required
+def api_geocode_suggest(request):
+    """Devuelve hasta 5 sugerencias reales de direcciones en todo Chile vía Nominatim."""
+    q = (request.GET.get('q') or '').strip()
+    if len(q) < 4:
+        return JsonResponse({'results': []})
+
+    try:
+        params = urllib.parse.urlencode({
+            'q': f"{q}, Chile",
+            'format': 'json',
+            'addressdetails': 1,
+            'limit': 5,
+            'countrycodes': 'cl',
+        })
+        url = f"https://nominatim.openstreetmap.org/search?{params}"
+        req = urllib.request.Request(
+            url,
+            headers={'User-Agent': 'MarketCityPWA/2.0 (Chile-LocalCommerce)'}
+        )
+        with urllib.request.urlopen(req, timeout=5) as response:
+            raw_data = json.loads(response.read().decode('utf-8'))
+
+        results = []
+        for item in raw_data:
+            addr_dict = item.get('address') or {}
+            road = addr_dict.get('road') or addr_dict.get('pedestrian') or ''
+            house = addr_dict.get('house_number') or ''
+            street_line = f"{road} {house}".strip() if road else item.get('display_name', '').split(',')[0].strip()
+
+            commune = (
+                addr_dict.get('city')
+                or addr_dict.get('town')
+                or addr_dict.get('municipality')
+                or addr_dict.get('village')
+                or addr_dict.get('suburb')
+                or addr_dict.get('county')
+                or ''
+            )
+
+            results.append({
+                'display_name': item.get('display_name', ''),
+                'address': street_line,
+                'commune': commune,
+                'latitude': round(float(item['lat']), 7),
+                'longitude': round(float(item['lon']), 7),
+            })
+
+        return JsonResponse({'results': results})
+    except Exception:
+        return JsonResponse({'results': []})
+
+
 def api_check_status(request, business_id):
     business = Business.objects.filter(id=business_id, is_active=True).first()
     if not business:
@@ -1075,7 +1320,7 @@ def api_create_order(request, business_id):
     notes = (payload.get('notes') or '').strip()
 
     if delivery_type == 'dine_in' and not table_number:
-        return JsonResponse({'ok': False, 'error': 'Ingresa tu número de mesa.'}, status=400)
+        return JsonResponse({'ok': False, 'error': 'Selecciona o ingresa tu número de mesa.'}, status=400)
     if delivery_type == 'delivery' and not delivery_address:
         return JsonResponse({'ok': False, 'error': 'Ingresa la dirección para el delivery.'}, status=400)
 
