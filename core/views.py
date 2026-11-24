@@ -84,6 +84,21 @@ def _extract_user_coords(request):
     return None, None, '', '', False
 
 
+def _user_can_access_panel(user):
+    """
+    Valida si el usuario autenticado corresponde a un locatario o administrador:
+    - Superusuario o staff.
+    - Perfil con rol 'comerciante' o 'admin'.
+    - Dueño de al menos un comercio activo.
+    """
+    if user.is_superuser or user.is_staff:
+        return True
+    profile = getattr(user, 'profile', None)
+    if profile and profile.role in ('comerciante', 'admin'):
+        return True
+    return Business.objects.filter(owner=user, is_active=True).exists()
+
+
 def _get_user_businesses(user):
     if user.is_superuser:
         return Business.objects.filter(is_active=True).order_by('name')
@@ -91,6 +106,9 @@ def _get_user_businesses(user):
 
 
 def _get_owner_business(request):
+    if not _user_can_access_panel(request.user):
+        return None, Business.objects.none()
+
     businesses = _get_user_businesses(request.user)
     if not businesses.exists():
         return None, businesses
@@ -409,7 +427,7 @@ def public_menu(request, slug):
 # ==============================================================================
 # 3. CAPA DEL LOCATARIO: PANEL MULTI-LOCAL DE 4 PESTAÑAS (/panel/)
 # ==============================================================================
-@login_required(login_url='/admin/login/')
+@login_required
 def owner_dashboard(request):
     business, user_businesses = _get_owner_business(request)
     active_tab = request.GET.get('tab', 'operacion')
@@ -480,18 +498,19 @@ def owner_dashboard(request):
     })
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def switch_active_business(request):
     business_id = request.POST.get('business_id')
     current_tab = request.POST.get('current_tab', 'operacion')
-    businesses = _get_user_businesses(request.user)
-    if business_id and businesses.filter(id=business_id).exists():
-        request.session['active_business_id'] = str(business_id)
+    if _user_can_access_panel(request.user):
+        businesses = _get_user_businesses(request.user)
+        if business_id and businesses.filter(id=business_id).exists():
+            request.session['active_business_id'] = str(business_id)
     return redirect(f"{reverse('owner_dashboard')}?tab={current_tab}")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def update_status(request):
     business, _ = _get_owner_business(request)
@@ -535,7 +554,7 @@ def update_status(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=operacion")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def update_gps(request):
     business, _ = _get_owner_business(request)
@@ -565,7 +584,7 @@ def update_gps(request):
         return JsonResponse({'ok': False, 'error': 'Coordenadas inválidas'}, status=400)
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def geocode_address_view(request):
     business, _ = _get_owner_business(request)
@@ -608,7 +627,7 @@ def geocode_address_view(request):
         return JsonResponse({'ok': False, 'error': 'Error al procesar la dirección.'}, status=400)
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def save_automation_and_schedule(request):
     business, _ = _get_owner_business(request)
@@ -651,7 +670,7 @@ def save_automation_and_schedule(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=operacion")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def add_special_closure(request):
     business, _ = _get_owner_business(request)
@@ -674,7 +693,7 @@ def add_special_closure(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=operacion")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def delete_special_closure(request, closure_id):
     business, _ = _get_owner_business(request)
@@ -686,7 +705,7 @@ def delete_special_closure(request, closure_id):
 # ==============================================================================
 # 4. GESTIÓN DE CARTA (Categorías y Productos)
 # ==============================================================================
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def add_category(request):
     business, _ = _get_owner_business(request)
@@ -696,7 +715,7 @@ def add_category(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=carta")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def edit_category(request, category_id):
     business, _ = _get_owner_business(request)
@@ -706,7 +725,7 @@ def edit_category(request, category_id):
     return redirect(f"{reverse('owner_dashboard')}?tab=carta")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def delete_category(request, category_id):
     business, _ = _get_owner_business(request)
@@ -715,7 +734,7 @@ def delete_category(request, category_id):
     return redirect(f"{reverse('owner_dashboard')}?tab=carta")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def add_product(request):
     business, _ = _get_owner_business(request)
@@ -747,7 +766,7 @@ def add_product(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=carta")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def edit_product(request, product_id):
     business, _ = _get_owner_business(request)
@@ -776,7 +795,7 @@ def edit_product(request, product_id):
     return redirect(f"{reverse('owner_dashboard')}?tab=carta")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def toggle_product_status(request, product_id):
     business, _ = _get_owner_business(request)
@@ -802,7 +821,7 @@ def toggle_product_status(request, product_id):
     return redirect(f"{reverse('owner_dashboard')}?tab=carta")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def delete_product(request, product_id):
     business, _ = _get_owner_business(request)
@@ -814,7 +833,7 @@ def delete_product(request, product_id):
 # ==============================================================================
 # 5. PROMOCIONES, PERFIL, PREFERENCIAS Y ENLACES DINÁMICOS (REDES / DELIVERY)
 # ==============================================================================
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def add_promotion(request):
     business, _ = _get_owner_business(request)
@@ -850,7 +869,7 @@ def add_promotion(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=promos")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def toggle_promotion(request, promo_id):
     business, _ = _get_owner_business(request)
@@ -861,7 +880,7 @@ def toggle_promotion(request, promo_id):
     return redirect(f"{reverse('owner_dashboard')}?tab=promos")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def delete_promotion(request, promo_id):
     business, _ = _get_owner_business(request)
@@ -870,7 +889,7 @@ def delete_promotion(request, promo_id):
     return redirect(f"{reverse('owner_dashboard')}?tab=promos")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def update_business_profile(request):
     business, _ = _get_owner_business(request)
@@ -903,7 +922,7 @@ def update_business_profile(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=mas")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def update_business_preferences(request):
     business, _ = _get_owner_business(request)
@@ -928,7 +947,7 @@ def update_business_preferences(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=mas")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def add_business_link(request):
     business, _ = _get_owner_business(request)
@@ -957,7 +976,7 @@ def add_business_link(request):
     return redirect(f"{reverse('owner_dashboard')}?tab=mas")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def toggle_business_link(request, link_id):
     business, _ = _get_owner_business(request)
@@ -968,7 +987,7 @@ def toggle_business_link(request, link_id):
     return redirect(f"{reverse('owner_dashboard')}?tab=mas")
 
 
-@login_required(login_url='/admin/login/')
+@login_required
 @require_POST
 def delete_business_link(request, link_id):
     business, _ = _get_owner_business(request)

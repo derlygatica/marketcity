@@ -1,3 +1,4 @@
+from django.contrib.auth import views as auth_views
 from django.urls import path
 from . import views
 
@@ -10,7 +11,15 @@ urlpatterns = [
     path('t/<slug:slug>/', views.business_profile, name='business_profile'),
     path('t/<slug:slug>/carta/', views.public_menu, name='public_menu'),
 
-    # Autenticación / Cierre de Sesión
+    # Autenticación Propia de Locatarios (Separada de /admin/)
+    path(
+        'panel/login/',
+        auth_views.LoginView.as_view(
+            template_name='login.html',
+            redirect_authenticated_user=True,
+        ),
+        name='panel_login',
+    ),
     path('salir/', views.user_logout, name='user_logout'),
 
     # --------------------------------------------------------------------------

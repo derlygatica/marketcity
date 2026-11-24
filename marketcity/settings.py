@@ -129,3 +129,10 @@ MAILERS = {
 }
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
+# ==============================================================================
+# AUTENTICACIÓN SEPARADA PARA LOCATARIOS (Sin acceso a /admin/)
+# ==============================================================================
+LOGIN_URL = 'panel_login'
+LOGIN_REDIRECT_URL = 'owner_dashboard'
+LOGOUT_REDIRECT_URL = 'explore_directory'
