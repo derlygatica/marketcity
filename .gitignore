@@ -5,11 +5,3 @@ __pycache__/
 db.sqlite3
 media/
 .env
-
-
-git init
-git add .
-git commit -m "Primer prototipo funcional de MarketCity Fase 1"
-git branch -M main
-git remote add origin https://github.com/derlygatica/marketcity.git
-git push -u origin main
