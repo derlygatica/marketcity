@@ -1,11 +1,12 @@
 {% load l10n %}
+{% load static %}
 <!DOCTYPE html>
 <html lang="es-CL">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Carta Digital · {{ business.name }} | MarketCity</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
     <style>
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -57,18 +58,32 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div data-semaforo-widget
+                 data-dynamic="{% if business.is_dynamic_status %}1{% else %}0{% endif %}"
+                 data-status-url="{% url 'api_check_status' business.id %}"
+                 data-state="{{ live.state }}"
+                 data-closes-at="{% if live.closes_at %}{{ live.closes_at|time:'H:i' }}{% endif %}"
+                 data-opens-at="{% if live.opens_at %}{{ live.opens_at|time:'H:i' }}{% endif %}"
+                 data-opens-next="{{ live.opens_next|default:'' }}"
+                 class="flex flex-wrap items-center gap-1.5">
                 {% if live.state == 'open' %}
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">🟢 Abierto</span>
-                    {% if live.closes_at %}<span class="text-[11px] font-semibold text-slate-500">Hasta las {{ live.closes_at|time:"H:i" }}</span>{% endif %}
+                    <span data-semaforo-badge class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">🟢 Abierto</span>
+                    <span data-semaforo-subtext class="text-[11px] font-semibold text-slate-500 {% if not live.closes_at %}hidden{% endif %}">
+                        {% if live.closes_at %}Hasta las {{ live.closes_at|time:"H:i" }}{% endif %}
+                    </span>
                 {% elif live.state == 'closing_soon' %}
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-orange-100 text-orange-800">🟠 Cierra pronto</span>
-                    {% if live.closes_at %}<span class="text-[11px] font-semibold text-orange-700">a las {{ live.closes_at|time:"H:i" }}</span>{% endif %}
+                    <span data-semaforo-badge class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-orange-100 text-orange-800">🟠 Cierra pronto</span>
+                    <span data-semaforo-subtext class="text-[11px] font-semibold text-orange-700 {% if not live.closes_at %}hidden{% endif %}">
+                        {% if live.closes_at %}a las {{ live.closes_at|time:"H:i" }}{% endif %}
+                    </span>
                 {% elif live.state == 'opening_soon' %}
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900">🟡 Por abrir a las {{ live.opens_at|time:"H:i" }}</span>
+                    <span data-semaforo-badge class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900">🟡 Por abrir{% if live.opens_at %} a las {{ live.opens_at|time:"H:i" }}{% endif %}</span>
+                    <span data-semaforo-subtext class="hidden text-[11px] font-semibold text-amber-800"></span>
                 {% else %}
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800">🔴 Cerrado</span>
-                    {% if live.opens_next %}<span class="text-[11px] font-semibold text-slate-500">Abre {{ live.opens_next }}</span>{% endif %}
+                    <span data-semaforo-badge class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800">🔴 Cerrado</span>
+                    <span data-semaforo-subtext class="text-[11px] font-semibold text-slate-500 {% if not live.opens_next %}hidden{% endif %}">
+                        {% if live.opens_next %}Abre {{ live.opens_next }}{% endif %}
+                    </span>
                 {% endif %}
             </div>
 
@@ -429,6 +444,8 @@
     <script>
         const cart = {};
         const ORDER_API_URL = "{% url 'api_create_order' business.id %}";
+        const bLat = {% if business.latitude %}{{ business.latitude|unlocalize }}{% else %}null{% endif %};
+        const bLng = {% if business.longitude %}{{ business.longitude|unlocalize }}{% else %}null{% endif %};
 
         function formatCLP(val) {
             return '$' + Number(val || 0).toLocaleString('es-CL');
@@ -640,12 +657,9 @@
 
         document.addEventListener('DOMContentLoaded', function() {
             const hasServerDist = {{ distance_label|yesno:"true,false" }};
-            const bLat = {% if business.latitude %}{{ business.latitude|unlocalize }}{% else %}null{% endif %};
-            const bLng = {% if business.longitude %}{{ business.longitude|unlocalize }}{% else %}null{% endif %};
-
             if (!hasServerDist && bLat !== null && bLng !== null) {
-                const uLat = parseFloat(sessionStorage.getItem('mc_user_lat'));
-                const uLng = parseFloat(sessionStorage.getItem('mc_user_lng'));
+                const uLat = parseFloat(sessionStorage.getItem('mc_user_lat') || localStorage.getItem('mc_user_lat'));
+                const uLng = parseFloat(sessionStorage.getItem('mc_user_lng') || localStorage.getItem('mc_user_lng'));
                 if (!isNaN(uLat) && !isNaN(uLng)) {
                     const R = 6371.0, toRad = d => d * Math.PI / 180.0;
                     const a = Math.sin(toRad(bLat - uLat)/2)**2 + Math.cos(toRad(uLat))*Math.cos(toRad(bLat))*Math.sin(toRad(bLng - uLng)/2)**2;
@@ -672,19 +686,8 @@
                 track.addEventListener('touchstart', pauseTemp, { passive: true });
                 setInterval(() => { if (!paused) scrollMenuPromos(1); }, 4500);
             }
-
-            const currentState = "{{ business.live_status.state }}";
-            const baseUrl = "{% url 'api_check_status' business.id %}";
-            setInterval(() => {
-                fetch(baseUrl + "?_=" + Date.now(), { cache: 'no-store' })
-                    .then(r => r.ok ? r.json() : null)
-                    .then(data => {
-                        if (data && data.state && data.state !== 'error' && data.state !== currentState) {
-                            window.location.href = window.location.pathname + "?reload=" + Date.now();
-                        }
-                    }).catch(() => {});
-            }, 5000);
         });
     </script>
+    <script src="{% static 'js/semaforo.js' %}" defer></script>
 </body>
 </html>

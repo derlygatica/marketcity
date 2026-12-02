@@ -1,69 +1,79 @@
-import uuid
-import os
+import io
 import json
-import urllib.request
+import re
 import urllib.parse
-from io import BytesIO
+import urllib.request
+import uuid
 from datetime import datetime, timedelta
-from PIL import Image, ImageOps
 
-from django.db import models
 from django.contrib.auth.models import User
-from django.utils import timezone
 from django.core.files.base import ContentFile
+from django.db import models
+from django.utils import timezone
+from django.utils.text import slugify
+
+try:
+    from PIL import Image
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
 
 
 # ==============================================================================
-# UTILIDAD RT-04: Optimización y Conversión Automática a WebP (Máx 1000px)
+# UTILIDADES DE IMÁGENES (WEBP) Y GEOCODIFICACIÓN CHILE
 # ==============================================================================
 def compress_to_webp(image_field, max_width=1000, quality=82):
-    if not image_field:
+    """Comprime y convierte una imagen subida a WebP si Pillow está disponible."""
+    if not image_field or not HAS_PIL:
         return image_field
-
-    if image_field.name.lower().endswith('.webp') and getattr(image_field, '_committed', True):
-        return image_field
-
     try:
+        image_field.seek(0)
         img = Image.open(image_field)
-        img = ImageOps.exif_transpose(img)
+        if img.mode in ('RGBA', 'LA', 'P'):
+            img = img.convert('RGBA')
+        else:
+            img = img.convert('RGB')
 
-        if img.mode not in ('RGB', 'RGBA'):
-            img = img.convert('RGBA' if 'A' in img.mode else 'RGB')
-
-        if img.width > max_width:
+        if max_width and img.width > max_width:
             ratio = max_width / float(img.width)
-            new_height = int(float(img.height) * ratio)
+            new_height = int(img.height * ratio)
             img = img.resize((max_width, new_height), Image.Resampling.LANCZOS)
 
-        output = BytesIO()
-        img.save(output, format='WEBP', quality=quality, optimize=True)
-        output.seek(0)
+        buffer = io.BytesIO()
+        img.save(buffer, format='WEBP', quality=quality, method=4)
+        buffer.seek(0)
 
-        base_name = os.path.splitext(os.path.basename(image_field.name))[0]
-        new_name = f"{base_name}.webp"
-        return ContentFile(output.read(), name=new_name)
+        base_name = (image_field.name or 'imagen').rsplit('/', 1)[-1].rsplit('.', 1)[0]
+        return ContentFile(buffer.read(), name=f"{base_name}.webp")
     except Exception:
         return image_field
 
 
-# ==============================================================================
-# UTILIDAD RT-02: Geocodificación Abierta (Todo Chile, sin límite a Hualpén)
-# ==============================================================================
 def geocode_physical_address(address, commune=""):
     """
-    Convierte una dirección física de cualquier comuna de Chile en coordenadas
-    (latitud, longitud) usando Nominatim (OpenStreetMap).
+    Convierte una dirección física de Chile en coordenadas (latitud, longitud)
+    usando Nominatim con respaldo por calle si el número exacto no está mapeado.
     """
     if not address or not address.strip():
         return None, None
 
     clean_addr = address.strip()
     clean_commune = (commune or "").strip()
+    street_only = re.sub(
+        r'\s+(?:(?:n°|nro\.?|#)\s*)?\d+[a-zA-Z]?$',
+        '',
+        clean_addr,
+        flags=re.IGNORECASE,
+    ).strip()
 
     queries = []
     if clean_commune:
         queries.append(f"{clean_addr}, {clean_commune}, Chile")
+        if street_only and street_only != clean_addr:
+            queries.append(f"{street_only}, {clean_commune}, Chile")
     queries.append(f"{clean_addr}, Chile")
+    if street_only and street_only != clean_addr:
+        queries.append(f"{street_only}, Chile")
 
     for q in queries:
         try:
@@ -76,11 +86,11 @@ def geocode_physical_address(address, commune=""):
             url = f"https://nominatim.openstreetmap.org/search?{params}"
             req = urllib.request.Request(
                 url,
-                headers={'User-Agent': 'MarketCityPWA/2.0 (Chile-LocalCommerce)'}
+                headers={'User-Agent': 'MarketCityPWA/2.0 (Chile-LocalCommerce)'},
             )
             with urllib.request.urlopen(req, timeout=5) as response:
                 data = json.loads(response.read().decode('utf-8'))
-                if data and len(data) > 0:
+                if data:
                     lat = round(float(data[0]['lat']), 7)
                     lon = round(float(data[0]['lon']), 7)
                     return lat, lon
@@ -91,73 +101,7 @@ def geocode_physical_address(address, commune=""):
 
 
 # ==============================================================================
-# 0. MANTENEDORES DINÁMICOS GLOBALES (SuperAdmin MarketCity)
-# ==============================================================================
-class BusinessCategory(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField('Nombre del Rubro', max_length=80, unique=True)
-    slug = models.SlugField('Identificador URL', max_length=80, unique=True)
-    icon = models.CharField('Ícono / Emoji', max_length=20, blank=True, default='🏪')
-    display_order = models.PositiveSmallIntegerField('Orden', default=0)
-    is_active = models.BooleanField('Activo', default=True)
-
-    class Meta:
-        verbose_name = 'Rubro / Categoría de Comercio'
-        verbose_name_plural = 'Rubros / Categorías de Comercio'
-        ordering = ['display_order', 'name']
-
-    def __str__(self):
-        return f"{self.icon} {self.name}".strip()
-
-
-class OperationType(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField('Nombre de Modalidad', max_length=80, unique=True)
-    slug = models.SlugField('Identificador', max_length=80, unique=True)
-    icon = models.CharField('Ícono / Emoji', max_length=20, blank=True, default='🏪')
-    is_mobile = models.BooleanField(
-        'Usa GPS Dinámico (Móvil)', default=False,
-        help_text='Activar para carros de comida o feriantes que cambian de ubicación'
-    )
-    is_active = models.BooleanField('Activo', default=True)
-
-    class Meta:
-        verbose_name = 'Tipo de Operación'
-        verbose_name_plural = 'Tipos de Operación'
-        ordering = ['name']
-
-    def __str__(self):
-        return f"{self.icon} {self.name}".strip()
-
-
-class MembershipPlan(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField('Nombre del Plan', max_length=80, unique=True)
-    slug = models.SlugField('Identificador', max_length=80, unique=True)
-    tier_level = models.PositiveSmallIntegerField('Nivel Jerárquico (0, 1, 2, 3...)', default=0)
-    monthly_price = models.PositiveIntegerField('Precio Mensual (CLP)', default=0)
-    description = models.TextField('Descripción Comercial', blank=True, null=True)
-
-    default_catalog = models.BooleanField('Incluye Catálogo / Carta Digital', default=True)
-    default_promos = models.BooleanField('Incluye Promociones y Lotes de Rescate', default=False)
-    default_orders = models.BooleanField('Incluye Panel de Reservas / Pedidos', default=True)
-    default_pos = models.BooleanField('Incluye Punto de Venta (POS)', default=False)
-    default_inventory = models.BooleanField('Incluye Inventario Compuesto (BOM)', default=False)
-    show_ads = models.BooleanField('Muestra Banners Publicitarios Vecinales', default=True)
-
-    is_active = models.BooleanField('Activo', default=True)
-
-    class Meta:
-        verbose_name = 'Plan de Membresía'
-        verbose_name_plural = 'Planes de Membresía'
-        ordering = ['tier_level', 'name']
-
-    def __str__(self):
-        return f"Nivel {self.tier_level}: {self.name}"
-
-
-# ==============================================================================
-# 1. PERFIL DE USUARIO Y PERFILADO PROGRESIVO DE CLIENTE
+# 1. PERFIL DE USUARIO Y CLIENTE
 # ==============================================================================
 class UserProfile(models.Model):
     ROLE_CHOICES = [
@@ -166,15 +110,10 @@ class UserProfile(models.Model):
         ('admin', 'Administrador MarketCity'),
     ]
 
-    user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name='profile', verbose_name='Usuario Base'
-    )
-    rut = models.CharField('RUT', max_length=15, blank=True, null=True, help_text='Ej: 12.345.678-9')
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
+    rut = models.CharField('RUT', max_length=15, blank=True, null=True)
     phone = models.CharField('Teléfono', max_length=20, blank=True, null=True)
-    profile_picture = models.ImageField(
-        'Foto de Perfil', upload_to='users/profiles/', blank=True, null=True,
-        help_text='Medida recomendada: 500 × 500 px (1:1 cuadrada, optimizada a WebP).'
-    )
+    profile_picture = models.ImageField('Foto de Perfil', upload_to='users/profiles/', blank=True, null=True)
     role = models.CharField('Rol en la Plataforma', max_length=20, choices=ROLE_CHOICES, default='cliente')
 
     class Meta:
@@ -187,577 +126,458 @@ class UserProfile(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"Perfil de {self.user.username} ({self.get_role_display()})"
+        return f"{self.user.username} ({self.get_role_display()})"
 
 
 class CustomerProfile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.OneToOneField(
-        User, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='customer_profile', verbose_name='Cuenta de Usuario (Opcional)'
-    )
-    phone = models.CharField('Teléfono / WhatsApp', max_length=20, unique=True, db_index=True)
-    name = models.CharField('Nombre del Cliente', max_length=120)
-    rut = models.CharField('RUT (Opcional)', max_length=15, blank=True, null=True)
-    email = models.EmailField('Correo Electrónico (Opcional)', blank=True, null=True)
-    points_balance = models.PositiveIntegerField('Saldo de Puntos MarketCity', default=0)
-    created_at = models.DateTimeField('Fecha de registro', auto_now_add=True)
-    updated_at = models.DateTimeField('Última actividad', auto_now=True)
+    name = models.CharField('Nombre', max_length=120)
+    phone = models.CharField('Teléfono / WhatsApp', max_length=25, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = 'Perfil de Cliente (Progresivo)'
-        verbose_name_plural = 'Perfiles de Clientes (Progresivo)'
-        ordering = ['-updated_at']
+        verbose_name = 'Perfil de Cliente'
+        verbose_name_plural = 'Perfiles de Clientes'
 
     def __str__(self):
         return f"{self.name} ({self.phone})"
 
 
 # ==============================================================================
-# 2. ENTIDAD CENTRAL: COMERCIO / TENANT
+# 2. CATÁLOGOS DE RUBROS, MODALIDADES Y PLANES
+# ==============================================================================
+class BusinessCategory(models.Model):
+    slug = models.SlugField(max_length=60, unique=True)
+    name = models.CharField('Nombre del Rubro', max_length=80)
+    icon = models.CharField('Ícono / Emoji', max_length=12, default='🏪')
+    is_active = models.BooleanField('Activo', default=True)
+    display_order = models.PositiveSmallIntegerField('Orden', default=0)
+
+    class Meta:
+        verbose_name = 'Rubro / Categoría de Comercio'
+        verbose_name_plural = 'Rubros / Categorías de Comercio'
+        ordering = ['display_order', 'name']
+
+    def __str__(self):
+        return f"{self.icon} {self.name}"
+
+
+class OperationType(models.Model):
+    slug = models.SlugField(max_length=60, unique=True)
+    name = models.CharField('Modalidad de Operación', max_length=80)
+    is_mobile = models.BooleanField('¿Es Móvil / Itinerante?', default=False)
+    is_active = models.BooleanField('Activo', default=True)
+
+    class Meta:
+        verbose_name = 'Modalidad de Operación'
+        verbose_name_plural = 'Modalidades de Operación'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class MembershipPlan(models.Model):
+    name = models.CharField('Nombre del Plan', max_length=80)
+    tier_level = models.PositiveSmallIntegerField('Nivel de Plan', default=0)
+    show_ads = models.BooleanField('Mostrar Publicidad de Terceros', default=True)
+    allow_catalog = models.BooleanField('Permitir Catálogo / Carta', default=True)
+    allow_prices = models.BooleanField('Permitir Precios', default=True)
+    allow_promos = models.BooleanField('Permitir Promociones', default=True)
+    allow_orders = models.BooleanField('Permitir Módulo Pedidos / Reservas', default=True)
+    is_active = models.BooleanField('Activo', default=True)
+
+    class Meta:
+        verbose_name = 'Plan de Membresía'
+        verbose_name_plural = 'Planes de Membresía'
+        ordering = ['tier_level', 'name']
+
+    def __str__(self):
+        return f"{self.name} (Nivel {self.tier_level})"
+
+
+# ==============================================================================
+# 3. ENTIDAD CENTRAL: COMERCIO / TENANT
 # ==============================================================================
 class Business(models.Model):
     OPERATION_MODE_CHOICES = [
-        ('mobile_truck', '🚚 Carrito Móvil / Food Truck (GPS Dinámico o Punto Base)'),
         ('fixed_store', '🏪 Local Establecido / Dirección Fija'),
+        ('mobile_truck', '🚚 Carrito Móvil / Food Truck'),
     ]
-
-    CATEGORY_CHOICES = [
-        ('food_truck', 'Food Truck / Carrito'),
-        ('cafeteria', 'Cafetería / Salón de Té'),
-        ('bakery', 'Panadería / Pastelería'),
-        ('restaurant', 'Restaurante / Picada'),
-        ('producer', 'Productor Local / Mercado Campesino'),
-    ]
-
     STATUS_CHOICES = [
-        ('open', '🟢 Abierto Ahora'),
+        ('open', '🟢 Abierto'),
         ('closed', '🔴 Cerrado'),
     ]
-
-    MEMBERSHIP_TIER_CHOICES = [
-        (0, 'Nivel 0: Gratis (Con Banners Vecinales)'),
-        (1, 'Nivel 1: Fidelización Cerrada (Puntos Propios)'),
-        (2, 'Nivel 2: Club Barrial y Horas Valle'),
-        (3, 'Nivel 3: Círculo Rescate Circular + Nodo Solidario'),
-    ]
-
     BADGE_CHOICES = [
         ('none', 'Sin insignia institucional'),
-        ('indap', '🌱 Sello Manos Campesinas - INDAP'),
-        ('hualpen', '🏅 Hecho en Hualpén (Fomento Productivo)'),
-        ('sercotec', '🚀 Impulsado por Sercotec'),
-        ('prodesal', '🌾 Productor Prodesal Verificado'),
+        ('hecho_en_hualpen', '🏅 Hecho en Hualpén'),
+        ('indap', '🌱 INDAP / Agricultura Familiar'),
+        ('prodesal', '🌾 PRODESAL'),
+        ('sercotec', '🚀 Centro de Negocios Sercotec'),
+        ('emprendimiento_local', '🤝 Emprendimiento Local Verificado'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    owner = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='businesses', verbose_name='Usuario Dueño'
-    )
-    rut = models.CharField('RUT Empresa/Persona', max_length=15, blank=True, null=True, help_text='Ej: 76.123.456-K')
-    legal_name = models.CharField('Razón Social', max_length=150, blank=True, null=True)
+    owner = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='businesses')
 
-    name = models.CharField('Nombre del Local', max_length=150)
-    slug = models.SlugField('URL Amigable (ej: cafe-central)', max_length=150, unique=True)
-
-    # Relaciones Dinámicas (Mantenedores)
+    name = models.CharField('Nombre Comercial', max_length=150)
+    slug = models.SlugField(max_length=150, unique=True)
     business_category = models.ForeignKey(
-        BusinessCategory, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='businesses', verbose_name='Rubro Dinámico'
+        BusinessCategory, on_delete=models.SET_NULL, null=True, blank=True, related_name='businesses'
     )
+    category = models.CharField('Categoría (Texto/Respaldo)', max_length=60, blank=True, default='')
     operation_type = models.ForeignKey(
-        OperationType, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='businesses', verbose_name='Tipo de Operación Dinámico'
+        OperationType, on_delete=models.SET_NULL, null=True, blank=True, related_name='businesses'
+    )
+    operation_mode = models.CharField(
+        'Modo de Operación', max_length=20, choices=OPERATION_MODE_CHOICES, default='fixed_store'
     )
     membership_plan = models.ForeignKey(
-        MembershipPlan, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='businesses', verbose_name='Plan de Membresía (Capa 1)'
+        MembershipPlan, on_delete=models.SET_NULL, null=True, blank=True, related_name='businesses'
+    )
+    membership_tier = models.PositiveSmallIntegerField('Nivel de Plan (Legado)', default=0)
+
+    description = models.TextField('Descripción', blank=True, null=True)
+    search_tags = models.TextField('Etiquetas de Búsqueda', blank=True, null=True)
+    institutional_badge = models.CharField(
+        'Insignia Institucional', max_length=30, choices=BADGE_CHOICES, default='none'
     )
 
-    # Campos legacy (transición segura)
-    operation_mode = models.CharField(
-        'Modo de Operación (Legacy)', max_length=20, choices=OPERATION_MODE_CHOICES, default='fixed_store'
-    )
-    category = models.CharField(
-        'Categoría / Rubro (Legacy)', max_length=50, choices=CATEGORY_CHOICES, default='food_truck'
-    )
-    membership_tier = models.PositiveSmallIntegerField(
-        'Nivel de Membresía (Legacy)', choices=MEMBERSHIP_TIER_CHOICES, default=0
-    )
+    logo = models.ImageField('Logo', upload_to='businesses/logos/', blank=True, null=True)
+    cover_photo = models.ImageField('Portada', upload_to='businesses/covers/', blank=True, null=True)
 
-    description = models.TextField('Descripción del Local', blank=True, null=True)
-    search_tags = models.TextField(
-        'Etiquetas de Búsqueda (Perfil Vitrina)', blank=True, null=True,
-        help_text='Palabras clave separadas por coma. Ej: clavos, tornillos, herramientas, cemento'
-    )
+    phone_whatsapp = models.CharField('WhatsApp (569...)', max_length=25, blank=True, null=True)
+    show_whatsapp = models.BooleanField('Mostrar WhatsApp', default=True)
+    phone_call = models.CharField('Teléfono de Llamadas', max_length=25, blank=True, null=True)
+    show_phone = models.BooleanField('Mostrar Teléfono', default=True)
+    website = models.URLField('Sitio Web', blank=True, null=True)
+    show_website = models.BooleanField('Mostrar Sitio Web', default=True)
 
-    # Multimedia optimizada a WebP con guía oficial de medidas (#4)
-    logo = models.ImageField(
-        'Logo del Local', upload_to='businesses/logos/', blank=True, null=True,
-        help_text='Medida recomendada: 600 × 600 px (1:1 cuadrada, WebP).'
-    )
-    cover_photo = models.ImageField(
-        'Foto de Fachada/Portada', upload_to='businesses/covers/', blank=True, null=True,
-        help_text='Medida recomendada: 1000 × 560 px (16:9 horizontal, WebP).'
-    )
+    address = models.CharField('Dirección Física', max_length=220, blank=True, null=True)
+    commune = models.CharField('Comuna', max_length=100, blank=True, null=True)
+    location_reference = models.CharField('Referencia de Ubicación', max_length=200, blank=True, null=True)
+    latitude = models.DecimalField('Latitud', max_digits=10, decimal_places=7, null=True, blank=True)
+    longitude = models.DecimalField('Longitud', max_digits=11, decimal_places=7, null=True, blank=True)
+    last_gps_update = models.DateTimeField('Última Actualización GPS', null=True, blank=True)
 
-    # Contacto, Teléfono, Web y Switches de Visibilidad
-    phone_whatsapp = models.CharField('WhatsApp (Ej: 56912345678)', max_length=20, blank=True, null=True)
-    show_whatsapp = models.BooleanField('Mostrar WhatsApp en Perfil', default=True)
-    phone_call = models.CharField('Teléfono de Llamadas (Ej: +56412345678)', max_length=25, blank=True, null=True)
-    show_phone = models.BooleanField('Mostrar Teléfono de Llamadas en Perfil', default=True)
-    website = models.URLField('Sitio Web Principal', blank=True, null=True)
-    show_website = models.BooleanField('Mostrar Sitio Web en Perfil', default=True)
+    current_status = models.CharField('Estado Actual', max_length=15, choices=STATUS_CHOICES, default='closed')
+    current_shift_ends_at = models.DateTimeField('Fin del Turno Actual', null=True, blank=True)
+    auto_open = models.BooleanField('Apertura Automática por Horario', default=False)
+    auto_close = models.BooleanField('Cierre Automático por Horario', default=True)
 
-    # Ubicación y Georreferenciación Abierta (Sin límite a Hualpén - #9)
-    address = models.CharField('Dirección Física Fija', max_length=255, blank=True, null=True)
-    commune = models.CharField('Comuna / Ciudad', max_length=100, blank=True, null=True)
-    location_reference = models.CharField(
-        'Ubicación referencial', max_length=150, blank=True, null=True,
-        help_text='Ej: Frente a Plaza o esquina con calle principal'
-    )
-    latitude = models.DecimalField('Latitud', max_digits=10, decimal_places=8, blank=True, null=True)
-    longitude = models.DecimalField('Longitud', max_digits=11, decimal_places=8, blank=True, null=True)
-    last_gps_update = models.DateTimeField('Última actualización GPS/Dirección', blank=True, null=True)
-
-    # Semáforo, Apertura Automática y Control de Turno Dinámico
-    current_status = models.CharField('Estado Operativo Manual', max_length=10, choices=STATUS_CHOICES, default='closed')
-    auto_open = models.BooleanField(
-        'Apertura Automática por Horario', default=False,
-        help_text='Ideal para locales fijos: abre automáticamente según el horario semanal sin tocar el botón'
-    )
-    auto_close = models.BooleanField(
-        'Cierre Automático por Horario', default=True,
-        help_text='Cierra automáticamente cuando se cumple la hora de cierre'
-    )
-    current_shift_ends_at = models.DateTimeField('Fin del Turno Manual Actual', blank=True, null=True)
-    last_status_update = models.DateTimeField('Última actualización del semáforo', auto_now=True)
-
-    # CAPA 2: EXCEPCIONES DEL SUPERADMIN
-    override_catalog = models.BooleanField('Excepción SuperAdmin: Catálogo', null=True, blank=True)
-    override_promos = models.BooleanField('Excepción SuperAdmin: Promos/Rescate', null=True, blank=True)
-    override_orders = models.BooleanField('Excepción SuperAdmin: Pedidos/Reservas', null=True, blank=True)
-    override_pos = models.BooleanField('Excepción SuperAdmin: POS', null=True, blank=True)
-    override_inventory = models.BooleanField('Excepción SuperAdmin: Inventario BOM', null=True, blank=True)
-
-    # CAPA 3: PREFERENCIAS DE VISIBILIDAD DEL LOCATARIO (Perfil Vitrina y Módulos)
-    show_catalog = models.BooleanField('Mostrar Catálogo / Carta Pública', default=True)
-    show_prices = models.BooleanField('Mostrar Precios Públicos', default=True)
+    # Capa 3: Visibilidad y overrides administrativos
+    show_catalog = models.BooleanField('Mostrar Catálogo / Carta', default=True)
+    show_prices = models.BooleanField('Mostrar Precios y Pedidos', default=True)
     show_promos = models.BooleanField('Mostrar Promociones', default=True)
-    show_orders = models.BooleanField('Mostrar Panel de Pedidos / Reservas', default=True)
-    show_inventory = models.BooleanField('Usar Control de Inventario', default=False)
+    show_orders = models.BooleanField('Mostrar Pestaña Pedidos / Reservas', default=True)
 
-    # MODALIDADES DE ATENCIÓN, MESAS (#2) Y MEDIOS DE PAGO
-    accepts_dine_in = models.BooleanField('Atención en Local (Mesas)', default=True)
-    table_count = models.PositiveSmallIntegerField(
-        'Cantidad de Mesas', default=0,
-        help_text='Si es mayor a 0, el cliente verá botones numerados (1..N) para elegir su mesa.'
-    )
-    accepts_pickup = models.BooleanField('Retiro en Local (Pide Nombre)', default=True)
-    accepts_delivery = models.BooleanField('Delivery Propio (Pide Dirección)', default=False)
-    external_delivery_ubereats = models.URLField('Enlace Uber Eats (Legacy)', blank=True, null=True)
-    external_delivery_pedidosya = models.URLField('Enlace PedidosYa (Legacy)', blank=True, null=True)
+    admin_show_catalog = models.BooleanField('Admin: Habilitar Catálogo', default=True)
+    admin_show_prices = models.BooleanField('Admin: Habilitar Precios', default=True)
+    admin_show_promos = models.BooleanField('Admin: Habilitar Promociones', default=True)
+    admin_show_orders = models.BooleanField('Admin: Habilitar Pedidos', default=True)
+    admin_show_ads = models.BooleanField('Admin: Habilitar Anuncios', default=True)
 
+    # Modalidades de atención y mesas
+    accepts_dine_in = models.BooleanField('Acepta Servir en Local', default=True)
+    table_count = models.PositiveSmallIntegerField('Cantidad de Mesas', default=0)
+    accepts_pickup = models.BooleanField('Acepta Retiro en Local', default=True)
+    accepts_delivery = models.BooleanField('Acepta Delivery Propio', default=False)
+
+    # Medios de pago
     accepts_cash = models.BooleanField('Acepta Efectivo', default=True)
-    accepts_transfer = models.BooleanField('Acepta Transferencia (Reserva previa)', default=True)
+    accepts_transfer = models.BooleanField('Acepta Transferencia', default=True)
     accepts_debit = models.BooleanField('Acepta Débito', default=False)
     accepts_credit = models.BooleanField('Acepta Crédito', default=False)
 
-    # Ecosistema y Moderación
-    institutional_badge = models.CharField(
-        'Insignia Institucional (RF-10)', max_length=20, choices=BADGE_CHOICES, default='none'
-    )
-    is_approved = models.BooleanField('Aprobado por MarketCity', default=True)
-    is_featured = models.BooleanField('Destacado en Directorio', default=False)
+    is_approved = models.BooleanField('Aprobado', default=True)
+    is_featured = models.BooleanField('Destacado', default=False)
     is_active = models.BooleanField('Activo', default=True)
-    created_at = models.DateTimeField('Fecha de creación', auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = 'Comercio'
         verbose_name_plural = 'Comercios'
+        ordering = ['-is_featured', 'name']
 
     def save(self, *args, **kwargs):
+        if not self.slug:
+            base_slug = slugify(self.name) or 'comercio'
+            candidate = base_slug
+            counter = 1
+            while Business.objects.filter(slug=candidate).exclude(pk=self.pk).exists():
+                candidate = f"{base_slug}-{counter}"
+                counter += 1
+            self.slug = candidate
+
         if self.logo and not getattr(self.logo, '_committed', True):
             self.logo = compress_to_webp(self.logo, max_width=600)
         if self.cover_photo and not getattr(self.cover_photo, '_committed', True):
             self.cover_photo = compress_to_webp(self.cover_photo, max_width=1000)
 
-        if self.current_status not in ('open', 'closed'):
-            self.current_status = 'closed'
-
-        address_changed = False
-        coords_changed = False
-        if self.pk:
-            old = Business.objects.filter(pk=self.pk).values('address', 'commune', 'latitude', 'longitude').first()
-            if old:
-                if old['address'] != self.address or old['commune'] != self.commune:
-                    address_changed = True
-                if old['latitude'] != self.latitude or old['longitude'] != self.longitude:
-                    coords_changed = True
-
-        # Solo geocodificar automáticamente si faltan coordenadas o cambió dirección sin coordenadas nuevas explícitas
-        if self.address and ((self.latitude is None or self.longitude is None) or (address_changed and not coords_changed)):
-            lat, lon = geocode_physical_address(self.address, self.commune or '')
-            if lat is not None and lon is not None:
-                self.latitude = lat
-                self.longitude = lon
-                self.last_gps_update = timezone.now()
-
         super().save(*args, **kwargs)
 
-    def __str__(self):
-        return self.name
+    @property
+    def display_category_name(self):
+        if self.business_category:
+            return f"{self.business_category.icon} {self.business_category.name}"
+        return self.category or 'Comercio Local'
 
-    # ==========================================================================
-    # EVALUADOR DE MATRIZ DE PERMISOS DE 3 CAPAS Y MESAS
-    # ==========================================================================
-    def _eval_permission(self, plan_attr, override_attr, fallback_default=False):
-        override = getattr(self, override_attr, None)
-        if override is not None:
-            return override
+    @property
+    def suggested_closing_time(self):
+        now = timezone.localtime()
+        sched = self.schedules.filter(day=now.isoweekday(), is_closed=False).first()
+        if sched and sched.closing_time:
+            return sched.closing_time.strftime('%H:%M')
+        return '21:00'
+
+    @property
+    def shows_ads(self):
+        if not self.admin_show_ads:
+            return False
         if self.membership_plan:
-            return getattr(self.membership_plan, plan_attr, fallback_default)
-        return fallback_default
-
-    @property
-    def can_use_catalog(self):
-        return self._eval_permission('default_catalog', 'override_catalog', fallback_default=True)
-
-    @property
-    def can_use_promos(self):
-        return self._eval_permission('default_promos', 'override_promos', fallback_default=True)
-
-    @property
-    def can_use_orders(self):
-        return self._eval_permission('default_orders', 'override_orders', fallback_default=True)
-
-    @property
-    def can_use_pos(self):
-        return self._eval_permission('default_pos', 'override_pos', fallback_default=False)
-
-    @property
-    def can_use_inventory(self):
-        return self._eval_permission('default_inventory', 'override_inventory', fallback_default=False)
+            return self.membership_plan.show_ads
+        return self.membership_tier == 0
 
     @property
     def has_active_catalog(self):
-        return self.can_use_catalog and self.show_catalog
+        if not self.admin_show_catalog or not self.show_catalog:
+            return False
+        if self.membership_plan and not self.membership_plan.allow_catalog:
+            return False
+        return True
 
     @property
     def has_active_prices(self):
-        return self.has_active_catalog and self.show_prices
+        if not self.has_active_catalog or not self.admin_show_prices or not self.show_prices:
+            return False
+        if self.membership_plan and not self.membership_plan.allow_prices:
+            return False
+        return True
+
+    @property
+    def can_use_promos(self):
+        if not self.admin_show_promos:
+            return False
+        if self.membership_plan and not self.membership_plan.allow_promos:
+            return False
+        return True
 
     @property
     def has_active_promos(self):
         return self.can_use_promos and self.show_promos
 
     @property
+    def can_use_orders(self):
+        if not self.admin_show_orders or not self.has_active_prices:
+            return False
+        if self.membership_plan and not self.membership_plan.allow_orders:
+            return False
+        return True
+
+    @property
     def has_active_orders_panel(self):
-        """Módulo de gestión de reservas en /panel/ (3 capas)."""
         return self.can_use_orders and self.show_orders
 
     @property
     def table_numbers(self):
-        return list(range(1, self.table_count + 1)) if self.table_count else []
+        if not self.table_count or self.table_count <= 0:
+            return []
+        return [str(i) for i in range(1, min(self.table_count, 200) + 1)]
 
-    @property
-    def shows_ads(self):
-        if self.membership_plan:
-            return self.membership_plan.show_ads
-        return self.membership_tier == 0
-
-    @property
-    def is_mobile_operation(self):
-        if self.operation_type:
-            return self.operation_type.is_mobile
-        return self.operation_mode == 'mobile_truck'
-
-    @property
-    def display_category_name(self):
-        if self.business_category:
-            return self.business_category.name
-        return self.get_category_display()
-
-    @property
-    def suggested_closing_time(self):
-        now = timezone.localtime()
-        today_num = now.isoweekday()
-        now_time = now.time()
-
-        today_schedules = self.schedules.filter(
-            day=today_num, is_closed=False, closing_time__isnull=False
-        ).order_by('opening_time')
-
-        if today_schedules.exists():
-            for sched in today_schedules:
-                if sched.closing_time > now_time:
-                    return sched.closing_time.strftime('%H:%M')
-            return today_schedules.last().closing_time.strftime('%H:%M')
-
-        return (now + timedelta(hours=4)).strftime('%H:%M')
-
-    # ==========================================================================
-    # MOTOR DEL SEMÁFORO INTELIGENTE DE 4 ESTADOS
-    # ==========================================================================
     @property
     def live_status(self):
         now = timezone.localtime()
         today_date = now.date()
-        current_day = now.isoweekday()
+        now_time = now.time()
+        weekday = now.isoweekday()
 
-        special_closure = self.special_closures.filter(date=today_date).first()
-        if special_closure:
+        closure = self.special_closures.filter(date=today_date).first()
+        if closure:
             return {
                 'state': 'closed',
                 'closes_at': None,
                 'opens_at': None,
-                'opens_next': self._get_next_opening(now),
-                'closure_reason': special_closure.reason or 'Cerrado hoy por feriado / fecha especial',
+                'opens_next': 'mañana' if not self.auto_open else None,
+                'closure_reason': closure.reason,
             }
 
-        if self.current_status == 'open' and self.current_shift_ends_at:
-            local_end = timezone.localtime(self.current_shift_ends_at)
-            if now < local_end:
-                remaining_minutes = (local_end - now).total_seconds() / 60.0
-                state = 'closing_soon' if remaining_minutes <= 40 else 'open'
-                return {
-                    'state': state,
-                    'closes_at': local_end.time(),
-                    'opens_at': None,
-                    'opens_next': None,
-                    'closure_reason': None,
-                }
-            else:
-                if self.auto_close:
-                    return self._evaluate_closed_or_opening_soon(now, today_date, current_day)
+        today_scheds = list(self.schedules.filter(day=weekday, is_closed=False).order_by('opening_time'))
 
-        today_schedules = self.schedules.filter(day=current_day, is_closed=False).order_by('opening_time')
-        for sched in today_schedules:
-            if sched.opening_time and sched.closing_time:
-                open_dt = timezone.make_aware(datetime.combine(today_date, sched.opening_time))
-                close_dt = timezone.make_aware(datetime.combine(today_date, sched.closing_time))
-                if close_dt <= open_dt:
+        # 1. Turno manual activo
+        if self.current_status == 'open':
+            if self.current_shift_ends_at and self.auto_close and now > self.current_shift_ends_at:
+                return {'state': 'closed', 'closes_at': None, 'opens_at': None, 'opens_next': None, 'closure_reason': None}
+
+            closes_at = self.current_shift_ends_at.time() if self.current_shift_ends_at else None
+            if not closes_at and today_scheds:
+                for s in today_scheds:
+                    if s.opening_time and s.closing_time and s.opening_time <= now_time <= s.closing_time:
+                        closes_at = s.closing_time
+                        break
+                if not closes_at and today_scheds[0].closing_time:
+                    closes_at = today_scheds[0].closing_time
+
+            if closes_at:
+                close_dt = timezone.make_aware(datetime.combine(today_date, closes_at))
+                if close_dt < now:
                     close_dt += timedelta(days=1)
+                rem_secs = (close_dt - now).total_seconds()
+                if 0 <= rem_secs <= 2400:
+                    return {'state': 'closing_soon', 'closes_at': closes_at, 'opens_at': None, 'opens_next': None, 'closure_reason': None}
 
-                if open_dt <= now < close_dt and (self.current_status == 'open' or self.auto_open):
-                    remaining_minutes = (close_dt - now).total_seconds() / 60.0
-                    state = 'closing_soon' if remaining_minutes <= 40 else 'open'
-                    return {
-                        'state': state,
-                        'closes_at': sched.closing_time,
-                        'opens_at': None,
-                        'opens_next': None,
-                        'closure_reason': None,
-                    }
+            return {'state': 'open', 'closes_at': closes_at, 'opens_at': None, 'opens_next': None, 'closure_reason': None}
 
-        if self.current_status == 'open' and not self.auto_close:
-            return {
-                'state': 'open',
-                'closes_at': None,
-                'opens_at': None,
-                'opens_next': None,
-                'closure_reason': None,
-            }
-
-        return self._evaluate_closed_or_opening_soon(now, today_date, current_day)
-
-    def _evaluate_closed_or_opening_soon(self, now, today_date, current_day):
-        next_today = self.schedules.filter(
-            day=current_day, is_closed=False, opening_time__gt=now.time()
-        ).order_by('opening_time').first()
-
-        if next_today and next_today.opening_time:
-            next_open_dt = timezone.make_aware(datetime.combine(today_date, next_today.opening_time))
-            minutes_until_open = (next_open_dt - now).total_seconds() / 60.0
-            if 0 < minutes_until_open <= 30:
-                return {
-                    'state': 'opening_soon',
-                    'closes_at': None,
-                    'opens_at': next_today.opening_time,
-                    'opens_next': f"hoy a las {next_today.opening_time.strftime('%H:%M')}",
-                    'closure_reason': None,
-                }
-
-        return {
-            'state': 'closed',
-            'closes_at': None,
-            'opens_at': None,
-            'opens_next': self._get_next_opening(now),
-            'closure_reason': None,
-        }
-
-    def _get_next_opening(self, now):
-        day_names = {
-            1: 'el lunes', 2: 'el martes', 3: 'el miércoles',
-            4: 'el jueves', 5: 'el viernes', 6: 'el sábado', 7: 'el domingo'
-        }
-        today_date = now.date()
-        current_day = now.isoweekday()
-        current_time = now.time()
-
-        closed_dates = set(
-            self.special_closures.filter(
-                date__gte=today_date,
-                date__lte=today_date + timedelta(days=8)
-            ).values_list('date', flat=True)
-        )
-
-        if today_date not in closed_dates:
-            later_today = self.schedules.filter(
-                day=current_day, is_closed=False, opening_time__gt=current_time
-            ).order_by('opening_time').first()
-
-            if later_today and later_today.opening_time:
-                return f"hoy a las {later_today.opening_time.strftime('%H:%M')}"
-
-        for offset in range(1, 8):
-            target_date = today_date + timedelta(days=offset)
-            if target_date in closed_dates:
+        # 2. Horario automático
+        for s in today_scheds:
+            if not s.opening_time or not s.closing_time:
                 continue
+            if s.opening_time <= now_time <= s.closing_time:
+                if self.auto_open:
+                    close_dt = timezone.make_aware(datetime.combine(today_date, s.closing_time))
+                    rem_secs = (close_dt - now).total_seconds()
+                    if 0 <= rem_secs <= 2400:
+                        return {'state': 'closing_soon', 'closes_at': s.closing_time, 'opens_at': None, 'opens_next': None, 'closure_reason': None}
+                    return {'state': 'open', 'closes_at': s.closing_time, 'opens_at': None, 'opens_next': None, 'closure_reason': None}
+                return {'state': 'closed', 'closes_at': None, 'opens_at': s.opening_time, 'opens_next': f"hoy a las {s.opening_time.strftime('%H:%M')}", 'closure_reason': None}
 
-            check_day = target_date.isoweekday()
-            sched = self.schedules.filter(
-                day=check_day, is_closed=False, opening_time__isnull=False
-            ).order_by('opening_time').first()
+            open_dt = timezone.make_aware(datetime.combine(today_date, s.opening_time))
+            diff_secs = (open_dt - now).total_seconds()
+            if 0 < diff_secs <= 2400:
+                return {'state': 'opening_soon', 'closes_at': None, 'opens_at': s.opening_time, 'opens_next': f"hoy a las {s.opening_time.strftime('%H:%M')}", 'closure_reason': None}
 
-            if sched and sched.opening_time:
-                hora_str = sched.opening_time.strftime('%H:%M')
-                if offset == 1:
-                    return f"mañana a las {hora_str}"
-                return f"{day_names[check_day]} a las {hora_str}"
+        # 3. Próxima apertura
+        opens_next = None
+        day_names = {1: 'lunes', 2: 'martes', 3: 'miércoles', 4: 'jueves', 5: 'viernes', 6: 'sábado', 7: 'domingo'}
+        for offset in range(0, 8):
+            check_date = today_date + timedelta(days=offset)
+            if self.special_closures.filter(date=check_date).exists():
+                continue
+            check_day = check_date.isoweekday()
+            for s in self.schedules.filter(day=check_day, is_closed=False).order_by('opening_time'):
+                if not s.opening_time:
+                    continue
+                if offset == 0 and s.opening_time <= now_time:
+                    continue
+                t_str = s.opening_time.strftime('%H:%M')
+                if offset == 0:
+                    opens_next = f"hoy a las {t_str}"
+                elif offset == 1:
+                    opens_next = f"mañana a las {t_str}"
+                else:
+                    opens_next = f"el {day_names[check_day]} a las {t_str}"
+                break
+            if opens_next:
+                break
 
-        return None
+        return {'state': 'closed', 'closes_at': None, 'opens_at': None, 'opens_next': opens_next, 'closure_reason': None}
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_dynamic_status(self):
+        """
+        True si el local es móvil (food truck) o usa apertura/cierre manual.
+        False si es un local establecido con horario semanal 100% automatizado.
+        """
+        if self.operation_mode == 'mobile_truck':
+            return True
+        if self.operation_type and self.operation_type.is_mobile:
+            return True
+        if not self.auto_open or not self.auto_close:
+            return True
+        if self.current_shift_ends_at is not None:
+            return True
+        return False
 
 
-# ==============================================================================
-# 2B. ENLACES DINÁMICOS DEL COMERCIO (Redes Sociales y Apps de Delivery Ilimitados)
-# ==============================================================================
 class BusinessLink(models.Model):
-    LINK_GROUP_CHOICES = [
-        ('social', '🌐 Red Social / Web'),
-        ('delivery', '🛵 App de Delivery'),
-    ]
-
+    GROUP_CHOICES = [('social', 'Red Social'), ('delivery', 'App de Delivery')]
     PLATFORM_CHOICES = [
         ('instagram', '📸 Instagram'),
         ('facebook', '📘 Facebook'),
         ('tiktok', '🎵 TikTok'),
         ('youtube', '▶️ YouTube'),
-        ('x_twitter', '𝕏 X / Twitter'),
-        ('website', '🌐 Sitio Web'),
-        ('other_social', '🔗 Otro Enlace'),
         ('ubereats', '🛵 Uber Eats'),
-        ('pedidosya', '🛵 PedidosYa'),
-        ('rappi', '🛵 Rappi'),
-        ('didifood', '🛵 DiDi Food'),
-        ('justo', '🛵 Justo / Tienda Online'),
-        ('other_delivery', '📦 Otro Delivery'),
+        ('pedidosya', '🟠 PedidosYa'),
+        ('rappi', '🟡 Rappi'),
+        ('didifood', '🟣 DiDi Food'),
+        ('justo', '🟢 Justo'),
+        ('other_delivery', '📦 Otra App de Delivery'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='external_links', verbose_name='Comercio'
-    )
-    link_group = models.CharField('Tipo de Enlace', max_length=20, choices=LINK_GROUP_CHOICES, default='social')
-    platform = models.CharField('Plataforma', max_length=30, choices=PLATFORM_CHOICES, default='instagram')
-    label = models.CharField(
-        'Etiqueta Personalizada (Opcional)', max_length=60, blank=True, null=True,
-        help_text='Si se deja vacío, usa el nombre de la plataforma'
-    )
-    url = models.URLField('Enlace / URL')
-    is_active = models.BooleanField('Visible en el Perfil', default=True)
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='external_links')
+    link_group = models.CharField('Grupo', max_length=20, choices=GROUP_CHOICES, default='social')
+    platform = models.CharField('Plataforma', max_length=25, choices=PLATFORM_CHOICES, default='instagram')
+    label = models.CharField('Etiqueta Personalizada', max_length=80, blank=True, null=True)
+    url = models.URLField('URL')
+    is_active = models.BooleanField('Visible', default=True)
     display_order = models.PositiveSmallIntegerField('Orden', default=0)
-    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Enlace de Red Social / Delivery'
-        verbose_name_plural = 'Enlaces de Redes Sociales y Delivery'
-        ordering = ['link_group', 'display_order', 'created_at']
+        verbose_name = 'Enlace Externo'
+        verbose_name_plural = 'Enlaces Externos'
+        ordering = ['display_order', 'platform']
 
     @property
     def display_title(self):
-        return self.label.strip() if self.label and self.label.strip() else self.get_platform_display()
+        return self.label or self.get_platform_display()
 
     def __str__(self):
         return f"{self.display_title} ({self.business.name})"
 
 
-# ==============================================================================
-# 3. HORARIOS HABITUALES, FERIADOS/EMERGENCIAS Y BITÁCORA OPERATIVA
-# ==============================================================================
 class BusinessSchedule(models.Model):
     DAYS_OF_WEEK = [
         (1, 'Lunes'), (2, 'Martes'), (3, 'Miércoles'),
-        (4, 'Jueves'), (5, 'Viernes'), (6, 'Sábado'), (7, 'Domingo')
+        (4, 'Jueves'), (5, 'Viernes'), (6, 'Sábado'), (7, 'Domingo'),
     ]
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='schedules', verbose_name='Comercio'
-    )
-    day = models.IntegerField('Día de la semana', choices=DAYS_OF_WEEK)
-    opening_time = models.TimeField('Hora de Apertura', blank=True, null=True)
-    closing_time = models.TimeField('Hora de Cierre', blank=True, null=True)
-    is_closed = models.BooleanField('Cerrado todo el día', default=False)
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='schedules')
+    day = models.IntegerField('Día', choices=DAYS_OF_WEEK)
+    opening_time = models.TimeField('Apertura', blank=True, null=True)
+    closing_time = models.TimeField('Cierre', blank=True, null=True)
+    is_closed = models.BooleanField('Cerrado', default=False)
 
     class Meta:
-        verbose_name = 'Horario Habitual'
-        verbose_name_plural = 'Horarios Habituales'
+        verbose_name = 'Horario Semanal'
+        verbose_name_plural = 'Horarios Semanales'
         ordering = ['day', 'opening_time']
-
-    def __str__(self):
-        return f"{self.get_day_display()} - {self.business.name}"
 
 
 class SpecialClosure(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='special_closures', verbose_name='Comercio'
-    )
-    date = models.DateField('Fecha sin atención')
-    reason = models.CharField(
-        'Motivo (Ej: Feriado, Mantención, Emergencia)',
-        max_length=120,
-        default='Cerrado por feriado / fecha especial'
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='special_closures')
+    date = models.DateField('Fecha de Cierre')
+    reason = models.CharField('Motivo', max_length=140, default='Feriado / Cierre especial')
 
     class Meta:
-        verbose_name = 'Cierre por Feriado o Emergencia'
-        verbose_name_plural = 'Cierres por Feriados o Emergencias'
+        verbose_name = 'Cierre Especial / Feriado'
+        verbose_name_plural = 'Cierres Especiales / Feriados'
         ordering = ['date']
         unique_together = ('business', 'date')
 
-    def __str__(self):
-        return f"{self.date.strftime('%d/%m/%Y')} - {self.business.name} ({self.reason})"
-
 
 class OperatingLog(models.Model):
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='operating_logs', verbose_name='Comercio'
-    )
-    opened_at = models.DateTimeField('Apertura Real', auto_now_add=True)
-    closed_at = models.DateTimeField('Cierre Real', blank=True, null=True)
-    scheduled_opening = models.TimeField('Apertura Programada', blank=True, null=True)
-    scheduled_closing = models.TimeField('Cierre Programado', blank=True, null=True)
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='operating_logs')
+    opened_at = models.DateTimeField(auto_now_add=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        verbose_name = 'Registro de Operación'
-        verbose_name_plural = 'Registros de Operación'
-
-    def __str__(self):
-        return f"Turno {self.business.name} - {self.opened_at.strftime('%d/%m/%Y %H:%M')}"
+        verbose_name = 'Registro de Jornada'
+        verbose_name_plural = 'Registros de Jornada'
+        ordering = ['-opened_at']
 
 
 # ==============================================================================
-# 4. CATEGORÍAS, CATÁLOGO DE PRODUCTOS E INVENTARIO COMPUESTO (BOM)
+# 4. CARTA DIGITAL: CATEGORÍAS Y PRODUCTOS
 # ==============================================================================
 class ProductCategory(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='product_categories', verbose_name='Comercio'
-    )
-    name = models.CharField('Nombre de Categoría (ej: Completos, Cafetería)', max_length=60)
-    display_order = models.PositiveSmallIntegerField('Orden de aparición', default=0)
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='product_categories')
+    name = models.CharField('Categoría', max_length=80)
+    display_order = models.PositiveSmallIntegerField('Orden', default=0)
 
     class Meta:
         verbose_name = 'Categoría de Producto'
@@ -765,29 +585,22 @@ class ProductCategory(models.Model):
         ordering = ['display_order', 'name']
 
     def __str__(self):
-        return f"{self.name} ({self.business.name})"
+        return f"{self.name} - {self.business.name}"
 
 
 class Product(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='products', verbose_name='Comercio'
-    )
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='products')
     category = models.ForeignKey(
-        ProductCategory, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='products', verbose_name='Categoría en la Carta'
+        ProductCategory, on_delete=models.SET_NULL, null=True, blank=True, related_name='products'
     )
-    name = models.CharField('Nombre del Plato/Producto', max_length=120)
-    description = models.TextField('Descripción / Ingredientes', blank=True, null=True)
-    price = models.PositiveIntegerField('Precio Normal (CLP)')
-    image = models.ImageField(
-        'Foto del Producto', upload_to='products/images/', blank=True, null=True,
-        help_text='Medida recomendada: 800 × 800 px (1:1 cuadrada, optimizada a WebP).'
-    )
-
-    is_available = models.BooleanField('Disponible (En Stock)', default=True)
-    is_star_item = models.BooleanField('⭐ Plato Estrella (Destacado)', default=False)
-    created_at = models.DateTimeField('Fecha de creación', auto_now_add=True)
+    name = models.CharField('Nombre', max_length=120)
+    description = models.TextField('Descripción', blank=True, null=True)
+    price = models.PositiveIntegerField('Precio (CLP)', default=0)
+    image = models.ImageField('Imagen', upload_to='products/', blank=True, null=True)
+    is_available = models.BooleanField('Disponible / En Stock', default=True)
+    is_star_item = models.BooleanField('Producto Estrella', default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = 'Producto'
@@ -796,96 +609,75 @@ class Product(models.Model):
 
     def save(self, *args, **kwargs):
         if self.image and not getattr(self.image, '_committed', True):
-            self.image = compress_to_webp(self.image, max_width=1000)
+            self.image = compress_to_webp(self.image, max_width=800)
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.name} - {self.business.name}"
-
-
-class ProductComponent(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    parent_product = models.ForeignKey(
-        Product, on_delete=models.CASCADE, related_name='components',
-        verbose_name='Producto Padre / Combo'
-    )
-    component_product = models.ForeignKey(
-        Product, on_delete=models.CASCADE, related_name='used_in_combos',
-        verbose_name='Sub-producto / Insumo'
-    )
-    quantity = models.DecimalField('Cantidad', max_digits=8, decimal_places=2, default=1)
-    unit = models.CharField('Unidad (ej: unid, gr, ml)', max_length=20, default='unid')
-
-    class Meta:
-        verbose_name = 'Componente de Producto (BOM)'
-        verbose_name_plural = 'Componentes de Productos (BOM)'
-        unique_together = ('parent_product', 'component_product')
-
-    def __str__(self):
-        return f"{self.parent_product.name} -> {self.quantity} {self.unit} de {self.component_product.name}"
+        return f"{self.name} (${self.price})"
 
 
 # ==============================================================================
-# 5. MOTOR DE ÓRDENES (Interceptación Silenciosa Pre-WhatsApp / Base POS)
+# 5. RESERVAS / PEDIDOS (#1, #2, #3)
 # ==============================================================================
 class Order(models.Model):
-    DELIVERY_TYPE_CHOICES = [
-        ('dine_in', '🍽️ Para servir en local'),
-        ('pickup', '🛍️ Retiro en local'),
-        ('delivery', '🛵 Delivery propio'),
-    ]
-
-    PAYMENT_METHOD_CHOICES = [
-        ('cash', '💵 Efectivo'),
-        ('transfer', '🏦 Transferencia (Reserva previa)'),
-        ('debit', '💳 Tarjeta Débito'),
-        ('credit', '💳 Tarjeta Crédito'),
-    ]
-
     STATUS_CHOICES = [
-        ('pending', '⏳ Pendiente / Solicitud de Reserva'),
+        ('pending', '⏳ Pendiente'),
         ('confirmed', '✅ Confirmado'),
         ('preparing', '👨‍🍳 En Preparación'),
         ('completed', '🎉 Completado'),
         ('cancelled', '❌ Cancelado'),
     ]
+    DELIVERY_TYPE_CHOICES = [
+        ('dine_in', '🍽️ Servir en Local'),
+        ('pickup', '🛍️ Retiro en Local'),
+        ('delivery', '🛵 Delivery Propio'),
+    ]
+    PAYMENT_METHOD_CHOICES = [
+        ('cash', '💵 Efectivo'),
+        ('transfer', '🏦 Transferencia'),
+        ('debit', '💳 Débito'),
+        ('credit', '💳 Crédito'),
+    ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    order_code = models.CharField('Código de Orden', max_length=20, unique=True, blank=True, db_index=True)
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='orders', verbose_name='Comercio'
-    )
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='orders')
     customer = models.ForeignKey(
-        CustomerProfile, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='orders', verbose_name='Cliente'
+        CustomerProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders'
     )
+    order_code = models.CharField('Código Reserva', max_length=20, blank=True)
 
-    customer_name = models.CharField('Nombre del Cliente', max_length=120)
-    customer_phone = models.CharField('Teléfono / WhatsApp', max_length=20, blank=True, null=True)
-    delivery_type = models.CharField('Modalidad de Atención', max_length=20, choices=DELIVERY_TYPE_CHOICES, default='pickup')
-    table_number = models.CharField('N° de Mesa', max_length=20, blank=True, null=True)
-    delivery_address = models.CharField('Dirección de Entrega', max_length=255, blank=True, null=True)
-    delivery_reference = models.CharField('Referencia de Entrega', max_length=150, blank=True, null=True)
+    customer_name = models.CharField('Nombre Cliente', max_length=120)
+    customer_phone = models.CharField('Teléfono Cliente', max_length=25, blank=True, null=True)
+
+    delivery_type = models.CharField('Modalidad', max_length=20, choices=DELIVERY_TYPE_CHOICES, default='pickup')
+    table_number = models.CharField('Mesa', max_length=20, blank=True, null=True)
+    delivery_address = models.CharField('Dirección Entrega', max_length=220, blank=True, null=True)
+    delivery_reference = models.CharField('Referencia Entrega', max_length=160, blank=True, null=True)
 
     payment_method = models.CharField('Medio de Pago', max_length=20, choices=PAYMENT_METHOD_CHOICES, default='cash')
-    payment_amount = models.PositiveIntegerField('Monto con el que paga (Efectivo)', blank=True, null=True)
-    total_amount = models.PositiveIntegerField('Total del Pedido (CLP)', default=0)
+    payment_amount = models.PositiveIntegerField('Monto Pagado / Billete', blank=True, null=True)
+    is_paid = models.BooleanField('Pago Registrado', default=False)
 
-    notes = models.TextField('Notas del Cliente', blank=True, null=True)
-    status = models.CharField('Estado de la Orden', max_length=20, choices=STATUS_CHOICES, default='pending', db_index=True)
-    created_at = models.DateTimeField('Fecha y Hora', auto_now_add=True, db_index=True)
-    updated_at = models.DateTimeField('Última Actualización', auto_now=True)
+    total_amount = models.PositiveIntegerField('Total (CLP)', default=0)
+    notes = models.TextField('Notas', blank=True, null=True)
+    status = models.CharField('Estado', max_length=20, choices=STATUS_CHOICES, default='pending')
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = 'Orden / Pedido'
-        verbose_name_plural = 'Órdenes / Pedidos'
+        verbose_name = 'Pedido / Reserva'
+        verbose_name_plural = 'Pedidos y Reservas'
         ordering = ['-created_at']
 
     def save(self, *args, **kwargs):
         if not self.order_code:
-            short_hex = uuid.uuid4().hex[:5].upper()
-            self.order_code = f"MC-{short_hex}"
+            self.order_code = f"MC-{str(self.id)[:6].upper()}"
         super().save(*args, **kwargs)
+
+    @property
+    def clean_customer_phone(self):
+        return ''.join(ch for ch in (self.customer_phone or '') if ch.isdigit())
 
     @property
     def change_due(self):
@@ -893,87 +685,75 @@ class Order(models.Model):
             return self.payment_amount - self.total_amount
         return 0
 
-    @property
-    def clean_customer_phone(self):
-        if not self.customer_phone:
-            return ''
-        return ''.join(ch for ch in self.customer_phone if ch.isdigit())
+    def recalculate_totals(self):
+        self.total_amount = sum(i.quantity * i.unit_price for i in self.items.all())
+        self.save(update_fields=['total_amount', 'updated_at'])
 
     def __str__(self):
-        return f"{self.order_code} - {self.business.name} (${self.total_amount})"
+        return f"{self.order_code} · {self.customer_name} (${self.total_amount})"
 
 
 class OrderItem(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    order = models.ForeignKey(
-        Order, on_delete=models.CASCADE, related_name='items', verbose_name='Orden'
-    )
-    product = models.ForeignKey(
-        Product, on_delete=models.SET_NULL, null=True, blank=True, verbose_name='Producto'
-    )
-    product_name = models.CharField('Nombre del Producto (Snapshot)', max_length=120)
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True, related_name='order_items')
+    product_name = models.CharField('Producto', max_length=140)
     quantity = models.PositiveSmallIntegerField('Cantidad', default=1)
-    unit_price = models.PositiveIntegerField('Precio Unitario (CLP)')
-    subtotal = models.PositiveIntegerField('Subtotal (CLP)', default=0)
+    unit_price = models.PositiveIntegerField('Precio Unitario (CLP)', default=0)
 
     class Meta:
-        verbose_name = 'Ítem de Orden'
-        verbose_name_plural = 'Ítems de Orden'
+        verbose_name = 'Ítem de Pedido'
+        verbose_name_plural = 'Ítems de Pedido'
 
-    def save(self, *args, **kwargs):
-        self.subtotal = self.quantity * self.unit_price
-        super().save(*args, **kwargs)
+    @property
+    def subtotal(self):
+        return self.quantity * self.unit_price
 
     def __str__(self):
-        return f"{self.quantity}x {self.product_name} ({self.order.order_code})"
+        return f"{self.quantity}x {self.product_name}"
 
 
 # ==============================================================================
-# 6. MOTOR DE OFERTAS, COMBOS 2x1 (#10), VENCIMIENTO (#11) Y RESCATE
+# 6. PROMOCIONES PROGRAMADAS Y MULTI-PRODUCTO (#5)
 # ==============================================================================
 class Promotion(models.Model):
     PROMO_TYPE_CHOICES = [
         ('daily_deal', '🔥 Oferta del Día'),
         ('combo_2x1', '🎉 2x1 / Combo Pack'),
-        ('happy_hour', '☕ Hora Valle (15:30 - 19:00 hrs)'),
-        ('rescue_pack', '♻️ Lote de Rescate Nocturno (Evita Merma)'),
-        ('donation_pack', '🤝 Lote Donación Solidaria (Ley 21.210)'),
+        ('happy_hour', '☕ Hora Valle'),
+        ('rescue_pack', '♻️ Lote de Rescate'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='promotions', verbose_name='Comercio'
-    )
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='promotions')
     product = models.ForeignKey(
-        Product, on_delete=models.CASCADE, null=True, blank=True,
-        related_name='promotions', verbose_name='Producto Principal Asociado (Opcional)'
+        Product, on_delete=models.SET_NULL, null=True, blank=True, related_name='promotions'
     )
-    promo_type = models.CharField('Tipo de Promoción', max_length=20, choices=PROMO_TYPE_CHOICES, default='daily_deal')
-    title = models.CharField('Título de la Oferta', max_length=120, help_text='Ej: 2x1 Completos Italianos o Pack 4 Medialunas')
-    description = models.TextField('Detalle breve', blank=True, null=True)
+    promo_type = models.CharField('Tipo', max_length=20, choices=PROMO_TYPE_CHOICES, default='daily_deal')
+    title = models.CharField('Título', max_length=120)
+    description = models.TextField('Descripción', blank=True, null=True)
 
     original_price = models.PositiveIntegerField('Precio Original (CLP)', blank=True, null=True)
-    discount_pct = models.PositiveSmallIntegerField('Porcentaje de Descuento (%)', default=20)
-    promo_price = models.PositiveIntegerField('Precio Final Oferta (CLP)', blank=True, null=True)
+    discount_pct = models.PositiveSmallIntegerField('Descuento %', default=20)
+    promo_price = models.PositiveIntegerField('Precio Oferta (CLP)', default=0)
 
-    stock_limit = models.PositiveSmallIntegerField('Stock / Cupos Disponibles', blank=True, null=True, default=5)
+    stock_limit = models.PositiveSmallIntegerField('Cupos / Stock', blank=True, null=True, default=5)
     valid_from = models.DateTimeField('Válida Desde', default=timezone.now)
-    valid_until = models.DateTimeField('Válida Hasta (Expiración Automática)')
-    is_active = models.BooleanField('Activa Manualmente', default=True)
-    created_at = models.DateTimeField('Fecha de creación', auto_now_add=True)
+    valid_until = models.DateTimeField('Válida Hasta')
+    is_active = models.BooleanField('Activa', default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Promoción / Lote de Rescate'
-        verbose_name_plural = 'Promociones y Lotes de Rescate'
-        ordering = ['-valid_until']
+        verbose_name = 'Promoción'
+        verbose_name_plural = 'Promociones'
+        ordering = ['-created_at']
 
     def save(self, *args, **kwargs):
         if self.product and not self.original_price:
             self.original_price = self.product.price
 
-        if self.original_price is not None and self.original_price > 0:
-            calculated = int(round(self.original_price * (1 - ((self.discount_pct or 0) / 100.0))))
-            self.promo_price = max(0, calculated)
+        if self.original_price is not None and self.discount_pct is not None:
+            self.promo_price = max(0, int(round(self.original_price * (1 - (self.discount_pct / 100.0)))))
         elif self.promo_price is None:
             self.promo_price = 0
 
@@ -1000,18 +780,13 @@ class Promotion(models.Model):
         return 'activa'
 
     def __str__(self):
-        return f"{self.title} ({self.business.name}) - ${self.promo_price}"
+        return f"{self.title} ({self.business.name})"
 
 
 class PromotionItem(models.Model):
-    """Permite armar promociones multi-producto o 2x1 (ej. 2x Completo + 1x Bebida)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    promotion = models.ForeignKey(
-        Promotion, on_delete=models.CASCADE, related_name='items', verbose_name='Promoción'
-    )
-    product = models.ForeignKey(
-        Product, on_delete=models.CASCADE, related_name='promotion_items', verbose_name='Producto'
-    )
+    promotion = models.ForeignKey(Promotion, on_delete=models.CASCADE, related_name='items')
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='promotion_items')
     quantity = models.PositiveSmallIntegerField('Cantidad', default=1)
 
     class Meta:
@@ -1019,73 +794,51 @@ class PromotionItem(models.Model):
         verbose_name_plural = 'Productos en Promoción'
 
     def __str__(self):
-        return f"{self.quantity}x {self.product.name} ({self.promotion.title})"
+        return f"{self.quantity}x {self.product.name}"
 
 
 # ==============================================================================
-# 7. PUBLICIDAD CONTEXTUAL SEGMENTADA Y TELEMETRÍA SILENCIOSA
+# 7. PUBLICIDAD SEGMENTADA Y TELEMETRÍA
 # ==============================================================================
 class AdBanner(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    advertiser_name = models.CharField('Nombre del Anunciante / Local Vecino', max_length=100)
-    title = models.CharField('Texto del Banner', max_length=140, help_text='Ej: ¿Postre? A 2 cuadras tienes 10% dto. en Pastelería San Martín')
-    image = models.ImageField(
-        'Imagen Banner Horizontal (Opcional)', upload_to='ads/banners/', blank=True, null=True,
-        help_text='Medida recomendada: 800 × 250 px (horizontal panorámica, WebP).'
-    )
-    target_url = models.URLField('URL de Destino')
-    target_commune = models.CharField('Comuna Objetivo (vacío = Global)', max_length=80, blank=True, null=True)
-
-    target_categories = models.ManyToManyField(
-        BusinessCategory, blank=True, related_name='targeted_ads',
-        verbose_name='Mostrar solo en estos Rubros (vacío = todos)'
-    )
-    excluded_categories = models.ManyToManyField(
-        BusinessCategory, blank=True, related_name='excluded_ads',
-        verbose_name='Excluir en estos Rubros'
-    )
-
-    valid_until = models.DateTimeField('Vigente Hasta')
+    advertiser_name = models.CharField('Anunciante', max_length=120)
+    title = models.CharField('Título / Mensaje', max_length=160)
+    image = models.ImageField('Imagen', upload_to='ads/', blank=True, null=True)
+    target_url = models.URLField('URL Destino')
+    target_commune = models.CharField('Comuna Objetivo', max_length=100, blank=True, null=True)
+    target_categories = models.ManyToManyField(BusinessCategory, blank=True, related_name='targeted_ads')
+    excluded_categories = models.ManyToManyField(BusinessCategory, blank=True, related_name='excluded_ads')
+    valid_until = models.DateTimeField('Válido Hasta')
     is_active = models.BooleanField('Activo', default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Banner Publicitario (Nivel 0)'
-        verbose_name_plural = 'Banners Publicitarios (Nivel 0)'
-
-    def save(self, *args, **kwargs):
-        if self.image and not getattr(self.image, '_committed', True):
-            self.image = compress_to_webp(self.image, max_width=800)
-        super().save(*args, **kwargs)
+        verbose_name = 'Banner Publicitario'
+        verbose_name_plural = 'Banners Publicitarios'
 
     def __str__(self):
-        return f"Banner: {self.advertiser_name} ({self.target_commune or 'Global'})"
+        return f"{self.advertiser_name} - {self.title}"
 
 
 class AnalyticsEvent(models.Model):
     EVENT_TYPES = [
-        ('qr_scan', '📱 Escaneo de QR en Mesa/Ventanilla (?src=qr)'),
-        ('web_view', '🌐 Visita desde Directorio/Redes (?src=web)'),
-        ('click_map', '🗺️ Clic en Cómo Llegar (Mapa/GPS)'),
-        ('click_whatsapp', '💬 Clic en Pedido por WhatsApp'),
-        ('promo_view', '⚡ Visualización de Oferta / Lote de Rescate'),
+        ('qr_scan', 'Escaneo QR'),
+        ('web_view', 'Vista Web'),
+        ('click_map', 'Clic en Mapa'),
+        ('click_whatsapp', 'Clic / Pedido WhatsApp'),
+        ('promo_view', 'Vista Promoción'),
     ]
 
-    id = models.BigAutoField(primary_key=True)
-    business = models.ForeignKey(
-        Business, on_delete=models.CASCADE, related_name='analytics_events', verbose_name='Comercio'
-    )
-    event_type = models.CharField('Tipo de Evento', max_length=30, choices=EVENT_TYPES, db_index=True)
-    source = models.CharField('Origen (qr / web)', max_length=20, default='web')
-    product = models.ForeignKey(
-        Product, on_delete=models.SET_NULL, null=True, blank=True, verbose_name='Producto Relacionado'
-    )
-    created_at = models.DateTimeField('Fecha y Hora', auto_now_add=True, db_index=True)
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='analytics_events')
+    event_type = models.CharField('Evento', max_length=30, choices=EVENT_TYPES)
+    source = models.CharField('Origen', max_length=20, default='web')
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
         verbose_name = 'Evento de Analítica'
-        verbose_name_plural = 'Eventos de Analítica (Telemetría)'
+        verbose_name_plural = 'Eventos de Analítica'
         ordering = ['-created_at']
 
     def __str__(self):
-        return f"{self.get_event_type_display()} -> {self.business.name} ({self.created_at.strftime('%d/%m %H:%M')})"
+        return f"{self.business.name} · {self.event_type}"

@@ -5,14 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Panel Locatario · MarketCity</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
     <style>
         .hold-btn { user-select: none; -webkit-user-select: none; touch-action: manipulation; }
     </style>
 </head>
 <body class="bg-slate-100 text-slate-900 antialiased min-h-screen relative pb-24">
 
-    <!-- CABECERA + BARRA GLOBAL DE SESIÓN (#5) + SELECTOR MULTI-LOCAL -->
+    <!-- CABECERA + BARRA GLOBAL DE SESIÓN + SELECTOR MULTI-LOCAL -->
     <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
         {% include 'partials/session_bar.html' with bar_max_width='max-w-3xl' %}
 
@@ -66,7 +67,7 @@
     <main class="max-w-3xl mx-auto px-4 pt-4 space-y-4">
 
         <!-- ================================================================ -->
-        <!-- PESTAÑA 1: OPERACIÓN (Semáforo, GPS, Autocompletado Real #9, Horarios) -->
+        <!-- PESTAÑA 1: OPERACIÓN -->
         <!-- ================================================================ -->
         {% if active_tab == 'operacion' %}
         {% with live=business.live_status %}
@@ -124,7 +125,6 @@
         </section>
         {% endwith %}
 
-        <!-- UBICACIÓN REAL CON AUTOCOMPLETADO PARA TODO CHILE (#9) -->
         <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <div class="flex items-center justify-between">
                 <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">📍 Ubicación Real del Local</h2>
@@ -155,8 +155,6 @@
                 <input type="hidden" id="owner-commune-hidden" value="{{ business.commune|default:'' }}">
                 <input type="hidden" id="owner-lat-hidden" value="">
                 <input type="hidden" id="owner-lng-hidden" value="">
-
-                <!-- Lista desplegable de sugerencias reales -->
                 <div id="owner-address-suggestions" class="hidden absolute left-0 right-0 z-30 bg-white border border-slate-300 rounded-xl shadow-xl overflow-hidden divide-y divide-slate-100 max-h-56 overflow-y-auto"></div>
             </div>
             <p id="gps-feedback" class="text-[11px] font-bold text-emerald-700 hidden"></p>
@@ -227,7 +225,7 @@
         {% endif %}
 
         <!-- ================================================================ -->
-        <!-- PESTAÑA NUEVA: RESERVAS / PEDIDOS (#3 - MODULARIZADO POR PLAN) -->
+        <!-- PESTAÑA PEDIDOS: FILTRO DÍA/TURNO (#1), EDICIÓN (#2) Y PAGO (#3) -->
         <!-- ================================================================ -->
         {% if active_tab == 'pedidos' %}
             {% if not business.has_active_orders_panel %}
@@ -236,26 +234,63 @@
                 <p class="text-xs text-amber-800">Este módulo depende de tu plan contratado o de tu configuración en la pestaña Más / QR.</p>
             </div>
             {% else %}
-            <section class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">🧾 Reservas y Pedidos</h2>
-                <div class="flex flex-wrap gap-1.5">
-                    <a href="?tab=pedidos&order_status=pending"
-                       class="px-3 py-1 rounded-full text-xs font-extrabold border {% if order_status_filter == 'pending' %}bg-amber-500 text-white border-amber-500{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
-                        ⏳ Pendientes ({{ pending_orders_count }})
-                    </a>
-                    <a href="?tab=pedidos&order_status=active"
-                       class="px-3 py-1 rounded-full text-xs font-extrabold border {% if order_status_filter == 'active' %}bg-sky-600 text-white border-sky-600{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
-                        👨‍🍳 En Curso
-                    </a>
-                    <a href="?tab=pedidos&order_status=completed"
-                       class="px-3 py-1 rounded-full text-xs font-extrabold border {% if order_status_filter == 'completed' %}bg-emerald-600 text-white border-emerald-600{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
-                        🎉 Completados
-                    </a>
-                    <a href="?tab=pedidos&order_status=all"
-                       class="px-3 py-1 rounded-full text-xs font-extrabold border {% if order_status_filter == 'all' %}bg-slate-900 text-white border-slate-900{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
-                        Todos
-                    </a>
+            <section class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">🧾 Reservas y Pedidos</h2>
+                    <div class="flex flex-wrap gap-1.5">
+                        <a href="?tab=pedidos&order_status=pending&order_day={{ order_day_filter }}&order_shift={{ order_shift_filter }}"
+                           class="px-3 py-1 rounded-full text-xs font-extrabold border {% if order_status_filter == 'pending' %}bg-amber-500 text-white border-amber-500{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                            ⏳ Pendientes ({{ pending_orders_count }})
+                        </a>
+                        <a href="?tab=pedidos&order_status=active&order_day={{ order_day_filter }}&order_shift={{ order_shift_filter }}"
+                           class="px-3 py-1 rounded-full text-xs font-extrabold border {% if order_status_filter == 'active' %}bg-sky-600 text-white border-sky-600{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                            👨‍🍳 En Curso
+                        </a>
+                        <a href="?tab=pedidos&order_status=completed&order_day={{ order_day_filter }}&order_shift={{ order_shift_filter }}"
+                           class="px-3 py-1 rounded-full text-xs font-extrabold border {% if order_status_filter == 'completed' %}bg-emerald-600 text-white border-emerald-600{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                            🎉 Completados
+                        </a>
+                        <a href="?tab=pedidos&order_status=all&order_day={{ order_day_filter }}&order_shift={{ order_shift_filter }}"
+                           class="px-3 py-1 rounded-full text-xs font-extrabold border {% if order_status_filter == 'all' %}bg-slate-900 text-white border-slate-900{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
+                            Todos
+                        </a>
+                    </div>
                 </div>
+
+                <!-- Filtro por Día y Turno (#1) -->
+                <form method="GET" action="{% url 'owner_dashboard' %}" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
+                    <input type="hidden" name="tab" value="pedidos">
+                    <input type="hidden" name="order_status" value="{{ order_status_filter }}">
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 mb-1">Día / Fecha</label>
+                        <select name="order_day" onchange="this.form.submit()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-bold">
+                            <option value="today" {% if order_day_filter == 'today' %}selected{% endif %}>📅 Hoy</option>
+                            <option value="yesterday" {% if order_day_filter == 'yesterday' %}selected{% endif %}>📅 Ayer</option>
+                            <option value="all" {% if order_day_filter == 'all' %}selected{% endif %}>🗓️ Todos los días</option>
+                            {% if selected_order_date and order_day_filter != 'today' and order_day_filter != 'yesterday' and order_day_filter != 'all' %}
+                            <option value="{{ order_day_filter }}" selected>📆 {{ selected_order_date }}</option>
+                            {% endif %}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 mb-1">Turno / Franja</label>
+                        <select name="order_shift" onchange="this.form.submit()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-bold">
+                            <option value="all" {% if order_shift_filter == 'all' %}selected{% endif %}>🕒 Todos los turnos</option>
+                            <option value="active_log" {% if order_shift_filter == 'active_log' %}selected{% endif %}>🟢 Jornada abierta actual</option>
+                            <option value="morning" {% if order_shift_filter == 'morning' %}selected{% endif %}>☀️ Mañana (06:00 - 12:00)</option>
+                            <option value="afternoon" {% if order_shift_filter == 'afternoon' %}selected{% endif %}>🌤️ Tarde (12:00 - 19:00)</option>
+                            <option value="night" {% if order_shift_filter == 'night' %}selected{% endif %}>🌙 Noche (19:00 - 06:00)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 mb-1">Fecha exacta</label>
+                        <input type="date" name="order_day" value="{{ selected_order_date }}" onchange="this.form.submit()"
+                               class="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-bold">
+                    </div>
+                </form>
             </section>
 
             <section class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -267,14 +302,21 @@
                                 <span class="text-xs font-black text-slate-900">{{ order.order_code }}</span>
                                 <span class="text-[11px] text-slate-500 ml-1">{{ order.created_at|date:"d/m H:i" }}</span>
                             </div>
-                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full
-                                {% if order.status == 'pending' %}bg-amber-100 text-amber-900
-                                {% elif order.status == 'confirmed' %}bg-sky-100 text-sky-800
-                                {% elif order.status == 'preparing' %}bg-indigo-100 text-indigo-800
-                                {% elif order.status == 'completed' %}bg-emerald-100 text-emerald-800
-                                {% else %}bg-rose-100 text-rose-800{% endif %}">
-                                {{ order.get_status_display }}
-                            </span>
+                            <div class="flex items-center gap-1">
+                                {% if order.is_paid %}
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">💳 Pagado</span>
+                                {% else %}
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Pendiente pago</span>
+                                {% endif %}
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full
+                                    {% if order.status == 'pending' %}bg-amber-100 text-amber-900
+                                    {% elif order.status == 'confirmed' %}bg-sky-100 text-sky-800
+                                    {% elif order.status == 'preparing' %}bg-indigo-100 text-indigo-800
+                                    {% elif order.status == 'completed' %}bg-emerald-100 text-emerald-800
+                                    {% else %}bg-rose-100 text-rose-800{% endif %}">
+                                    {{ order.get_status_display }}
+                                </span>
+                            </div>
                         </div>
 
                         <div class="flex items-center justify-between gap-2 text-xs">
@@ -322,57 +364,120 @@
                         </div>
                     </div>
 
-                    <!-- Botones de Cambio de Estado -->
-                    <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
-                        {% if order.status == 'pending' %}
-                        <form method="POST" action="{% url 'update_order_status' order.id %}" class="flex-1">
-                            {% csrf_token %}
-                            <input type="hidden" name="status" value="confirmed">
-                            <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
-                            <button type="submit" class="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold">
-                                ✅ Confirmar
-                            </button>
-                        </form>
-                        {% endif %}
+                    <!-- Formulario inline para Editar Pedido (#2) -->
+                    <form id="edit-order-form-{{ order.id }}" method="POST" action="{% url 'edit_order' order.id %}"
+                          class="hidden p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                        {% csrf_token %}
+                        <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
+                        <input type="hidden" name="order_day_filter" value="{{ order_day_filter }}">
+                        <input type="hidden" name="order_shift_filter" value="{{ order_shift_filter }}">
 
-                        {% if order.status == 'confirmed' %}
-                        <form method="POST" action="{% url 'update_order_status' order.id %}" class="flex-1">
-                            {% csrf_token %}
-                            <input type="hidden" name="status" value="preparing">
-                            <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
-                            <button type="submit" class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">
-                                👨‍🍳 Preparar
-                            </button>
-                        </form>
-                        {% endif %}
+                        <p class="font-extrabold text-slate-700">Ajustar cantidades (0 elimina):</p>
+                        {% for item in order.items.all %}
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="truncate flex-1">{{ item.product_name }} (${{ item.unit_price }})</span>
+                            <input type="number" name="item_qty_{{ item.id }}" value="{{ item.quantity }}" min="0"
+                                   class="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center font-bold">
+                        </div>
+                        {% endfor %}
 
-                        {% if order.status == 'confirmed' or order.status == 'preparing' %}
-                        <form method="POST" action="{% url 'update_order_status' order.id %}" class="flex-1">
-                            {% csrf_token %}
-                            <input type="hidden" name="status" value="completed">
-                            <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
-                            <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
-                                🎉 Completar
-                            </button>
-                        </form>
-                        {% endif %}
+                        <div class="flex gap-1.5 pt-1">
+                            <select name="add_product_id" class="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]">
+                                <option value="">+ Agregar producto...</option>
+                                {% for prod in all_products %}
+                                <option value="{{ prod.id }}">{{ prod.name }} (${{ prod.price }})</option>
+                                {% endfor %}
+                            </select>
+                            <input type="number" name="add_product_qty" value="1" min="1" class="w-14 rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-center font-bold">
+                        </div>
 
-                        {% if order.status != 'completed' and order.status != 'cancelled' %}
-                        <form id="cancel-order-{{ order.id }}" method="POST" action="{% url 'update_order_status' order.id %}">
-                            {% csrf_token %}
-                            <input type="hidden" name="status" value="cancelled">
-                            <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
-                            <button type="button" onclick="openConfirmModal('cancel-order-{{ order.id }}', '¿Seguro que deseas cancelar la reserva {{ order.order_code }}?', 'Sí, Cancelar')"
-                                    class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">
-                                ❌
+                        <input type="text" name="notes" value="{{ order.notes|default:'' }}" placeholder="Nota del pedido"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px]">
+
+                        <button type="submit" class="w-full py-1.5 rounded-lg bg-slate-900 text-white font-extrabold text-[11px]">
+                            💾 Guardar Cambios del Pedido
+                        </button>
+                    </form>
+
+                    <!-- Botón Estado de Pago (#3) + Botones de Estado de Pedido -->
+                    <div class="space-y-1.5 pt-2 border-t border-slate-100">
+                        <div class="flex gap-1.5">
+                            <form method="POST" action="{% url 'toggle_order_paid' order.id %}" class="flex-1">
+                                {% csrf_token %}
+                                <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
+                                <input type="hidden" name="order_day_filter" value="{{ order_day_filter }}">
+                                <input type="hidden" name="order_shift_filter" value="{{ order_shift_filter }}">
+                                <button type="submit"
+                                        class="w-full py-1.5 rounded-xl text-[11px] font-extrabold border transition
+                                        {% if order.is_paid %}bg-emerald-600 text-white border-emerald-600{% else %}bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300{% endif %}">
+                                    {% if order.is_paid %}✅ Pago Registrado (Marcar Pendiente){% else %}💵 Registrar Pago Realizado{% endif %}
+                                </button>
+                            </form>
+                            <button type="button" onclick="document.getElementById('edit-order-form-{{ order.id }}').classList.toggle('hidden')"
+                                    class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-extrabold">
+                                ✏️ Editar
                             </button>
-                        </form>
-                        {% endif %}
+                        </div>
+
+                        <div class="flex flex-wrap gap-1.5">
+                            {% if order.status == 'pending' %}
+                            <form method="POST" action="{% url 'update_order_status' order.id %}" class="flex-1">
+                                {% csrf_token %}
+                                <input type="hidden" name="status" value="confirmed">
+                                <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
+                                <input type="hidden" name="order_day_filter" value="{{ order_day_filter }}">
+                                <input type="hidden" name="order_shift_filter" value="{{ order_shift_filter }}">
+                                <button type="submit" class="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold">
+                                    ✅ Confirmar
+                                </button>
+                            </form>
+                            {% endif %}
+
+                            {% if order.status == 'confirmed' %}
+                            <form method="POST" action="{% url 'update_order_status' order.id %}" class="flex-1">
+                                {% csrf_token %}
+                                <input type="hidden" name="status" value="preparing">
+                                <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
+                                <input type="hidden" name="order_day_filter" value="{{ order_day_filter }}">
+                                <input type="hidden" name="order_shift_filter" value="{{ order_shift_filter }}">
+                                <button type="submit" class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">
+                                    👨‍🍳 Preparar
+                                </button>
+                            </form>
+                            {% endif %}
+
+                            {% if order.status == 'confirmed' or order.status == 'preparing' %}
+                            <form method="POST" action="{% url 'update_order_status' order.id %}" class="flex-1">
+                                {% csrf_token %}
+                                <input type="hidden" name="status" value="completed">
+                                <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
+                                <input type="hidden" name="order_day_filter" value="{{ order_day_filter }}">
+                                <input type="hidden" name="order_shift_filter" value="{{ order_shift_filter }}">
+                                <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
+                                    🎉 Completar
+                                </button>
+                            </form>
+                            {% endif %}
+
+                            {% if order.status != 'completed' and order.status != 'cancelled' %}
+                            <form id="cancel-order-{{ order.id }}" method="POST" action="{% url 'update_order_status' order.id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="status" value="cancelled">
+                                <input type="hidden" name="order_status_filter" value="{{ order_status_filter }}">
+                                <input type="hidden" name="order_day_filter" value="{{ order_day_filter }}">
+                                <input type="hidden" name="order_shift_filter" value="{{ order_shift_filter }}">
+                                <button type="button" onclick="openConfirmModal('cancel-order-{{ order.id }}', '¿Seguro que deseas cancelar la reserva {{ order.order_code }}?', 'Sí, Cancelar')"
+                                        class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">
+                                    ❌
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
                     </div>
                 </article>
                 {% empty %}
                 <div class="md:col-span-2 bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
-                    <p class="text-sm font-bold text-slate-700">No hay reservas en este estado.</p>
+                    <p class="text-sm font-bold text-slate-700">No hay reservas para este día, turno o estado.</p>
                 </div>
                 {% endfor %}
             </section>
@@ -380,10 +485,9 @@
         {% endif %}
 
         <!-- ================================================================ -->
-        <!-- PESTAÑA 2: CARTA DIGITAL (Buscador Dinámico + Filtros + Paginación #12) -->
+        <!-- PESTAÑA CARTA: MINIATURA + IMAGEN POR DEFECTO MARKETCITY (#4) -->
         <!-- ================================================================ -->
         {% if active_tab == 'carta' %}
-        <!-- Botones rápidos plegables para crear sin tapar el buscador -->
         <div class="grid grid-cols-2 gap-2.5">
             <button type="button" onclick="document.getElementById('panel-new-product').classList.toggle('hidden')"
                     class="py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow-sm">
@@ -395,7 +499,6 @@
             </button>
         </div>
 
-        <!-- Panel plegable: Categorías -->
         <section id="panel-manage-cats" class="hidden bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">📂 Gestionar Categorías</h2>
             <form method="POST" action="{% url 'add_category' %}" class="flex gap-2">
@@ -423,7 +526,6 @@
             </div>
         </section>
 
-        <!-- Panel plegable: Agregar Producto (con guía de medidas #4) -->
         <section id="panel-new-product" class="hidden bg-white rounded-2xl border border-sky-200 p-4 shadow-sm space-y-3">
             <h2 class="text-xs font-black uppercase tracking-wider text-sky-700">➕ Agregar Nuevo Producto</h2>
             <form method="POST" action="{% url 'add_product' %}" enctype="multipart/form-data" class="space-y-2.5">
@@ -445,7 +547,7 @@
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div class="flex-1">
                         <input type="file" name="image" accept="image/*" class="text-[11px] text-slate-600 w-full">
-                        <p class="text-[10px] text-slate-500 mt-0.5">📐 Medida recomendada: <strong>800 × 800 px</strong> (1:1 cuadrada, optimizada a WebP)</p>
+                        <p class="text-[10px] text-slate-500 mt-0.5">📐 Recomendado: <strong>800 × 800 px</strong> (1:1 cuadrada). Si no subes foto, se mostrará la imagen por defecto de MarketCity.</p>
                     </div>
                     <label class="text-xs font-bold text-amber-700 flex items-center gap-1 shrink-0">
                         <input type="checkbox" name="is_star_item"> ⭐ Estrella
@@ -457,7 +559,6 @@
             </form>
         </section>
 
-        <!-- BUSCADOR DINÁMICO Y FILTROS DE CATÁLOGO (#12) -->
         <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <form method="GET" action="{% url 'owner_dashboard' %}" class="space-y-2.5">
                 <input type="hidden" name="tab" value="carta">
@@ -504,7 +605,6 @@
             </form>
         </section>
 
-        <!-- LISTADO PAGINADO DE PRODUCTOS (2 Columnas en Laptop #13) -->
         <section class="space-y-3">
             <div class="flex items-center justify-between text-xs">
                 <h2 class="font-black uppercase tracking-wider text-slate-500">
@@ -519,18 +619,29 @@
                 {% for prod in products %}
                 <div class="owner-product-card bg-white rounded-2xl border border-slate-200 p-3 shadow-sm space-y-2"
                      data-search-text="{{ prod.name|lower }} {{ prod.description|default:''|lower }}">
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center justify-between gap-2.5">
+                        <!-- Imagen actual o imagen predeterminada MarketCity (#4) -->
+                        {% if prod.image %}
+                        <img src="{{ prod.image.url }}" alt="{{ prod.name }}" class="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0">
+                        {% else %}
+                        <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-slate-900 to-sky-900 text-cyan-300 border border-slate-200 flex flex-col items-center justify-center shrink-0">
+                            <span class="text-sm font-black leading-none">MC</span>
+                            <span class="text-[8px] font-bold uppercase tracking-tighter text-cyan-200/80 mt-0.5">MarketCity</span>
+                        </div>
+                        {% endif %}
+
                         <div class="min-w-0 flex-1">
                             <p class="font-extrabold text-sm text-slate-900 truncate">
                                 {% if prod.is_star_item %}⭐ {% endif %}{{ prod.name }}
                             </p>
                             <p class="text-xs font-bold text-slate-500">${{ prod.price }}{% if prod.category %} · {{ prod.category.name }}{% endif %}</p>
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
+
+                        <div class="flex items-center gap-1 shrink-0">
                             <form method="POST" action="{% url 'toggle_product_status' prod.id %}">
                                 {% csrf_token %}
                                 <button type="submit"
-                                        class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold {% if prod.is_available %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+                                        class="px-2 py-1.5 rounded-xl text-[11px] font-extrabold {% if prod.is_available %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
                                     {% if prod.is_available %}Stock{% else %}Agot.{% endif %}
                                 </button>
                             </form>
@@ -594,7 +705,7 @@
         {% endif %}
 
         <!-- ================================================================ -->
-        <!-- PESTAÑA 3: PROMOS MULTI-PRODUCTO 2x1 (#10) + EDITAR/REPUBLICAR (#11) -->
+        <!-- PESTAÑA PROMOS: FECHA/HORA INICIO Y FIN (#5) + 2x1 + REPLICAR -->
         <!-- ================================================================ -->
         {% if active_tab == 'promos' %}
         {% if not business.can_use_promos %}
@@ -604,7 +715,7 @@
         </div>
         {% else %}
         <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
-            <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">⚡ Crear Oferta, 2x1 o Combo Pack</h2>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">⚡ Crear Oferta Programada, 2x1 o Combo Pack</h2>
             <form method="POST" action="{% url 'add_promotion' %}" class="space-y-3 text-xs">
                 {% csrf_token %}
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -617,7 +728,6 @@
                            class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold">
                 </div>
 
-                <!-- Selector dinámico de 1 o más productos + cantidad (#10) -->
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                     <div class="flex items-center justify-between">
                         <p class="font-extrabold text-slate-700">Productos incluidos (Opcional — autocompleta precio)</p>
@@ -644,7 +754,7 @@
                 <input type="text" name="description" placeholder="Descripción breve (Opcional)"
                        class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold">
 
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="grid grid-cols-3 gap-2">
                     <div>
                         <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Precio Antes ($)</label>
                         <input type="number" id="promo-orig-price" name="original_price" oninput="updatePromoPreview()" placeholder="Ej: 5000"
@@ -660,10 +770,19 @@
                         <input type="number" name="stock_limit" value="10" min="1"
                                class="w-full rounded-xl border border-slate-300 px-2.5 py-2 font-bold">
                     </div>
+                </div>
+
+                <!-- Fecha y hora de inicio y finalización programables (#5) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-amber-50/70 border border-amber-200 rounded-xl p-2.5">
                     <div>
-                        <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Duración (Horas)</label>
-                        <input type="number" name="duration_hours" value="3" min="1"
-                               class="w-full rounded-xl border border-slate-300 px-2.5 py-2 font-bold">
+                        <label class="block text-[10px] font-extrabold text-amber-900 mb-0.5">🗓️ Inicio de Oferta (Fecha y Hora)</label>
+                        <input type="datetime-local" name="valid_from" value="{{ default_promo_from }}" required
+                               class="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-bold text-[11px]">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-amber-900 mb-0.5">🏁 Fin de Oferta (Fecha y Hora)</label>
+                        <input type="datetime-local" name="valid_until" value="{{ default_promo_until }}" required
+                               class="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-bold text-[11px]">
                     </div>
                 </div>
 
@@ -673,12 +792,11 @@
                 </div>
 
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-sm">
-                    Publicar Oferta Ahora
+                    Programar y Publicar Oferta
                 </button>
             </form>
         </section>
 
-        <!-- Listado de Promociones con Vencimiento Automático + Editar/Republicar (#11) -->
         <section class="space-y-2.5">
             {% for promo in promotions %}
             <div class="bg-white rounded-2xl border {% if promo.display_status == 'vencida' %}border-slate-200 bg-slate-50/70{% else %}border-amber-200{% endif %} p-3.5 shadow-sm space-y-2.5">
@@ -705,7 +823,7 @@
                         <p class="text-xs text-slate-500 mt-0.5">
                             <strong class="text-emerald-700">${{ promo.promo_price }}</strong>
                             {% if promo.original_price %}<span class="line-through ml-1">${{ promo.original_price }}</span>{% endif %}
-                            (-{{ promo.discount_pct }}%) · Vence: {{ promo.valid_until|date:"d/m H:i" }}
+                            (-{{ promo.discount_pct }}%) · Desde {{ promo.valid_from|date:"d/m H:i" }} hasta {{ promo.valid_until|date:"d/m H:i" }}
                         </p>
                     </div>
 
@@ -730,7 +848,6 @@
                     </div>
                 </div>
 
-                <!-- Formulario inline de Edición / Republicación (#11) -->
                 <form id="edit-promo-{{ promo.id }}" method="POST" action="{% url 'edit_promotion' promo.id %}"
                       class="hidden pt-2.5 border-t border-slate-200 bg-slate-50 p-3 rounded-xl space-y-2 text-xs">
                     {% csrf_token %}
@@ -744,7 +861,7 @@
                     </div>
                     <input type="text" name="description" value="{{ promo.description|default:'' }}" placeholder="Descripción"
                            class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div class="grid grid-cols-3 gap-2">
                         <div>
                             <label class="block text-[10px] font-bold text-slate-500">Precio Antes</label>
                             <input type="number" name="original_price" value="{{ promo.original_price|default:''|unlocalize }}" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold">
@@ -757,14 +874,22 @@
                             <label class="block text-[10px] font-bold text-slate-500">Cupos</label>
                             <input type="number" name="stock_limit" value="{{ promo.stock_limit|default:5 }}" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold">
                         </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
-                            <label class="block text-[10px] font-bold text-slate-500">Horas nuevas</label>
-                            <input type="number" name="duration_hours" value="3" min="1" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold">
+                            <label class="block text-[10px] font-bold text-slate-500">Inicio</label>
+                            <input type="datetime-local" name="valid_from" value="{{ promo.valid_from|date:'Y-m-d\TH:i' }}"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold text-[11px]">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500">Fin</label>
+                            <input type="datetime-local" name="valid_until" value="{{ promo.valid_until|date:'Y-m-d\TH:i' }}"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold text-[11px]">
                         </div>
                     </div>
                     <label class="flex items-center gap-2 font-bold text-sky-800">
                         <input type="checkbox" name="republish" {% if promo.is_expired %}checked{% endif %} class="accent-sky-600">
-                        🔄 Republicar y reiniciar vigencia desde ahora
+                        🔄 Republicar / Activar dentro del rango programado
                     </label>
                     <button type="submit" class="w-full py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold">
                         Guardar Cambios {% if promo.is_expired %}y Republicar{% endif %}
@@ -777,33 +902,76 @@
         {% endif %}
 
         <!-- ================================================================ -->
-        <!-- PESTAÑA 4: MÁS / PERFIL / ENLACES / MESAS (#2) / MEDIDAS (#4) / QR -->
+        <!-- PESTAÑA MÁS: MÉTRICAS DÍA/SEM/MES/AÑO (#6), LOGO/PORTADA (#7), QR (#8) -->
         <!-- ================================================================ -->
         {% if active_tab == 'mas' %}
-        <section class="grid grid-cols-4 gap-2.5">
-            <div class="bg-white rounded-xl p-3 text-center border border-slate-200">
-                <p class="text-lg font-black text-sky-600">{{ stats.qr_scans }}</p>
-                <p class="text-[10px] font-bold text-slate-500">QR (7d)</p>
+        <!-- Estadísticas filtrables por Día, Semana, Mes y Año (#6) -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">📊 Estadísticas y Visitas QR</h2>
+                    <p class="text-[11px] text-slate-400">Periodo activo: <strong class="text-slate-700">{{ stats_period_label }}</strong></p>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                    <a href="?tab=mas&stats_period=day" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border {% if stats_period == 'day' %}bg-sky-600 text-white border-sky-600{% else %}bg-white text-slate-600 border-slate-200{% endif %}">Día</a>
+                    <a href="?tab=mas&stats_period=week" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border {% if stats_period == 'week' %}bg-sky-600 text-white border-sky-600{% else %}bg-white text-slate-600 border-slate-200{% endif %}">Semana</a>
+                    <a href="?tab=mas&stats_period=month" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border {% if stats_period == 'month' %}bg-sky-600 text-white border-sky-600{% else %}bg-white text-slate-600 border-slate-200{% endif %}">Mes</a>
+                    <a href="?tab=mas&stats_period=year" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border {% if stats_period == 'year' %}bg-sky-600 text-white border-sky-600{% else %}bg-white text-slate-600 border-slate-200{% endif %}">Año</a>
+                </div>
             </div>
-            <div class="bg-white rounded-xl p-3 text-center border border-slate-200">
-                <p class="text-lg font-black text-slate-800">{{ stats.web_views }}</p>
-                <p class="text-[10px] font-bold text-slate-500">Web (7d)</p>
-            </div>
-            <div class="bg-white rounded-xl p-3 text-center border border-slate-200">
-                <p class="text-lg font-black text-emerald-600">{{ stats.whatsapp_clicks }}</p>
-                <p class="text-[10px] font-bold text-slate-500">WhatsApp</p>
-            </div>
-            <div class="bg-white rounded-xl p-3 text-center border border-slate-200">
-                <p class="text-lg font-black text-amber-600">{{ stats.orders_count }}</p>
-                <p class="text-[10px] font-bold text-slate-500">Reservas</p>
+
+            <div class="grid grid-cols-4 gap-2.5">
+                <div class="bg-slate-50 rounded-xl p-3 text-center border border-slate-200">
+                    <p class="text-lg font-black text-sky-600">{{ stats.qr_scans }}</p>
+                    <p class="text-[10px] font-bold text-slate-500">Escaneos QR</p>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-3 text-center border border-slate-200">
+                    <p class="text-lg font-black text-slate-800">{{ stats.web_views }}</p>
+                    <p class="text-[10px] font-bold text-slate-500">Vistas Web</p>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-3 text-center border border-slate-200">
+                    <p class="text-lg font-black text-emerald-600">{{ stats.whatsapp_clicks }}</p>
+                    <p class="text-[10px] font-bold text-slate-500">WhatsApp</p>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-3 text-center border border-slate-200">
+                    <p class="text-lg font-black text-amber-600">{{ stats.orders_count }}</p>
+                    <p class="text-[10px] font-bold text-slate-500">Reservas</p>
+                </div>
             </div>
         </section>
 
-        <!-- 1. Perfil, Contactos, Autocompletado Dirección (#9) y Guía de Medidas (#4) -->
+        <!-- Perfil + Vista Previa Logo y Portada con Respaldo MarketCity (#7) -->
         <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
-            <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">🏪 Perfil, Ubicación y Contacto Directo</h2>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">🏪 Perfil, Imágenes y Contacto Directo</h2>
             <form method="POST" action="{% url 'update_business_profile' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
                 {% csrf_token %}
+
+                <!-- Vista previa actual de Portada y Logo (o predeterminada MarketCity) -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200 items-center">
+                    <div class="sm:col-span-2">
+                        <p class="text-[10px] font-extrabold uppercase text-slate-500 mb-1">Portada Actual</p>
+                        {% if business.cover_photo %}
+                        <img src="{{ business.cover_photo.url }}" alt="Portada {{ business.name }}" class="w-full h-24 rounded-xl object-cover border border-slate-200">
+                        {% else %}
+                        <div class="w-full h-24 rounded-xl bg-gradient-to-r from-slate-900 via-sky-900 to-cyan-800 text-white flex items-center justify-center gap-2 border border-slate-300">
+                            <span class="w-7 h-7 rounded-lg bg-cyan-400/20 border border-cyan-300/40 flex items-center justify-center font-black text-cyan-300">M</span>
+                            <span class="text-xs font-black tracking-wide">PORTADA PREDETERMINADA MARKETCITY</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-extrabold uppercase text-slate-500 mb-1">Logo Actual</p>
+                        {% if business.logo %}
+                        <img src="{{ business.logo.url }}" alt="Logo {{ business.name }}" class="w-20 h-20 rounded-2xl object-cover border border-slate-200 mx-auto">
+                        {% else %}
+                        <div class="w-20 h-20 rounded-2xl bg-slate-900 text-cyan-400 flex flex-col items-center justify-center border border-slate-300 mx-auto">
+                            <span class="text-xl font-black leading-none">{{ business.name|slice:":2"|upper }}</span>
+                            <span class="text-[8px] font-bold text-cyan-200/80 mt-1">MARKETCITY</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">Nombre Comercial</label>
                     <input type="text" name="name" value="{{ business.name }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2">
@@ -849,7 +1017,6 @@
                     </div>
                 </div>
 
-                <!-- Dirección con Autocompletado Real (#9) -->
                 <div class="relative grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div class="relative">
                         <label class="block font-bold text-slate-700 mb-1">Dirección Fija (Autocompletado Chile)</label>
@@ -870,7 +1037,6 @@
                 </div>
                 <p id="profile-addr-verified" class="hidden text-[11px] font-extrabold text-emerald-700"></p>
 
-                <!-- Guía oficial de medidas en carga de imágenes (#4) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div>
                         <label class="block font-bold text-slate-700 mb-1">Logo del Local</label>
@@ -890,7 +1056,7 @@
             </form>
         </section>
 
-        <!-- 2. Redes Sociales y Delivery Ilimitados -->
+        <!-- Redes Sociales y Delivery -->
         <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">🔗 Redes Sociales y Apps de Delivery</h2>
             <form method="POST" action="{% url 'add_business_link' %}" class="space-y-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
@@ -939,7 +1105,7 @@
             </div>
         </section>
 
-        <!-- 3. Capa 3: Perfil Vitrina, Cantidad de Mesas (#2), Módulo Pedidos (#3) y Pagos -->
+        <!-- Preferencias, Mesas y Pagos -->
         <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">🎛️ Perfil Vitrina, Mesas, Modalidades y Pagos</h2>
             <form method="POST" action="{% url 'update_business_preferences' %}" class="space-y-3 text-xs">
@@ -962,7 +1128,7 @@
                     </div>
 
                     <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
-                        <p class="font-extrabold text-slate-700">Modalidades de Atención y Mesas (#2)</p>
+                        <p class="font-extrabold text-slate-700">Modalidades de Atención y Mesas</p>
                         <label class="flex items-center gap-2"><input type="checkbox" name="accepts_dine_in" {% if business.accepts_dine_in %}checked{% endif %}> 🍽️ Para servir en local</label>
                         <div class="pl-5 flex items-center gap-2">
                             <label class="text-[11px] font-bold text-slate-600">Cantidad de mesas:</label>
@@ -988,13 +1154,33 @@
             </form>
         </section>
 
-        <!-- Kit QR + Cuenta -->
+        <!-- Generador QR Imprimible (Mesa / Puerta / Mesón #8) + Cuenta -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm text-center space-y-2.5">
-                <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">📱 Tu Código QR Único</h2>
-                <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data={{ public_url_qr|urlencode }}"
-                     alt="QR {{ business.name }}" class="mx-auto w-40 h-40 rounded-xl border border-slate-200 p-2">
-                <p class="text-[10px] text-slate-500 break-all">{{ public_url_qr }}</p>
+            <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-500 text-center">📱 QR y Diseño Imprimible</h2>
+                <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data={{ public_url_qr|urlencode }}"
+                     alt="QR {{ business.name }}" class="mx-auto w-32 h-32 rounded-xl border border-slate-200 p-1.5">
+
+                <form action="{% url 'printable_qr' %}" method="GET" target="_blank" class="space-y-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <label class="block font-extrabold text-slate-700">Generar pieza para imprimir (Logo MC + Logo Local):</label>
+                    <select name="placement" id="qr-placement-select" onchange="toggleQrTableField()"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold">
+                        <option value="mesa">🍽️ Para Mesa</option>
+                        <option value="puerta">🚪 Para Puerta / Entrada</option>
+                        <option value="meson">🛎️ Para Mesón / Caja</option>
+                    </select>
+                    <div id="qr-table-box">
+                        <input type="text" name="table" placeholder="N° de mesa (Ej: 1 o deja vacío)"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold">
+                    </div>
+                    <div id="qr-label-box" class="hidden">
+                        <input type="text" name="label" placeholder="Texto de etiqueta (Opcional)"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold">
+                    </div>
+                    <button type="submit" class="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px]">
+                        🖨️ Abrir Diseño Imprimible
+                    </button>
+                </form>
             </section>
 
             <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between space-y-3">
@@ -1019,7 +1205,7 @@
 
     </main>
 
-    <!-- BARRA DE NAVEGACIÓN INFERIOR DINÁMICA (4 o 5 PESTAÑAS SEGÚN PLAN #3) -->
+    <!-- BARRA DE NAVEGACIÓN INFERIOR DINÁMICA (4 o 5 PESTAÑAS) -->
     <nav class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-lg">
         <div class="max-w-3xl mx-auto grid {% if business.has_active_orders_panel %}grid-cols-5{% else %}grid-cols-4{% endif %} text-center">
             <a href="?tab=operacion" class="py-2.5 text-[11px] font-extrabold {% if active_tab == 'operacion' %}text-sky-600{% else %}text-slate-500{% endif %}">
@@ -1063,7 +1249,12 @@
     <script>
         const PRODUCT_PRICES = {{ products_price_map_json|default:'{}'|safe }};
 
-        // 1. Botones Hold-to-Confirm (1s)
+        function toggleQrTableField() {
+            const val = document.getElementById('qr-placement-select')?.value;
+            document.getElementById('qr-table-box')?.classList.toggle('hidden', val !== 'mesa');
+            document.getElementById('qr-label-box')?.classList.toggle('hidden', val === 'mesa');
+        }
+
         document.querySelectorAll('[data-hold-form]').forEach(btn => {
             let timer = null;
             const bar = btn.querySelector('.hold-progress');
@@ -1086,7 +1277,6 @@
             ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach(evt => btn.addEventListener(evt, cancelHold));
         });
 
-        // 2. Modal de confirmación en 2 pasos
         let pendingFormId = null;
         function openConfirmModal(formId, msg, btnLabel) {
             pendingFormId = formId;
@@ -1107,7 +1297,6 @@
             return v ? v[2] : null;
         }
 
-        // 3. Autocompletado Real de Direcciones en Chile (#9)
         const suggestTimers = {};
         function buscarSugerenciasDireccion(prefix) {
             clearTimeout(suggestTimers[prefix]);
@@ -1202,7 +1391,6 @@
             fb.classList.remove('hidden');
         }
 
-        // 4. Filtro instantáneo en pantalla para Carta (#12)
         function filtrarProductosEnPantalla(term) {
             const q = (term || '').trim().toLowerCase();
             document.querySelectorAll('.owner-product-card').forEach(card => {
@@ -1211,7 +1399,6 @@
             });
         }
 
-        // 5. Promos Multi-Producto / 2x1 con Autocompletado de Precio (#10)
         function addPromoProductRow() {
             const container = document.getElementById('promo-items-container');
             const firstRow = container.querySelector('.promo-item-row');

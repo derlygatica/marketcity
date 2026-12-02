@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Acceso Locatarios | MarketCity</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased min-h-screen flex flex-col justify-center items-center px-4 py-8">
 
     <div class="w-full max-w-sm space-y-6">
-        <!-- Marca MarketCity -->
         <div class="text-center space-y-2">
             <a href="{% url 'explore_directory' %}" class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-sky-600 to-cyan-400 text-white font-black text-2xl shadow-lg shadow-sky-900/40">
                 M
@@ -22,7 +22,6 @@
             </div>
         </div>
 
-        <!-- Tarjeta de Login -->
         <div class="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4">
             {% if form.errors %}
             <div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-2.5 text-xs font-bold">
@@ -68,7 +67,6 @@
             </form>
         </div>
 
-        <!-- Enlace de retorno al directorio -->
         <div class="text-center">
             <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-cyan-300 transition">
                 <span>←</span>

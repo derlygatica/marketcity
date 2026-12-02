@@ -12,7 +12,6 @@ from .models import (
     OperatingLog,
     ProductCategory,
     Product,
-    ProductComponent,
     Order,
     OrderItem,
     Promotion,
@@ -22,6 +21,9 @@ from .models import (
 )
 
 
+# ==============================================================================
+# 0. MANTENEDORES DINÁMICOS GLOBALES
+# ==============================================================================
 @admin.register(BusinessCategory)
 class BusinessCategoryAdmin(admin.ModelAdmin):
     list_display = ('icon', 'name', 'slug', 'display_order', 'is_active')
@@ -32,7 +34,7 @@ class BusinessCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(OperationType)
 class OperationTypeAdmin(admin.ModelAdmin):
-    list_display = ('icon', 'name', 'slug', 'is_mobile', 'is_active')
+    list_display = ('name', 'slug', 'is_mobile', 'is_active')
     list_editable = ('is_mobile', 'is_active')
     search_fields = ('name', 'slug')
     prepopulated_fields = {'slug': ('name',)}
@@ -41,24 +43,29 @@ class OperationTypeAdmin(admin.ModelAdmin):
 @admin.register(MembershipPlan)
 class MembershipPlanAdmin(admin.ModelAdmin):
     list_display = (
-        'tier_level', 'name', 'monthly_price',
-        'default_catalog', 'default_promos', 'default_orders',
-        'default_pos', 'default_inventory', 'show_ads', 'is_active',
+        'tier_level',
+        'name',
+        'show_ads',
+        'allow_catalog',
+        'allow_prices',
+        'allow_promos',
+        'allow_orders',
+        'is_active',
     )
     list_editable = (
-        'default_catalog', 'default_promos', 'default_orders',
-        'default_pos', 'default_inventory', 'show_ads', 'is_active',
+        'show_ads',
+        'allow_catalog',
+        'allow_prices',
+        'allow_promos',
+        'allow_orders',
+        'is_active',
     )
-    search_fields = ('name', 'slug')
-    prepopulated_fields = {'slug': ('name',)}
+    search_fields = ('name',)
 
 
-class BusinessLinkInline(admin.TabularInline):
-    model = BusinessLink
-    extra = 1
-    fields = ('link_group', 'platform', 'label', 'url', 'is_active', 'display_order')
-
-
+# ==============================================================================
+# INLINES
+# ==============================================================================
 class BusinessScheduleInline(admin.TabularInline):
     model = BusinessSchedule
     extra = 1
@@ -69,6 +76,12 @@ class SpecialClosureInline(admin.TabularInline):
     model = SpecialClosure
     extra = 0
     fields = ('date', 'reason')
+
+
+class BusinessLinkInline(admin.TabularInline):
+    model = BusinessLink
+    extra = 0
+    fields = ('link_group', 'platform', 'label', 'url', 'is_active')
 
 
 class ProductCategoryInline(admin.TabularInline):
@@ -83,13 +96,6 @@ class ProductInline(admin.TabularInline):
     fields = ('name', 'category', 'price', 'is_available', 'is_star_item')
 
 
-class ProductComponentInline(admin.TabularInline):
-    model = ProductComponent
-    fk_name = 'parent_product'
-    extra = 1
-    fields = ('component_product', 'quantity', 'unit')
-
-
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
     extra = 0
@@ -99,35 +105,55 @@ class OrderItemInline(admin.TabularInline):
 
 class PromotionItemInline(admin.TabularInline):
     model = PromotionItem
-    extra = 1
+    extra = 0
     fields = ('product', 'quantity')
 
 
+# ==============================================================================
+# 1. ADMINISTRACIÓN PRINCIPAL DE COMERCIOS
+# ==============================================================================
 @admin.register(Business)
 class BusinessAdmin(admin.ModelAdmin):
     list_display = (
-        'name', 'business_category', 'operation_type', 'membership_plan',
-        'current_status', 'commune', 'is_approved', 'is_active',
+        'name',
+        'business_category',
+        'operation_type',
+        'membership_plan',
+        'current_status',
+        'commune',
+        'is_approved',
+        'is_active',
     )
     list_filter = (
-        'business_category', 'operation_type', 'membership_plan',
-        'institutional_badge', 'current_status', 'commune',
-        'is_approved', 'is_featured', 'is_active',
+        'business_category',
+        'operation_type',
+        'membership_plan',
+        'institutional_badge',
+        'current_status',
+        'commune',
+        'is_approved',
+        'is_featured',
+        'is_active',
     )
-    search_fields = ('name', 'rut', 'legal_name', 'commune', 'search_tags', 'owner__username')
+    search_fields = ('name', 'commune', 'address', 'search_tags', 'owner__username')
     list_editable = ('is_approved', 'is_active')
     prepopulated_fields = {'slug': ('name',)}
-    inlines = [BusinessLinkInline, BusinessScheduleInline, SpecialClosureInline, ProductCategoryInline, ProductInline]
+    inlines = [
+        BusinessScheduleInline,
+        SpecialClosureInline,
+        BusinessLinkInline,
+        ProductCategoryInline,
+        ProductInline,
+    ]
 
     fieldsets = (
         ('Identidad y Rubro Dinámico', {
             'fields': (
-                'owner', 'name', 'slug', 'rut', 'legal_name',
-                'business_category', 'operation_type', 'institutional_badge',
-                'description', 'search_tags', 'logo', 'cover_photo',
+                'owner', 'name', 'slug', 'business_category', 'operation_type',
+                'institutional_badge', 'description', 'search_tags', 'logo', 'cover_photo',
             )
         }),
-        ('Contacto, Teléfonos, Web y Ubicación (RT-02)', {
+        ('Contacto y Ubicación', {
             'fields': (
                 ('phone_whatsapp', 'show_whatsapp'),
                 ('phone_call', 'show_phone'),
@@ -137,18 +163,21 @@ class BusinessAdmin(admin.ModelAdmin):
             )
         }),
         ('Semáforo y Operación Automática', {
-            'fields': ('current_status', 'auto_open', 'auto_close', 'current_shift_ends_at')
-        }),
-        ('Capa 1 y 2: Plan y Excepciones SuperAdmin', {
-            'description': 'Vacío = Hereda del plan | Sí = Fuerza habilitado | No = Fuerza deshabilitado.',
             'fields': (
-                'membership_plan',
-                ('override_catalog', 'override_promos', 'override_orders'),
-                ('override_pos', 'override_inventory'),
+                'current_status', 'auto_open', 'auto_close', 'current_shift_ends_at',
             )
         }),
-        ('Capa 3: Preferencias del Locatario (Perfil Vitrina y Módulos)', {
-            'fields': (('show_catalog', 'show_prices', 'show_promos', 'show_orders', 'show_inventory'),)
+        ('Plan y Overrides Administrativos', {
+            'fields': (
+                'membership_plan',
+                ('admin_show_catalog', 'admin_show_prices', 'admin_show_promos'),
+                ('admin_show_orders', 'admin_show_ads'),
+            )
+        }),
+        ('Preferencias del Locatario (Capa 3)', {
+            'fields': (
+                ('show_catalog', 'show_prices', 'show_promos', 'show_orders'),
+            )
         }),
         ('Modalidades de Atención, Mesas y Medios de Pago', {
             'fields': (
@@ -156,25 +185,19 @@ class BusinessAdmin(admin.ModelAdmin):
                 ('accepts_cash', 'accepts_transfer', 'accepts_debit', 'accepts_credit'),
             )
         }),
-        ('Moderación y Campos Legacy', {
+        ('Moderación y Campos Legado', {
             'classes': ('collapse',),
             'fields': (
                 'is_approved', 'is_featured', 'is_active',
-                'external_delivery_ubereats', 'external_delivery_pedidosya',
                 'operation_mode', 'category', 'membership_tier',
             )
         }),
     )
 
 
-@admin.register(BusinessLink)
-class BusinessLinkAdmin(admin.ModelAdmin):
-    list_display = ('business', 'link_group', 'platform', 'label', 'url', 'is_active')
-    list_filter = ('link_group', 'platform', 'is_active', 'business')
-    list_editable = ('is_active',)
-    search_fields = ('business__name', 'label', 'url')
-
-
+# ==============================================================================
+# 2. CATÁLOGO Y ÓRDENES
+# ==============================================================================
 @admin.register(ProductCategory)
 class ProductCategoryAdmin(admin.ModelAdmin):
     list_display = ('name', 'business', 'display_order')
@@ -188,28 +211,44 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ('business', 'is_available', 'is_star_item', 'category')
     list_editable = ('price', 'is_star_item', 'is_available')
     search_fields = ('name', 'business__name')
-    inlines = [ProductComponentInline]
 
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = (
-        'order_code', 'business', 'customer_name', 'delivery_type',
-        'payment_method', 'total_amount', 'status', 'created_at',
+        'order_code',
+        'business',
+        'customer_name',
+        'delivery_type',
+        'payment_method',
+        'is_paid',
+        'total_amount',
+        'status',
+        'created_at',
     )
-    list_filter = ('status', 'delivery_type', 'payment_method', 'business')
-    list_editable = ('status',)
+    list_filter = ('status', 'is_paid', 'delivery_type', 'payment_method', 'business')
+    list_editable = ('is_paid', 'status')
     search_fields = ('order_code', 'customer_name', 'customer_phone', 'business__name')
     readonly_fields = ('order_code', 'created_at', 'updated_at')
     date_hierarchy = 'created_at'
     inlines = [OrderItemInline]
 
 
+# ==============================================================================
+# 3. PROMOCIONES, PUBLICIDAD SEGMENTADA Y TELEMETRÍA
+# ==============================================================================
 @admin.register(Promotion)
 class PromotionAdmin(admin.ModelAdmin):
     list_display = (
-        'title', 'business', 'promo_type', 'discount_pct',
-        'promo_price', 'stock_limit', 'valid_until', 'is_active',
+        'title',
+        'business',
+        'promo_type',
+        'discount_pct',
+        'promo_price',
+        'stock_limit',
+        'valid_from',
+        'valid_until',
+        'is_active',
     )
     list_filter = ('promo_type', 'is_active', 'business')
     search_fields = ('title', 'business__name')
@@ -231,6 +270,9 @@ class AnalyticsEventAdmin(admin.ModelAdmin):
     date_hierarchy = 'created_at'
 
 
+# ==============================================================================
+# 4. USUARIOS, CLIENTES Y OPERACIÓN
+# ==============================================================================
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
     list_display = ('user', 'rut', 'phone', 'role')
@@ -240,8 +282,8 @@ class UserProfileAdmin(admin.ModelAdmin):
 
 @admin.register(CustomerProfile)
 class CustomerProfileAdmin(admin.ModelAdmin):
-    list_display = ('name', 'phone', 'rut', 'email', 'points_balance', 'updated_at')
-    search_fields = ('name', 'phone', 'rut', 'email')
+    list_display = ('name', 'phone', 'updated_at')
+    search_fields = ('name', 'phone')
 
 
 @admin.register(SpecialClosure)
@@ -253,6 +295,6 @@ class SpecialClosureAdmin(admin.ModelAdmin):
 
 @admin.register(OperatingLog)
 class OperatingLogAdmin(admin.ModelAdmin):
-    list_display = ('business', 'opened_at', 'closed_at', 'scheduled_opening', 'scheduled_closing')
+    list_display = ('business', 'opened_at', 'closed_at')
     list_filter = ('business',)
     date_hierarchy = 'opened_at'

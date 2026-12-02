@@ -6,15 +6,16 @@
             <span class="truncate">
                 Sesión: <strong class="text-white">{{ request.user.get_full_name|default:request.user.username }}</strong>
             </span>
-            {% if request.user.is_superuser %}
+            {% if request.user.is_superuser or request.user.is_staff %}
             <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-black uppercase shrink-0">Admin</span>
             {% endif %}
         </div>
 
         <div class="flex items-center gap-3 shrink-0">
             <a href="{% url 'owner_dashboard' %}" class="text-cyan-400 hover:text-cyan-300 font-bold">Mi Panel</a>
-            {% if request.user.is_staff %}
-            <a href="/admin/" class="text-amber-300 hover:text-amber-200 font-bold">SuperAdmin</a>
+            {% if request.user.is_superuser or request.user.is_staff %}
+            <a href="{% url 'superadmin_dashboard' %}" class="text-amber-300 hover:text-amber-200 font-bold">SuperAdmin</a>
+            <a href="/admin/" class="text-slate-400 hover:text-slate-200 font-semibold">Admin BD</a>
             {% endif %}
             <form method="POST" action="{% url 'user_logout' %}">
                 {% csrf_token %}

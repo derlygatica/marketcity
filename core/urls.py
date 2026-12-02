@@ -3,15 +3,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    # --------------------------------------------------------------------------
-    # 1. CAPA PÚBLICA: DIRECTORIO HIPERLOCAL (/ y /explorar/) Y FICHAS QR
-    # --------------------------------------------------------------------------
-    path('', views.explore_directory, name='home_directory'),
+    path('', views.explore_directory, name='home'),
     path('explorar/', views.explore_directory, name='explore_directory'),
-    path('t/<slug:slug>/', views.business_profile, name='business_profile'),
-    path('t/<slug:slug>/carta/', views.public_menu, name='public_menu'),
-
-    # Autenticación Propia de Locatarios (Separada de /admin/)
     path(
         'panel/login/',
         auth_views.LoginView.as_view(
@@ -22,49 +15,63 @@ urlpatterns = [
     ),
     path('salir/', views.user_logout, name='user_logout'),
 
-    # --------------------------------------------------------------------------
-    # 2. CAPA DEL LOCATARIO (Panel Multi-Local Modular)
-    # --------------------------------------------------------------------------
+    path('t/<slug:slug>/', views.business_profile, name='business_profile'),
+    path('t/<slug:slug>/carta/', views.public_menu, name='public_menu'),
+
     path('panel/', views.owner_dashboard, name='owner_dashboard'),
-    path('panel/switch-business/', views.switch_active_business, name='switch_active_business'),
-    path('panel/update-status/', views.update_status, name='update_status'),
-    path('panel/update-gps/', views.update_gps, name='update_gps'),
-    path('panel/geocode-address/', views.geocode_address_view, name='geocode_address_view'),
-    path('panel/schedule/save/', views.save_automation_and_schedule, name='save_automation_and_schedule'),
-    path('panel/closure/add/', views.add_special_closure, name='add_special_closure'),
-    path('panel/closure/<uuid:closure_id>/delete/', views.delete_special_closure, name='delete_special_closure'),
+    path('panel/cambiar-local/', views.switch_active_business, name='switch_active_business'),
+    path('panel/estado/', views.update_status, name='update_status'),
+    path('panel/gps/', views.update_gps, name='update_gps'),
+    path('panel/geocodificar/', views.geocode_address_view, name='geocode_address_view'),
+    path('panel/horarios-automatizacion/', views.save_automation_and_schedule, name='save_automation_and_schedule'),
+    path('panel/cierre-especial/agregar/', views.add_special_closure, name='add_special_closure'),
+    path('panel/cierre-especial/<uuid:closure_id>/eliminar/', views.delete_special_closure, name='delete_special_closure'),
 
-    # Gestión de Reservas / Pedidos (Modularizado por Plan)
-    path('panel/order/<uuid:order_id>/status/', views.update_order_status, name='update_order_status'),
+    # Pedidos / Reservas
+    path('panel/pedido/<uuid:order_id>/estado/', views.update_order_status, name='update_order_status'),
+    path('panel/pedido/<uuid:order_id>/editar/', views.edit_order, name='edit_order'),
+    path('panel/pedido/<uuid:order_id>/pago/', views.toggle_order_paid, name='toggle_order_paid'),
 
-    # Gestión Completa de Carta (CRUD + Buscador/Paginación)
-    path('panel/category/add/', views.add_category, name='add_category'),
-    path('panel/category/<uuid:category_id>/edit/', views.edit_category, name='edit_category'),
-    path('panel/category/<uuid:category_id>/delete/', views.delete_category, name='delete_category'),
+    # Carta
+    path('panel/categoria/agregar/', views.add_category, name='add_category'),
+    path('panel/categoria/<uuid:category_id>/editar/', views.edit_category, name='edit_category'),
+    path('panel/categoria/<uuid:category_id>/eliminar/', views.delete_category, name='delete_category'),
+    path('panel/producto/agregar/', views.add_product, name='add_product'),
+    path('panel/producto/<uuid:product_id>/editar/', views.edit_product, name='edit_product'),
+    path('panel/producto/<uuid:product_id>/toggle/', views.toggle_product_status, name='toggle_product_status'),
+    path('panel/producto/<uuid:product_id>/eliminar/', views.delete_product, name='delete_product'),
 
-    path('panel/product/add/', views.add_product, name='add_product'),
-    path('panel/product/<uuid:product_id>/edit/', views.edit_product, name='edit_product'),
-    path('panel/product/<uuid:product_id>/toggle/', views.toggle_product_status, name='toggle_product_status'),
-    path('panel/product/<uuid:product_id>/delete/', views.delete_product, name='delete_product'),
-
-    # Motor de Promos, Combos 2x1 y Lotes de Rescate (Editar y Republicar)
-    path('panel/promo/add/', views.add_promotion, name='add_promotion'),
-    path('panel/promo/<uuid:promo_id>/edit/', views.edit_promotion, name='edit_promotion'),
+    # Promociones
+    path('panel/promo/agregar/', views.add_promotion, name='add_promotion'),
+    path('panel/promo/<uuid:promo_id>/editar/', views.edit_promotion, name='edit_promotion'),
     path('panel/promo/<uuid:promo_id>/toggle/', views.toggle_promotion, name='toggle_promotion'),
-    path('panel/promo/<uuid:promo_id>/delete/', views.delete_promotion, name='delete_promotion'),
+    path('panel/promo/<uuid:promo_id>/eliminar/', views.delete_promotion, name='delete_promotion'),
 
-    # Perfil, Preferencias Capa 3 y Enlaces Ilimitados (Redes / Delivery)
-    path('panel/profile/update/', views.update_business_profile, name='update_business_profile'),
-    path('panel/preferences/update/', views.update_business_preferences, name='update_business_preferences'),
-    path('panel/link/add/', views.add_business_link, name='add_business_link'),
-    path('panel/link/<uuid:link_id>/toggle/', views.toggle_business_link, name='toggle_business_link'),
-    path('panel/link/<uuid:link_id>/delete/', views.delete_business_link, name='delete_business_link'),
+    # Perfil, enlaces y QR imprimible
+    path('panel/perfil/', views.update_business_profile, name='update_business_profile'),
+    path('panel/preferencias/', views.update_business_preferences, name='update_business_preferences'),
+    path('panel/enlace/agregar/', views.add_business_link, name='add_business_link'),
+    path('panel/enlace/<uuid:link_id>/toggle/', views.toggle_business_link, name='toggle_business_link'),
+    path('panel/enlace/<uuid:link_id>/eliminar/', views.delete_business_link, name='delete_business_link'),
+    path('panel/qr-imprimible/', views.printable_qr_view, name='printable_qr'),
 
-    # --------------------------------------------------------------------------
-    # 3. APIs INTERNAS (Vigía 5s, Telemetría, Checkout y Autocompletado Real)
-    # --------------------------------------------------------------------------
-    path('api/status/<uuid:business_id>/', views.api_check_status, name='api_check_status'),
-    path('api/telemetry/<uuid:business_id>/', views.api_record_telemetry, name='api_record_telemetry'),
-    path('api/order/<uuid:business_id>/', views.api_create_order, name='api_create_order'),
+    # Panel Visual SuperAdmin y Gestión Directa de Módulos / Catálogos
+    path('superadmin/', views.superadmin_dashboard, name='superadmin_dashboard'),
+    path('superadmin/comercio/<uuid:business_id>/accion/', views.superadmin_business_action, name='superadmin_business_action'),
+    path('superadmin/pedido/<uuid:order_id>/accion/', views.superadmin_order_action, name='superadmin_order_action'),
+    path('superadmin/promo/<uuid:promo_id>/accion/', views.superadmin_promo_action, name='superadmin_promo_action'),
+    path('superadmin/banner/crear/', views.superadmin_banner_create, name='superadmin_banner_create'),
+    path('superadmin/banner/<uuid:banner_id>/accion/', views.superadmin_banner_action, name='superadmin_banner_action'),
+    path('superadmin/plan/guardar/', views.superadmin_plan_save, name='superadmin_plan_save'),
+    path('superadmin/plan/<int:plan_id>/eliminar/', views.superadmin_plan_delete, name='superadmin_plan_delete'),
+    path('superadmin/rubro/guardar/', views.superadmin_category_save, name='superadmin_category_save'),
+    path('superadmin/rubro/<int:category_id>/eliminar/', views.superadmin_category_delete, name='superadmin_category_delete'),
+    path('superadmin/modalidad/guardar/', views.superadmin_operation_save, name='superadmin_operation_save'),
+    path('superadmin/modalidad/<int:operation_id>/eliminar/', views.superadmin_operation_delete, name='superadmin_operation_delete'),
+
+    # APIs
     path('api/geocode/suggest/', views.api_geocode_suggest, name='api_geocode_suggest'),
+    path('api/estado/<uuid:business_id>/', views.api_check_status, name='api_check_status'),
+    path('api/telemetria/<uuid:business_id>/', views.api_record_telemetry, name='api_record_telemetry'),
+    path('api/order/<uuid:business_id>/', views.api_create_order, name='api_create_order'),
 ]

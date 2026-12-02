@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Visual SuperAdmin | MarketCity</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 antialiased min-h-screen pb-14">
+
+    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
+        {% include 'partials/session_bar.html' with bar_max_width='max-w-6xl' %}
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center font-black text-sm">MC</span>
+                <div>
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-400">Control Global del Sistema</p>
+                    <h1 class="text-base font-black">Panel Visual SuperAdmin · {{ period_label }}</h1>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs font-extrabold">
+                    <a href="?section={{ section }}&period=day" class="px-2.5 py-1 rounded-lg {% if period == 'day' %}bg-sky-600 text-white{% else %}text-slate-300 hover:text-white{% endif %}">Día</a>
+                    <a href="?section={{ section }}&period=week" class="px-2.5 py-1 rounded-lg {% if period == 'week' %}bg-sky-600 text-white{% else %}text-slate-300 hover:text-white{% endif %}">Semana</a>
+                    <a href="?section={{ section }}&period=month" class="px-2.5 py-1 rounded-lg {% if period == 'month' %}bg-sky-600 text-white{% else %}text-slate-300 hover:text-white{% endif %}">Mes</a>
+                    <a href="?section={{ section }}&period=year" class="px-2.5 py-1 rounded-lg {% if period == 'year' %}bg-sky-600 text-white{% else %}text-slate-300 hover:text-white{% endif %}">Año</a>
+                </div>
+                <a href="/admin/" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-cyan-300">
+                    Django Admin ↗
+                </a>
+            </div>
+        </div>
+
+        <!-- Navegación por Módulos -->
+        <div class="bg-slate-950/70 border-t border-slate-800">
+            <div class="max-w-6xl mx-auto px-4 flex gap-1.5 overflow-x-auto py-2 text-xs font-extrabold">
+                <a href="?section=resumen&period={{ period }}" class="px-3.5 py-1.5 rounded-xl shrink-0 {% if section == 'resumen' %}bg-sky-600 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                    📊 Resumen y Estadísticas
+                </a>
+                <a href="?section=comercios&period={{ period }}" class="px-3.5 py-1.5 rounded-xl shrink-0 {% if section == 'comercios' %}bg-sky-600 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                    🏪 Comercios y Permisos ({{ total_businesses }})
+                </a>
+                <a href="?section=pedidos_promos&period={{ period }}" class="px-3.5 py-1.5 rounded-xl shrink-0 {% if section == 'pedidos_promos' %}bg-sky-600 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                    🧾 Pedidos y Promos ({{ orders_total_count }} / {{ active_promos_count }})
+                </a>
+                <a href="?section=banners_catalogos&period={{ period }}" class="px-3.5 py-1.5 rounded-xl shrink-0 {% if section == 'banners_catalogos' %}bg-sky-600 text-white{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+                    📣 Banners, Planes y Catálogos
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 pt-5 space-y-5">
+
+        <!-- KPIs GLOBALES SIEMPRE VISIBLES -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+                <p class="text-[10px] font-extrabold uppercase text-slate-400">Comercios</p>
+                <p class="text-2xl font-black text-slate-900 mt-1">{{ approved_businesses }}<span class="text-xs font-bold text-slate-400">/{{ total_businesses }}</span></p>
+                <p class="text-[11px] font-bold text-amber-600 mt-0.5">{{ pending_approval_count }} por aprobar</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+                <p class="text-[10px] font-extrabold uppercase text-slate-400">Abiertos Ahora</p>
+                <p class="text-2xl font-black text-emerald-600 mt-1">{{ open_now_count }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">En vivo</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+                <p class="text-[10px] font-extrabold uppercase text-slate-400">Escaneos QR</p>
+                <p class="text-2xl font-black text-sky-600 mt-1">{{ qr_scans_total }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">{{ period_label }}</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+                <p class="text-[10px] font-extrabold uppercase text-slate-400">Vistas Web</p>
+                <p class="text-2xl font-black text-slate-800 mt-1">{{ web_views_total }}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">{{ period_label }}</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+                <p class="text-[10px] font-extrabold uppercase text-slate-400">Pedidos</p>
+                <p class="text-2xl font-black text-indigo-600 mt-1">{{ orders_total_count }}</p>
+                <p class="text-[11px] font-bold text-emerald-700 mt-0.5">${{ orders_gross_amount }} total</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+                <p class="text-[10px] font-extrabold uppercase text-slate-400">Promos / Ads</p>
+                <p class="text-2xl font-black text-amber-600 mt-1">{{ active_promos_count }}<span class="text-xs font-bold text-slate-400"> / {{ active_ads_count }}</span></p>
+                <p class="text-[11px] text-slate-500 mt-0.5">Vigentes hoy</p>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 1: RESUMEN Y ESTADÍSTICAS -->
+        {% if section == 'resumen' %}
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">📊 Interacciones y Pedidos ({{ period_label }})</h2>
+                    <span class="text-[11px] font-bold text-emerald-700">Pagado: ${{ orders_paid_amount }}</span>
+                </div>
+                <div class="h-60"><canvas id="chart-activity"></canvas></div>
+            </div>
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">🏪 Comercios Activos por Rubro</h2>
+                <div class="h-60"><canvas id="chart-categories"></canvas></div>
+            </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">🏆 Comercios con Más Movimiento ({{ period_label }})</h2>
+                <div class="divide-y divide-slate-100 text-xs">
+                    {% for tb in top_businesses %}
+                    <div class="py-2 flex items-center justify-between gap-2">
+                        <span class="font-bold text-slate-800 truncate">{{ forloop.counter }}. {{ tb.name }}</span>
+                        <span class="text-[11px] font-extrabold text-sky-700 shrink-0">{{ tb.period_events }} eventos · {{ tb.period_orders }} pedidos</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">🕒 Actividad Reciente de Telemetría</h2>
+                <div class="divide-y divide-slate-100 text-xs">
+                    {% for ev in recent_events %}
+                    <div class="py-1.5 flex items-center justify-between gap-2">
+                        <span class="font-semibold text-slate-700 truncate"><strong>{{ ev.business.name }}</strong> · {{ ev.get_event_type_display }}</span>
+                        <span class="text-[10px] text-slate-400 shrink-0">{{ ev.created_at|date:"d/m H:i" }}</span>
+                    </div>
+                    {% empty %}
+                    <p class="py-4 text-center text-slate-400">Sin eventos registrados en este periodo.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- SECCIÓN 2: COMERCIOS Y PERMISOS / PLANES -->
+        {% if section == 'comercios' %}
+        <section class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">⚡ Gestión de Comercios, Planes y Módulos</h2>
+                <form method="GET" class="flex flex-wrap gap-2 text-xs">
+                    <input type="hidden" name="section" value="comercios">
+                    <input type="hidden" name="period" value="{{ period }}">
+                    <input type="text" name="q" value="{{ q }}" placeholder="Buscar local, comuna o dueño..."
+                           class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-semibold">
+                    <select name="status" onchange="this.form.submit()" class="rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-bold">
+                        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todos</option>
+                        <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>⏳ Por aprobar</option>
+                        <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>✅ Aprobados</option>
+                        <option value="featured" {% if status_filter == 'featured' %}selected{% endif %}>★ Destacados</option>
+                        <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>🚫 Inactivos</option>
+                    </select>
+                    <select name="commune" onchange="this.form.submit()" class="rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-bold">
+                        <option value="">Todas las comunas</option>
+                        {% for c in communes %}
+                        <option value="{{ c }}" {% if commune_filter == c %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="plan" onchange="this.form.submit()" class="rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-bold">
+                        <option value="">Todos los planes</option>
+                        {% for mp in membership_plans %}
+                        <option value="{{ mp.id }}" {% if plan_filter == mp.id|stringformat:"s" %}selected{% endif %}>{{ mp.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white font-extrabold">Filtrar</button>
+                </form>
+            </div>
+
+            <div class="space-y-2.5">
+                {% for b in businesses %}
+                <div class="rounded-2xl border border-slate-200 p-3.5 hover:bg-slate-50/70 space-y-2.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <a href="{% url 'business_profile' b.slug %}" target="_blank" class="text-sm font-black text-slate-900 hover:text-sky-600">
+                                {{ b.name }} ↗
+                            </a>
+                            <p class="text-[11px] text-slate-500">
+                                {{ b.display_category_name }}{% if b.commune %} · {{ b.commune }}{% endif %}{% if b.owner %} · @{{ b.owner.username }}{% endif %}{% if b.membership_plan %} · <strong>{{ b.membership_plan.name }}</strong>{% endif %}
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                            <form method="POST" action="{% url 'superadmin_business_action' b.id %}" class="inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="section" value="comercios">
+                                <input type="hidden" name="period" value="{{ period }}">
+                                <input type="hidden" name="action" value="toggle_approved">
+                                <button type="submit" class="px-2.5 py-1 rounded-lg font-extrabold text-[11px] {% if b.is_approved %}bg-emerald-100 text-emerald-800{% else %}bg-amber-500 text-white{% endif %}">
+                                    {% if b.is_approved %}✅ Aprobado{% else %}⏳ Aprobar{% endif %}
+                                </button>
+                            </form>
+                            <form method="POST" action="{% url 'superadmin_business_action' b.id %}" class="inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="section" value="comercios">
+                                <input type="hidden" name="period" value="{{ period }}">
+                                <input type="hidden" name="action" value="toggle_featured">
+                                <button type="submit" class="px-2.5 py-1 rounded-lg font-extrabold text-[11px] {% if b.is_featured %}bg-amber-300 text-slate-950{% else %}bg-slate-100 text-slate-700{% endif %}">
+                                    ★ Destacar
+                                </button>
+                            </form>
+                            <form method="POST" action="{% url 'superadmin_business_action' b.id %}" class="inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="section" value="comercios">
+                                <input type="hidden" name="period" value="{{ period }}">
+                                <input type="hidden" name="action" value="toggle_active">
+                                <button type="submit" class="px-2.5 py-1 rounded-lg font-extrabold text-[11px] {% if b.is_active %}bg-rose-50 text-rose-700{% else %}bg-sky-600 text-white{% endif %}">
+                                    {% if b.is_active %}Suspender{% else %}Activar{% endif %}
+                                </button>
+                            </form>
+                            <button type="button" onclick="document.getElementById('mod-box-{{ b.id }}').classList.toggle('hidden')"
+                                    class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-extrabold text-[11px]">
+                                🎛️ Plan y Módulos
+                            </button>
+                        </div>
+                    </div>
+
+                    <form id="mod-box-{{ b.id }}" method="POST" action="{% url 'superadmin_business_action' b.id %}"
+                          class="hidden pt-2.5 border-t border-slate-200 bg-white p-3 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs">
+                        {% csrf_token %}
+                        <input type="hidden" name="section" value="comercios">
+                        <input type="hidden" name="period" value="{{ period }}">
+                        <input type="hidden" name="action" value="save_modules">
+
+                        <div class="flex items-center gap-2">
+                            <label class="font-bold text-slate-600">Plan:</label>
+                            <select name="membership_plan_id" class="rounded-lg border border-slate-300 px-2.5 py-1 font-bold">
+                                <option value="">Sin plan asignado</option>
+                                {% for mp in membership_plans %}
+                                <option value="{{ mp.id }}" {% if b.membership_plan_id == mp.id %}selected{% endif %}>{{ mp.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="flex flex-wrap gap-3 font-bold text-slate-700">
+                            <label class="flex items-center gap-1"><input type="checkbox" name="admin_show_catalog" {% if b.admin_show_catalog %}checked{% endif %}> Catálogo</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" name="admin_show_prices" {% if b.admin_show_prices %}checked{% endif %}> Precios</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" name="admin_show_promos" {% if b.admin_show_promos %}checked{% endif %}> Promos</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" name="admin_show_orders" {% if b.admin_show_orders %}checked{% endif %}> Pedidos</label>
+                            <label class="flex items-center gap-1"><input type="checkbox" name="admin_show_ads" {% if b.admin_show_ads %}checked{% endif %}> Anuncios</label>
+                        </div>
+
+                        <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-sky-600 text-white font-extrabold">Guardar Módulos</button>
+                    </form>
+                </div>
+                {% empty %}
+                <p class="py-6 text-center text-xs text-slate-400">No hay comercios que coincidan con el filtro.</p>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- SECCIÓN 3: PEDIDOS Y PROMOCIONES -->
+        {% if section == 'pedidos_promos' %}
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">🧾 Pedidos Recientes en la Plataforma</h2>
+                <div class="divide-y divide-slate-100 text-xs">
+                    {% for o in recent_orders %}
+                    <div class="py-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-black text-slate-900 truncate">{{ o.order_code }} · {{ o.business.name }}</p>
+                            <p class="text-[11px] text-slate-500">{{ o.customer_name }} · {{ o.get_status_display }}</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <form method="POST" action="{% url 'superadmin_order_action' o.id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="period" value="{{ period }}">
+                                <input type="hidden" name="action" value="toggle_paid">
+                                <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-extrabold {% if o.is_paid %}bg-emerald-100 text-emerald-800{% else %}bg-amber-50 text-amber-800 border border-amber-200{% endif %}">
+                                    {% if o.is_paid %}💳 Pagado{% else %}Pendiente{% endif %}
+                                </button>
+                            </form>
+                            <span class="font-black text-emerald-700">${{ o.total_amount }}</span>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="py-6 text-center text-slate-400">Sin pedidos registrados.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">⚡ Promociones en la Plataforma</h2>
+                <div class="divide-y divide-slate-100 text-xs">
+                    {% for pr in promotions %}
+                    <div class="py-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-black text-slate-900 truncate">{{ pr.title }}</p>
+                            <p class="text-[11px] text-slate-500">{{ pr.business.name }} · <strong class="text-emerald-700">${{ pr.promo_price }}</strong> · {{ pr.display_status|upper }}</p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            {% if not pr.is_expired %}
+                            <form method="POST" action="{% url 'superadmin_promo_action' pr.id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="period" value="{{ period }}">
+                                <input type="hidden" name="action" value="toggle_active">
+                                <button type="submit" class="px-2 py-1 rounded-lg bg-slate-100 font-bold text-[11px]">
+                                    {% if pr.is_active %}Pausar{% else %}Activar{% endif %}
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="py-6 text-center text-slate-400">Sin promociones registradas.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- SECCIÓN 4: BANNERS, PLANES Y CATÁLOGOS DIRECTOS -->
+        {% if section == 'banners_catalogos' %}
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- Crear y administrar Banners Publicitarios -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3 text-xs">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">📣 Banners Publicitarios</h2>
+                <form method="POST" action="{% url 'superadmin_banner_create' %}" enctype="multipart/form-data"
+                      class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="period" value="{{ period }}">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="text" name="advertiser_name" required placeholder="Anunciante (Ej: Café del Puerto) *"
+                               class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
+                        <input type="text" name="title" required placeholder="Título del anuncio *"
+                               class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="text" name="target_url" required placeholder="URL destino (https://...) *"
+                               class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+                        <input type="text" name="target_commune" placeholder="Comuna (Opcional, ej: Hualpén)"
+                               class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <input type="datetime-local" name="valid_until" value="{{ default_banner_until }}"
+                               class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold">
+                        <input type="file" name="image" accept="image/*" class="text-[11px]">
+                    </div>
+                    <button type="submit" class="w-full py-2 rounded-lg bg-sky-600 text-white font-extrabold">+ Publicar Banner</button>
+                </form>
+
+                <div class="divide-y divide-slate-100">
+                    {% for ad in banners %}
+                    <div class="py-2 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-black text-slate-900 truncate">{{ ad.advertiser_name }} — {{ ad.title }}</p>
+                            <p class="text-[10px] text-slate-500">Comuna: {{ ad.target_commune|default:"Todas" }} · Hasta {{ ad.valid_until|date:"d/m/Y" }}</p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <form method="POST" action="{% url 'superadmin_banner_action' ad.id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="period" value="{{ period }}">
+                                <input type="hidden" name="action" value="toggle_active">
+                                <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-extrabold {% if ad.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-600{% endif %}">
+                                    {% if ad.is_active %}Activo{% else %}Pausado{% endif %}
+                                </button>
+                            </form>
+                            <form method="POST" action="{% url 'superadmin_banner_action' ad.id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="period" value="{{ period }}">
+                                <input type="hidden" name="action" value="delete">
+                                <button type="submit" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 font-black">✕</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p class="py-4 text-center text-slate-400">No hay banners creados.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Planes de Membresía -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3 text-xs">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">💎 Planes de Membresía</h2>
+                <form method="POST" action="{% url 'superadmin_plan_save' %}" class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="period" value="{{ period }}">
+                    <div class="grid grid-cols-3 gap-2">
+                        <input type="text" name="name" required placeholder="Nombre plan *" class="col-span-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
+                        <input type="number" name="tier_level" value="0" min="0" placeholder="Nivel" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold">
+                    </div>
+                    <div class="flex flex-wrap gap-3 font-bold text-slate-700">
+                        <label class="flex items-center gap-1"><input type="checkbox" name="allow_catalog" checked> Catálogo</label>
+                        <label class="flex items-center gap-1"><input type="checkbox" name="allow_prices" checked> Precios</label>
+                        <label class="flex items-center gap-1"><input type="checkbox" name="allow_promos" checked> Promos</label>
+                        <label class="flex items-center gap-1"><input type="checkbox" name="allow_orders" checked> Pedidos</label>
+                        <label class="flex items-center gap-1"><input type="checkbox" name="show_ads" checked> Ads</label>
+                    </div>
+                    <button type="submit" class="w-full py-2 rounded-lg bg-slate-900 text-white font-extrabold">+ Guardar Plan</button>
+                </form>
+
+                <div class="divide-y divide-slate-100">
+                    {% for mp in membership_plans %}
+                    <div class="py-2 flex items-center justify-between gap-2">
+                        <div>
+                            <p class="font-black text-slate-900">Nivel {{ mp.tier_level }} · {{ mp.name }}</p>
+                            <p class="text-[10px] text-slate-500">
+                                Catálogo:{% if mp.allow_catalog %}✓{% else %}✕{% endif %} · Precios:{% if mp.allow_prices %}✓{% else %}✕{% endif %} · Promos:{% if mp.allow_promos %}✓{% else %}✕{% endif %} · Pedidos:{% if mp.allow_orders %}✓{% else %}✕{% endif %} · Ads:{% if mp.show_ads %}✓{% else %}✕{% endif %}
+                            </p>
+                        </div>
+                        <form method="POST" action="{% url 'superadmin_plan_delete' mp.id %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="period" value="{{ period }}">
+                            <button type="submit" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 font-black">✕</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <!-- Rubros y Modalidades -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3 text-xs">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">🏷️ Rubros / Categorías</h2>
+                <form method="POST" action="{% url 'superadmin_category_save' %}" class="flex gap-1.5">
+                    {% csrf_token %}
+                    <input type="hidden" name="period" value="{{ period }}">
+                    <input type="text" name="icon" value="🏪" class="w-12 rounded-lg border border-slate-300 px-2 py-1.5 text-center">
+                    <input type="text" name="name" required placeholder="Nuevo rubro (Ej: Panadería)" class="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold">
+                    <input type="number" name="display_order" value="0" min="0" class="w-16 rounded-lg border border-slate-300 px-2 py-1.5 text-center">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-extrabold">+</button>
+                </form>
+                <div class="flex flex-wrap gap-1.5">
+                    {% for bc in business_categories %}
+                    <span class="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-full font-bold">
+                        {{ bc.icon }} {{ bc.name }}
+                        <form method="POST" action="{% url 'superadmin_category_delete' bc.id %}" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="period" value="{{ period }}">
+                            <button type="submit" class="text-rose-600 font-black">×</button>
+                        </form>
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3 text-xs">
+                <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">🚚 Modalidades de Operación</h2>
+                <form method="POST" action="{% url 'superadmin_operation_save' %}" class="flex items-center gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="period" value="{{ period }}">
+                    <input type="text" name="name" required placeholder="Nueva modalidad (Ej: Feria Libre)" class="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-semibold">
+                    <label class="flex items-center gap-1 font-bold shrink-0"><input type="checkbox" name="is_mobile"> Móvil</label>
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-extrabold">+</button>
+                </form>
+                <div class="flex flex-wrap gap-1.5">
+                    {% for op in operation_types %}
+                    <span class="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-full font-bold">
+                        {{ op.name }}{% if op.is_mobile %} (Móvil){% endif %}
+                        <form method="POST" action="{% url 'superadmin_operation_delete' op.id %}" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="period" value="{{ period }}">
+                            <button type="submit" class="text-rose-600 font-black">×</button>
+                        </form>
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+    </main>
+
+    {% if section == 'resumen' %}
+    <script>
+        new Chart(document.getElementById('chart-activity'), {
+            type: 'bar',
+            data: {
+                labels: ['Escaneos QR', 'Vistas Web', 'Clics WhatsApp', 'Clics Mapa', 'Pedidos'],
+                datasets: [{
+                    label: '{{ period_label }}',
+                    data: [{{ qr_scans_total }}, {{ web_views_total }}, {{ wa_clicks_total }}, {{ map_clicks_total }}, {{ orders_total_count }}],
+                    backgroundColor: ['#0284c7', '#0f172a', '#10b981', '#06b6d4', '#6366f1'],
+                    borderRadius: 8
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+
+        new Chart(document.getElementById('chart-categories'), {
+            type: 'doughnut',
+            data: {
+                labels: {{ cat_labels_json|safe }},
+                datasets: [{
+                    data: {{ cat_counts_json|safe }},
+                    backgroundColor: ['#0284c7', '#06b6d4', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#8b5cf6', '#64748b']
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+    </script>
+    {% endif %}
+</body>
+</html>

@@ -1,11 +1,12 @@
 {% load l10n %}
+{% load static %}
 <!DOCTYPE html>
 <html lang="es-CL">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>{{ business.name }} | MarketCity</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
     <style>
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -80,47 +81,42 @@
 
                 <!-- Semáforo en 2 Píldoras Independientes (4 Estados) -->
                 {% with live=business.live_status %}
-                <div class="flex flex-wrap items-center gap-2 pt-1">
+                <div data-semaforo-widget
+                     data-dynamic="{% if business.is_dynamic_status %}1{% else %}0{% endif %}"
+                     data-status-url="{% url 'api_check_status' business.id %}"
+                     data-state="{{ live.state }}"
+                     data-closes-at="{% if live.closes_at %}{{ live.closes_at|time:'H:i' }}{% endif %}"
+                     data-opens-at="{% if live.opens_at %}{{ live.opens_at|time:'H:i' }}{% endif %}"
+                     data-opens-next="{{ live.opens_next|default:'' }}"
+                     class="flex flex-wrap items-center gap-2 pt-1">
                     {% if live.state == 'open' %}
-                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    <span data-semaforo-badge class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
                         🟢 Abierto ahora
                     </span>
-                    {% if live.closes_at %}
-                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                        Cierra a las {{ live.closes_at|time:"H:i" }}
+                    <span data-semaforo-subtext class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 {% if not live.closes_at %}hidden{% endif %}">
+                        {% if live.closes_at %}Cierra a las {{ live.closes_at|time:"H:i" }}{% endif %}
                     </span>
-                    {% endif %}
                     {% elif live.state == 'closing_soon' %}
-                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-orange-100 text-orange-800 border border-orange-200">
+                    <span data-semaforo-badge class="px-3 py-1 rounded-full text-xs font-extrabold bg-orange-100 text-orange-800 border border-orange-200">
                         🟠 Cierra pronto
                     </span>
-                    {% if live.closes_at %}
-                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-800">
-                        Hasta las {{ live.closes_at|time:"H:i" }}
+                    <span data-semaforo-subtext class="px-3 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-800 {% if not live.closes_at %}hidden{% endif %}">
+                        {% if live.closes_at %}Hasta las {{ live.closes_at|time:"H:i" }}{% endif %}
                     </span>
-                    {% endif %}
                     {% elif live.state == 'opening_soon' %}
-                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                    <span data-semaforo-badge class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
                         🟡 Por abrir
                     </span>
-                    {% if live.opens_at %}
-                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800">
-                        Abre a las {{ live.opens_at|time:"H:i" }}
+                    <span data-semaforo-subtext class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 {% if not live.opens_at %}hidden{% endif %}">
+                        {% if live.opens_at %}Abre a las {{ live.opens_at|time:"H:i" }}{% endif %}
                     </span>
-                    {% endif %}
                     {% else %}
-                    <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
+                    <span data-semaforo-badge class="px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
                         🔴 Cerrado
                     </span>
-                    {% if live.closure_reason %}
-                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700">
-                        {{ live.closure_reason }}
+                    <span data-semaforo-subtext class="px-3 py-1 rounded-full text-xs font-semibold {% if live.closure_reason %}bg-rose-50 text-rose-700{% else %}bg-slate-100 text-slate-700{% endif %} {% if not live.closure_reason and not live.opens_next %}hidden{% endif %}">
+                        {% if live.closure_reason %}{{ live.closure_reason }}{% elif live.opens_next %}Abre {{ live.opens_next }}{% endif %}
                     </span>
-                    {% elif live.opens_next %}
-                    <span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                        Abre {{ live.opens_next }}
-                    </span>
-                    {% endif %}
                     {% endif %}
                 </div>
                 {% endwith %}
@@ -387,10 +383,9 @@
             const hasServerDist = {{ distance_label|yesno:"true,false" }};
             const bLat = {% if business.latitude %}{{ business.latitude|unlocalize }}{% else %}null{% endif %};
             const bLng = {% if business.longitude %}{{ business.longitude|unlocalize }}{% else %}null{% endif %};
-
             if (!hasServerDist && bLat !== null && bLng !== null) {
-                const savedLat = parseFloat(sessionStorage.getItem('mc_user_lat'));
-                const savedLng = parseFloat(sessionStorage.getItem('mc_user_lng'));
+                const savedLat = parseFloat(sessionStorage.getItem('mc_user_lat') || localStorage.getItem('mc_user_lat'));
+                const savedLng = parseFloat(sessionStorage.getItem('mc_user_lng') || localStorage.getItem('mc_user_lng'));
                 const denied = sessionStorage.getItem('mc_gps_denied');
 
                 if (!isNaN(savedLat) && !isNaN(savedLng)) {
@@ -408,19 +403,8 @@
                     );
                 }
             }
-
-            const currentState = "{{ business.live_status.state }}";
-            const baseUrl = "{% url 'api_check_status' business.id %}";
-            setInterval(() => {
-                fetch(baseUrl + "?_=" + Date.now(), { cache: 'no-store' })
-                    .then(r => r.ok ? r.json() : null)
-                    .then(data => {
-                        if (data && data.state && data.state !== 'error' && data.state !== currentState) {
-                            window.location.href = window.location.pathname + "?reload=" + Date.now();
-                        }
-                    }).catch(() => {});
-            }, 5000);
         });
     </script>
+    <script src="{% static 'js/semaforo.js' %}" defer></script>
 </body>
 </html>

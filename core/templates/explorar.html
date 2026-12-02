@@ -1,11 +1,12 @@
 {% load l10n %}
+{% load static %}
 <!DOCTYPE html>
 <html lang="es-CL">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Explorar Locales y Ofertas | MarketCity</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
     <style>
         body { background-color: #F8FAFC; color: #0F172A; font-family: system-ui, -apple-system, sans-serif; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -14,12 +15,12 @@
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen relative pb-24">
 
-    <!-- 1. CABECERA FIJA + BARRA GLOBAL DE SESIÓN (#5) -->
+    <!-- 1. CABECERA FIJA + BARRA GLOBAL DE SESIÓN -->
     <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
         {% include 'partials/session_bar.html' with bar_max_width='max-w-5xl' %}
 
         <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-            <a href="{% url 'explore_directory' %}" class="flex items-center gap-2">
+            <a href="{% url 'explore_directory' %}" class="flex items-center gap-2 shrink-0">
                 <span class="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center font-black text-sm text-white shadow">M</span>
                 <div>
                     <span class="text-sm font-black tracking-tight text-white">MARKET<span class="text-cyan-400">CITY</span></span>
@@ -27,23 +28,24 @@
                 </div>
             </a>
 
-            <div class="flex items-center gap-2">
-                <button type="button" onclick="activarMiRadarGPS(true)" id="btn-radar-gps"
-                        class="text-[11px] font-extrabold px-3 py-1.5 rounded-full border transition flex items-center gap-1
+            <div class="flex items-center gap-1.5 min-w-0">
+                <button type="button" onclick="openLocationModal()" id="btn-radar-gps"
+                        class="text-[11px] font-extrabold px-2.5 sm:px-3 py-1.5 rounded-full border transition flex items-center gap-1 max-w-[165px] sm:max-w-[240px]
                         {% if has_gps %}bg-emerald-500/20 text-emerald-300 border-emerald-500/40{% else %}bg-slate-800 hover:bg-slate-700 text-cyan-400 border-slate-700{% endif %}">
-                    <span>📍</span>
-                    <span id="gps-btn-label">{% if has_gps %}GPS Activo{% else %}Activar GPS{% endif %}</span>
+                    <span class="shrink-0">📍</span>
+                    <span id="gps-btn-label" class="truncate">{% if has_gps %}Ubicación Activa{% else %}Tu ubicación{% endif %}</span>
+                    <span class="text-[9px] opacity-75 shrink-0">▾</span>
                 </button>
                 {% if not request.user.is_authenticated %}
-                <a href="{% url 'panel_login' %}" class="text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-full border border-slate-700">
-                    Iniciar Sesión
+                <a href="{% url 'panel_login' %}" class="text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 sm:px-3 py-1.5 rounded-full border border-slate-700 shrink-0">
+                    Ingresar
                 </a>
                 {% endif %}
             </div>
         </div>
     </header>
 
-    <!-- 2. BUSCADOR UNIFICADO + SLIDER DE RADIO ESTILO TINDER (#7) + CATEGORÍAS -->
+    <!-- 2. BUSCADOR UNIFICADO + SLIDER DE RADIO (10 KM PREDETERMINADO) + CATEGORÍAS -->
     <section class="bg-white border-b border-slate-200">
         <div class="max-w-5xl mx-auto px-4 pt-3.5 pb-3.5">
             <form id="directory-filter-form" method="GET" action="{% url 'explore_directory' %}" class="space-y-3">
@@ -60,7 +62,7 @@
                                    placeholder="¿Qué buscas hoy? (café, completos, clavos, ferretería...)"
                                    class="w-full rounded-xl border border-slate-300 bg-slate-50 pl-3.5 pr-8 py-2.5 text-xs md:text-sm font-semibold text-slate-800 focus:outline-none focus:border-sky-600 focus:bg-white">
                             {% if q %}
-                            <a href="{% url 'explore_directory' %}?lat={{ user_lat }}&lng={{ user_lng }}" class="absolute right-2.5 top-2.5 text-xs text-slate-400 font-bold">✕</a>
+                            <a href="{% url 'explore_directory' %}?radius={{ radius_km }}{% if user_lat and user_lng %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}" class="absolute right-2.5 top-2.5 text-xs text-slate-400 font-bold">✕</a>
                             {% endif %}
                         </div>
                         <button type="submit" class="bg-sky-600 hover:bg-sky-500 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs md:text-sm shadow-sm shrink-0">
@@ -68,13 +70,13 @@
                         </button>
                     </div>
 
-                    <!-- Control Deslizante Dinámico de Radio estilo Tinder (1..50 km + Sin límite) -->
+                    <!-- Control Deslizante Dinámico de Radio (Predeterminado 10 km | 1..50 km + Sin límite) -->
                     <div class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 flex items-center gap-3 md:w-80 shrink-0">
                         <div class="flex-1">
                             <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-700 mb-1">
                                 <span>Radio de búsqueda</span>
                                 <span id="radius-live-label" class="text-sky-700">
-                                    {% if radius_km %}📍 Hasta {{ radius_km }} km{% else %}🌎 Sin límite{% endif %}
+                                    {% if radius_km == 'all' %}🌎 Sin límite{% else %}📍 Hasta {{ radius_slider_val }} km{% endif %}
                                 </span>
                             </div>
                             <input type="range" id="radius-slider" min="1" max="51" step="1" value="{{ radius_slider_val }}"
@@ -113,9 +115,23 @@
         </div>
     </section>
 
-    <main class="max-w-5xl mx-auto px-4 pt-5 space-y-6">
+    <main class="max-w-5xl mx-auto px-4 pt-4 space-y-5">
 
-        <!-- 3. SLIDER AUTOMÁTICO + SCROLL LIBRE DE OFERTAS FLASH (#8) -->
+        <!-- AVISO RÁPIDO SI NO HAY UBICACIÓN ACTIVA -->
+        {% if not has_gps %}
+        <div class="bg-cyan-50 border border-cyan-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="text-xs text-cyan-950">
+                <p class="font-extrabold">📍 Activa tu ubicación o ingresa tu dirección</p>
+                <p class="text-[11px] text-cyan-800">Así filtraremos locales dentro de tu radio ({{ radius_slider_val }} km) y verás la distancia exacta.</p>
+            </div>
+            <button type="button" onclick="openLocationModal()"
+                    class="shrink-0 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow-sm">
+                Definir mi ubicación
+            </button>
+        </div>
+        {% endif %}
+
+        <!-- 3. SLIDER AUTOMÁTICO + SCROLL LIBRE DE OFERTAS FLASH -->
         {% if active_promotions %}
         <section class="relative">
             <div class="flex items-center justify-between mb-2.5">
@@ -173,7 +189,7 @@
         </section>
         {% endif %}
 
-        <!-- 4. LISTADO DE COMERCIOS (Grilla 2 columnas en laptop #13) -->
+        <!-- 4. LISTADO DE COMERCIOS -->
         <section class="space-y-3">
             <div class="flex items-center justify-between">
                 <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">
@@ -181,7 +197,7 @@
                 </h2>
                 {% if has_gps %}
                 <span class="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span> Ordenados por estado y GPS
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span> Ordenados por estado y distancia
                 </span>
                 {% endif %}
             </div>
@@ -191,12 +207,12 @@
                 {% with live=b.computed_live %}
                 <article class="bg-white rounded-2xl p-4 shadow-sm border {% if b.is_featured %}border-sky-400 ring-1 ring-sky-200{% else %}border-slate-200{% endif %} flex flex-col justify-between transition">
                     <div>
-                        <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-start justify-between gap-2.5">
                             <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}" class="flex items-center gap-3 min-w-0 flex-1">
                                 {% if b.logo %}
-                                <img src="{{ b.logo.url }}" alt="{{ b.name }}" class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
+                                <img src="{{ b.logo.url }}" alt="{{ b.name }}" class="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
                                 {% else %}
-                                <div class="w-14 h-14 rounded-2xl bg-slate-900 text-cyan-400 flex items-center justify-center font-black text-xl shrink-0">
+                                <div class="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-slate-900 text-cyan-400 flex items-center justify-center font-black text-xl shrink-0">
                                     {{ b.name|make_list|first|upper }}
                                 </div>
                                 {% endif %}
@@ -213,16 +229,6 @@
                                         {{ b.display_category_name }}{% if b.commune %} · {{ b.commune }}{% endif %}
                                     </p>
 
-                                    {% if b.distance_label %}
-                                    <div class="mt-1 inline-flex items-center gap-1.5 flex-wrap bg-cyan-50 border border-cyan-200 text-cyan-900 text-[11px] font-extrabold px-2 py-0.5 rounded-lg">
-                                        <span>📍 {{ b.distance_label }}</span>
-                                        <span>·</span>
-                                        <span>🚶 {{ b.walk_mins }}</span>
-                                        <span>·</span>
-                                        <span>🚗 {{ b.drive_mins }}</span>
-                                    </div>
-                                    {% endif %}
-
                                     {% if b.institutional_badge != 'none' %}
                                     <span class="block mt-1 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full w-fit">
                                         {{ b.get_institutional_badge_display }}
@@ -231,38 +237,55 @@
                                 </div>
                             </a>
 
-                            <div class="shrink-0 text-right">
+                            <div data-semaforo-widget
+                                 data-dynamic="{% if b.is_dynamic_status %}1{% else %}0{% endif %}"
+                                 data-status-url="{% url 'api_check_status' b.id %}"
+                                 data-state="{{ live.state }}"
+                                 data-closes-at="{% if live.closes_at %}{{ live.closes_at|time:'H:i' }}{% endif %}"
+                                 data-opens-at="{% if live.opens_at %}{{ live.opens_at|time:'H:i' }}{% endif %}"
+                                 data-opens-next="{{ live.opens_next|default:'' }}"
+                                 class="shrink-0 text-right">
                                 {% if live.state == 'open' %}
-                                    <span class="inline-flex items-center gap-1 bg-emerald-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
-                                        <span class="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span> Abierto
+                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-emerald-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
+                                        🟢 Abierto
                                     </span>
-                                    {% if live.closes_at %}
-                                    <p class="text-[10px] font-bold text-emerald-700 mt-0.5">Cierra {{ live.closes_at|time:"H:i" }}</p>
-                                    {% endif %}
+                                    <p data-semaforo-subtext class="text-[10px] font-bold text-emerald-700 mt-0.5 {% if not live.closes_at %}hidden{% endif %}">
+                                        {% if live.closes_at %}Cierra {{ live.closes_at|time:"H:i" }}{% endif %}
+                                    </p>
                                 {% elif live.state == 'closing_soon' %}
-                                    <span class="inline-flex items-center gap-1 bg-orange-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
+                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-orange-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
                                         🟠 Cierra pronto
                                     </span>
-                                    {% if live.closes_at %}
-                                    <p class="text-[10px] font-bold text-orange-700 mt-0.5">a las {{ live.closes_at|time:"H:i" }}</p>
-                                    {% endif %}
+                                    <p data-semaforo-subtext class="text-[10px] font-bold text-orange-700 mt-0.5 {% if not live.closes_at %}hidden{% endif %}">
+                                        {% if live.closes_at %}a las {{ live.closes_at|time:"H:i" }}{% endif %}
+                                    </p>
                                 {% elif live.state == 'opening_soon' %}
-                                    <span class="inline-flex items-center gap-1 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
+                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
                                         🟡 Por abrir
                                     </span>
-                                    {% if live.opens_at %}
-                                    <p class="text-[10px] font-bold text-amber-800 mt-0.5">a las {{ live.opens_at|time:"H:i" }}</p>
-                                    {% endif %}
+                                    <p data-semaforo-subtext class="text-[10px] font-bold text-amber-800 mt-0.5 {% if not live.opens_at %}hidden{% endif %}">
+                                        {% if live.opens_at %}a las {{ live.opens_at|time:"H:i" }}{% endif %}
+                                    </p>
                                 {% else %}
-                                    <span class="inline-flex items-center gap-1 bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
+                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
                                         🔴 Cerrado
                                     </span>
-                                    {% if live.opens_next %}
-                                    <p class="text-[10px] font-semibold text-slate-400 mt-0.5">Abre {{ live.opens_next }}</p>
-                                    {% endif %}
+                                    <p data-semaforo-subtext class="text-[10px] font-semibold text-slate-400 mt-0.5 {% if not live.opens_next %}hidden{% endif %}">
+                                        {% if live.opens_next %}Abre {{ live.opens_next }}{% endif %}
+                                    </p>
                                 {% endif %}
                             </div>
                         </div>
+
+                        {% if b.distance_label %}
+                        <div class="mt-2.5 flex items-center gap-2 flex-wrap bg-cyan-50 border border-cyan-200 text-cyan-950 text-xs font-extrabold px-3 py-1.5 rounded-xl">
+                            <span>📍 A {{ b.distance_label }}</span>
+                            <span class="text-cyan-400">·</span>
+                            <span>🚶 {{ b.walk_mins }}</span>
+                            <span class="text-cyan-400">·</span>
+                            <span>🚗 {{ b.drive_mins }}</span>
+                        </div>
+                        {% endif %}
 
                         {% if b.tags_list %}
                         <div class="mt-2 flex flex-wrap gap-1">
@@ -316,11 +339,11 @@
                 {% endwith %}
                 {% empty %}
                 <div class="md:col-span-2 bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
-                    <p class="text-base font-extrabold text-slate-800">No encontramos locales con esos filtros</p>
-                    <p class="text-xs text-slate-500 mt-1 mb-4">Prueba deslizando el radio a una distancia mayor o seleccionando "Todos los rubros".</p>
-                    <a href="{% url 'explore_directory' %}?lat={{ user_lat }}&lng={{ user_lng }}"
+                    <p class="text-base font-extrabold text-slate-800">No encontramos locales dentro de este radio</p>
+                    <p class="text-xs text-slate-500 mt-1 mb-4">Prueba deslizando el radio a una distancia mayor o mostrando todo el mapa.</p>
+                    <a href="{% url 'explore_directory' %}?radius=all{% if user_lat and user_lng %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
                        class="inline-block bg-sky-600 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl">
-                        Ver todos los comercios
+                        Ver todos los comercios (Sin límite)
                     </a>
                 </div>
                 {% endfor %}
@@ -328,7 +351,53 @@
         </section>
     </main>
 
-    <!-- 5. PÍLDORA PUBLICITARIA FLOTANTE INFERIOR -->
+    <!-- 5. MODAL DE UBICACIÓN (GPS + INGRESO MANUAL CON AUTOCOMPLETADO) -->
+    <div id="location-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <h2 class="text-base font-black text-slate-900">📍 ¿Dónde estás ubicado?</h2>
+                    <p class="text-[11px] text-slate-500">Mostraremos comercios cercanos (radio inicial 10 km) y su distancia exacta.</p>
+                </div>
+                <button type="button" onclick="closeLocationModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
+            </div>
+
+            <button type="button" id="btn-modal-gps" onclick="activarMiRadarGPS(true)"
+                    class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-2 transition">
+                <span>📡</span>
+                <span id="modal-gps-text">Detectar mi ubicación con GPS</span>
+            </button>
+
+            <p id="modal-gps-msg" class="hidden text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></p>
+
+            <div class="relative flex items-center py-0.5">
+                <div class="flex-grow border-t border-slate-200"></div>
+                <span class="shrink mx-3 text-[10px] font-extrabold uppercase text-slate-400">O ingresa tu dirección manual</span>
+                <div class="flex-grow border-t border-slate-200"></div>
+            </div>
+
+            <div class="space-y-2">
+                <label for="manual-loc-input" class="block text-xs font-bold text-slate-700">Calle, número y comuna</label>
+                <input type="text" id="manual-loc-input" autocomplete="off"
+                       oninput="buscarDireccionUsuario(this.value)"
+                       placeholder="Ej: Av. Colón 9000, Hualpén o O'Higgins 500, Concepción"
+                       class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold focus:bg-white focus:outline-none focus:border-sky-600">
+
+                <div id="manual-loc-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-52 overflow-y-auto bg-white shadow-sm"></div>
+            </div>
+
+            {% if has_gps %}
+            <div class="pt-1 border-t border-slate-100 flex justify-end">
+                <button type="button" onclick="limpiarUbicacionUsuario()"
+                        class="text-xs font-bold text-rose-600 hover:underline">
+                    Quitar ubicación actual
+                </button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 6. PÍLDORA PUBLICITARIA FLOTANTE INFERIOR -->
     {% if ad_banner %}
     <div id="floating-dir-ad" class="fixed bottom-3 inset-x-0 z-40 px-3 pointer-events-none">
         <div class="max-w-xl mx-auto pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl px-3.5 py-2.5 shadow-xl border border-slate-700/80 flex items-center justify-between gap-2.5">
@@ -353,10 +422,58 @@
     </div>
     {% endif %}
 
-    <!-- 6. SCRIPTS: GPS AUTOMÁTICO, SLIDER RADIO TINDER (#7) Y AUTO-SLIDER PROMOS (#8) -->
+    <!-- 7. SCRIPTS: UBICACIÓN AUTOMÁTICA + MODAL + RADIO 10 KM + AUTO-SLIDER -->
     <script>
         const form = document.getElementById('directory-filter-form');
         const HAS_GPS_IN_URL = {{ has_gps|yesno:"true,false" }};
+
+        function openLocationModal(optionalMsg) {
+            const msgEl = document.getElementById('modal-gps-msg');
+            if (optionalMsg) {
+                msgEl.textContent = optionalMsg;
+                msgEl.classList.remove('hidden');
+            } else {
+                msgEl.classList.add('hidden');
+            }
+            document.getElementById('location-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('manual-loc-input')?.focus(), 100);
+        }
+
+        function closeLocationModal() {
+            sessionStorage.setItem('mc_loc_modal_dismissed', '1');
+            document.getElementById('location-modal').classList.add('hidden');
+        }
+
+        function saveAndApplyLocation(lat, lng, label) {
+            const latStr = Number(lat).toFixed(6);
+            const lngStr = Number(lng).toFixed(6);
+            localStorage.setItem('mc_user_lat', latStr);
+            localStorage.setItem('mc_user_lng', lngStr);
+            localStorage.setItem('mc_user_loc_label', label || 'GPS Activo');
+            sessionStorage.setItem('mc_user_lat', latStr);
+            sessionStorage.setItem('mc_user_lng', lngStr);
+            sessionStorage.removeItem('mc_gps_denied');
+            sessionStorage.removeItem('mc_loc_modal_dismissed');
+
+            document.getElementById('input-user-lat').value = latStr;
+            document.getElementById('input-user-lng').value = lngStr;
+            form.submit();
+        }
+
+        function limpiarUbicacionUsuario() {
+            localStorage.removeItem('mc_user_lat');
+            localStorage.removeItem('mc_user_lng');
+            localStorage.removeItem('mc_user_loc_label');
+            sessionStorage.removeItem('mc_user_lat');
+            sessionStorage.removeItem('mc_user_lng');
+            sessionStorage.setItem('mc_gps_denied', '1');
+            sessionStorage.setItem('mc_loc_modal_dismissed', '1');
+
+            document.getElementById('input-user-lat').value = '';
+            document.getElementById('input-user-lng').value = '';
+            document.getElementById('input-radius').value = '10';
+            form.submit();
+        }
 
         function toggleFiltroAbiertos() {
             const inputOpen = document.getElementById('input-open');
@@ -378,47 +495,98 @@
         function aplicarRadioSlider(val) {
             const intVal = parseInt(val, 10);
             const inputRadius = document.getElementById('input-radius');
-            inputRadius.value = (intVal > 50) ? '' : String(intVal);
+            inputRadius.value = (intVal > 50) ? 'all' : String(intVal);
 
             const lat = document.getElementById('input-user-lat').value;
             const lng = document.getElementById('input-user-lng').value;
             if (intVal <= 50 && (!lat || !lng)) {
-                activarMiRadarGPS(true);
+                openLocationModal('Define tu ubicación para filtrar comercios por distancia.');
             } else {
                 form.submit();
             }
         }
 
-        function activarMiRadarGPS(forzarAlerta) {
-            const label = document.getElementById('gps-btn-label');
+        function activarMiRadarGPS(fromModal) {
+            const modalText = document.getElementById('modal-gps-text');
             if (!navigator.geolocation) {
-                if (forzarAlerta) alert("Tu navegador no soporta geolocalización.");
+                openLocationModal("Tu navegador no soporta GPS. Ingresa tu dirección manualmente abajo.");
                 return;
             }
-            if (label) label.textContent = "Localizando...";
+            if (!window.isSecureContext) {
+                openLocationModal("⚠️ El GPS automático requiere HTTPS. Ingresa tu dirección abajo para ver locales cercanos.");
+                return;
+            }
+
+            if (fromModal && modalText) modalText.textContent = "Obteniendo señal GPS...";
+
+            const onSuccess = (pos) => {
+                saveAndApplyLocation(pos.coords.latitude, pos.coords.longitude, 'GPS Activo');
+            };
+
+            const onFinalError = () => {
+                sessionStorage.setItem('mc_gps_denied', '1');
+                if (modalText) modalText.textContent = "Detectar mi ubicación con GPS";
+                if (fromModal || !sessionStorage.getItem('mc_loc_modal_dismissed')) {
+                    openLocationModal("No pudimos obtener tu GPS automáticamente. Escribe tu dirección abajo para ubicarla al instante.");
+                }
+            };
 
             navigator.geolocation.getCurrentPosition(
-                function(pos) {
-                    const lat = pos.coords.latitude.toFixed(6);
-                    const lng = pos.coords.longitude.toFixed(6);
-                    sessionStorage.setItem('mc_user_lat', lat);
-                    sessionStorage.setItem('mc_user_lng', lng);
-                    sessionStorage.removeItem('mc_gps_denied');
-                    document.getElementById('input-user-lat').value = lat;
-                    document.getElementById('input-user-lng').value = lng;
-                    form.submit();
+                onSuccess,
+                () => {
+                    navigator.geolocation.getCurrentPosition(
+                        onSuccess,
+                        onFinalError,
+                        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+                    );
                 },
-                function() {
-                    sessionStorage.setItem('mc_gps_denied', '1');
-                    if (label) label.textContent = "Activar GPS";
-                    if (forzarAlerta) alert("Permite el acceso a tu ubicación en el navegador para filtrar por distancia.");
-                },
-                { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+                { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
             );
         }
 
-        // Auto-Slider de Promociones con pausa al interactuar (#8)
-        let promoAutoTimer = null;
+        let manualSearchTimer = null;
+        function buscarDireccionUsuario(rawVal) {
+            clearTimeout(manualSearchTimer);
+            const box = document.getElementById('manual-loc-suggestions');
+            const q = (rawVal || '').trim();
+            if (q.length < 3) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            box.innerHTML = '<div class="p-3 text-xs text-slate-400 font-semibold">Buscando direcciones...</div>';
+            box.classList.remove('hidden');
+
+            manualSearchTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch(`{% url 'api_geocode_suggest' %}?q=${encodeURIComponent(q)}`);
+                    const data = await res.json();
+                    box.innerHTML = '';
+
+                    if (!data.results || data.results.length === 0) {
+                        box.innerHTML = '<div class="p-3 text-xs text-slate-500">Sin resultados. Prueba agregando la comuna (ej: Hualpén, Concepción).</div>';
+                        return;
+                    }
+
+                    data.results.forEach(item => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'w-full text-left px-3.5 py-2.5 hover:bg-sky-50 transition block';
+                        const shortLabel = item.commune ? `${item.address}, ${item.commune}` : (item.address || item.display_name.split(',')[0]);
+                        btn.innerHTML = `
+                            <p class="text-xs font-extrabold text-slate-900">${shortLabel}</p>
+                            <p class="text-[10px] text-slate-500 truncate">${item.display_name}</p>
+                        `;
+                        btn.onclick = () => saveAndApplyLocation(item.latitude, item.longitude, shortLabel);
+                        box.appendChild(btn);
+                    });
+                } catch (e) {
+                    box.innerHTML = '<div class="p-3 text-xs text-rose-600">Error al buscar direcciones. Intenta nuevamente.</div>';
+                }
+            }, 350);
+        }
+
         function scrollPromoSlider(direction) {
             const track = document.getElementById('promo-slider-track');
             if (!track) return;
@@ -436,17 +604,27 @@
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            if (!HAS_GPS_IN_URL) {
-                const savedLat = sessionStorage.getItem('mc_user_lat');
-                const savedLng = sessionStorage.getItem('mc_user_lng');
+            const btnLabel = document.getElementById('gps-btn-label');
+            const savedLabel = localStorage.getItem('mc_user_loc_label');
+
+            if (HAS_GPS_IN_URL) {
+                localStorage.setItem('mc_user_lat', document.getElementById('input-user-lat').value);
+                localStorage.setItem('mc_user_lng', document.getElementById('input-user-lng').value);
+                if (btnLabel && savedLabel) btnLabel.textContent = savedLabel;
+            } else {
+                const savedLat = localStorage.getItem('mc_user_lat') || sessionStorage.getItem('mc_user_lat');
+                const savedLng = localStorage.getItem('mc_user_lng') || sessionStorage.getItem('mc_user_lng');
                 const denied = sessionStorage.getItem('mc_gps_denied');
+                const dismissed = sessionStorage.getItem('mc_loc_modal_dismissed');
 
                 if (savedLat && savedLng) {
                     document.getElementById('input-user-lat').value = savedLat;
                     document.getElementById('input-user-lng').value = savedLng;
                     form.submit();
-                } else if (!denied) {
+                } else if (!denied && window.isSecureContext && navigator.geolocation) {
                     activarMiRadarGPS(false);
+                } else if (!dismissed) {
+                    openLocationModal();
                 }
             }
 
@@ -464,11 +642,12 @@
                 track.addEventListener('touchstart', pauseTemporarily, { passive: true });
                 track.addEventListener('wheel', pauseTemporarily, { passive: true });
 
-                promoAutoTimer = setInterval(() => {
+                setInterval(() => {
                     if (!paused) scrollPromoSlider(1);
                 }, 4000);
             }
         });
     </script>
+    <script src="{% static 'js/semaforo.js' %}" defer></script>
 </body>
 </html>
