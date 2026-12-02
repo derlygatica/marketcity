@@ -1,410 +1,293 @@
-{% load l10n %}
-{% load static %}
+{% load static l10n %}
 <!DOCTYPE html>
-<html lang="es-CL">
+<html lang="es-cl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>{{ business.name }} | MarketCity</title>
-    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-    <style>
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ business.name }} · MarketCity</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 antialiased min-h-screen relative pb-24">
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-14">
+  <!-- Barra Superior de Ecosistema (Evita efecto marca blanca) -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800">
+    <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between">
+      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-300 hover:text-white">
+        <span>←</span>
+        <span>Explorar más locales en MarketCity</span>
+      </a>
+      <span class="text-[11px] font-bold tracking-wider uppercase text-slate-400">MarketCity</span>
+    </div>
+  </header>
 
-    <!-- 1. BARRA SUPERIOR FIJA + BARRA GLOBAL DE SESIÓN (#5) -->
-    <header class="sticky top-0 z-40 bg-slate-900 text-white shadow-md">
-        {% include 'partials/session_bar.html' with bar_max_width='max-w-3xl' %}
+  <main class="max-w-2xl mx-auto">
+    <!-- Portada y Cabecera Comercial -->
+    <div class="relative h-44 sm:h-52 bg-slate-900 overflow-hidden">
+      <img src="{{ business.cover_url_or_default }}" alt="Portada {{ business.name }}"
+           class="w-full h-full object-cover">
+    </div>
 
-        <div class="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between">
-            <a href="{% url 'explore_directory' %}{% if user_lat and user_lng %}?lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-               class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 hover:text-white text-xs font-extrabold px-3 py-1.5 rounded-full transition">
-                <span>←</span>
-                <span>Volver al Explorador</span>
-            </a>
-            <a href="{% url 'explore_directory' %}{% if user_lat and user_lng %}?lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-               class="flex items-center gap-1.5">
-                <span class="w-5 h-5 rounded bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center text-[10px] font-black text-white">M</span>
-                <span class="text-xs font-black tracking-tight text-white">MARKET<span class="text-cyan-400">CITY</span></span>
-            </a>
+    <div class="px-4 -mt-10 relative z-10">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div class="flex items-start gap-3.5">
+          <img src="{{ business.logo_url_or_default }}" alt="{{ business.name }}"
+               class="w-20 h-20 rounded-2xl object-cover border-2 border-white shadow-md shrink-0 bg-white">
+          <div class="min-w-0 flex-1 pt-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              {% if business.category %}
+                <span class="px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-slate-700">
+                  {{ business.category.icon }} {{ business.category.name }}
+                </span>
+              {% endif %}
+              {% if business.operation_type %}
+                <span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-50 text-sky-700">
+                  {{ business.operation_type.name }}
+                </span>
+              {% endif %}
+            </div>
+            <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1 leading-tight">
+              {{ business.name }}
+            </h1>
+            {% if business.institutional_badge %}
+              <p class="text-xs font-bold text-cyan-700 mt-1">
+                ✓ {{ business.get_institutional_badge_display }}
+              </p>
+            {% endif %}
+          </div>
         </div>
-    </header>
 
-    <main class="max-w-3xl mx-auto px-0 sm:px-4 sm:pt-4 space-y-4">
-        <!-- 2. PORTADA COMPLETA SIN RECORTES NI SOLAPAMIENTO (#4) -->
-        {% if business.cover_photo %}
-        <div class="w-full bg-slate-900 sm:rounded-2xl overflow-hidden shadow-sm border-b sm:border border-slate-200 flex items-center justify-center">
-            <img src="{{ business.cover_photo.url }}" alt="Portada {{ business.name }}"
-                 class="w-full h-auto max-h-80 object-contain">
+        <!-- Semáforo en 2 Píldoras Independientes + Vigía -->
+        <div class="mt-4 flex flex-wrap items-center gap-2"
+             data-semaforo-business-id="{{ business.id }}"
+             data-dynamic="{% if business.is_dynamic_status %}1{% else %}0{% endif %}">
+          <span data-status-pill
+                class="inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border
+                {% if live_status.state == 'open' %}bg-emerald-100 text-emerald-800 border-emerald-300
+                {% elif live_status.state == 'closing_soon' %}bg-amber-100 text-amber-800 border-amber-300
+                {% elif live_status.state == 'opening_soon' %}bg-sky-100 text-sky-800 border-sky-300
+                {% else %}bg-rose-100 text-rose-800 border-rose-300{% endif %}">
+            <span data-status-label>{{ live_status.label }}</span>
+          </span>
+          <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+            <span data-status-detail>{{ live_status.detail }}</span>
+          </span>
         </div>
-        {% else %}
-        <div class="w-full h-28 sm:rounded-2xl bg-gradient-to-r from-slate-900 via-sky-900 to-cyan-800"></div>
+
+        {% if business.description %}
+          <p class="text-sm text-slate-600 mt-3 leading-relaxed">{{ business.description }}</p>
         {% endif %}
 
-        <div class="px-4 sm:px-0 space-y-4">
-            <!-- 3. IDENTIDAD, DISTANCIA (HORAS/MIN #1) Y SEMÁFORO DE 4 ESTADOS -->
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
-                <div class="flex items-start gap-3.5">
-                    {% if business.logo %}
-                    <img src="{{ business.logo.url }}" alt="{{ business.name }}"
-                         class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-slate-200 shadow-sm shrink-0 bg-white">
-                    {% else %}
-                    <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-slate-900 text-cyan-400 font-black flex items-center justify-center text-2xl shrink-0">
-                        {{ business.name|slice:":2"|upper }}
-                    </div>
-                    {% endif %}
-
-                    <div class="min-w-0 flex-1">
-                        <h1 class="text-xl sm:text-2xl font-black text-slate-900 leading-tight">{{ business.name }}</h1>
-                        <p class="text-xs sm:text-sm font-bold text-sky-600 mt-0.5">
-                            {{ business.display_category_name }}
-                            {% if business.commune %} · {{ business.commune }}{% endif %}
-                        </p>
-
-                        <!-- Píldora de Distancia y Tiempos de Traslado -->
-                        <div id="profile-distance-pill"
-                             class="{% if not distance_label %}hidden{% endif %} mt-2 inline-flex items-center gap-1.5 flex-wrap bg-cyan-50 border border-cyan-200 text-cyan-900 text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg">
-                            <span id="profile-dist-text">
-                                {% if distance_label %}📍 A {{ distance_label }} · 🚶 {{ walk_mins }} · 🚗 {{ drive_mins }}{% endif %}
-                            </span>
-                        </div>
-
-                        {% if business.institutional_badge != 'none' %}
-                        <span class="block mt-1.5 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 w-fit">
-                            {{ business.get_institutional_badge_display }}
-                        </span>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <!-- Semáforo en 2 Píldoras Independientes (4 Estados) -->
-                {% with live=business.live_status %}
-                <div data-semaforo-widget
-                     data-dynamic="{% if business.is_dynamic_status %}1{% else %}0{% endif %}"
-                     data-status-url="{% url 'api_check_status' business.id %}"
-                     data-state="{{ live.state }}"
-                     data-closes-at="{% if live.closes_at %}{{ live.closes_at|time:'H:i' }}{% endif %}"
-                     data-opens-at="{% if live.opens_at %}{{ live.opens_at|time:'H:i' }}{% endif %}"
-                     data-opens-next="{{ live.opens_next|default:'' }}"
-                     class="flex flex-wrap items-center gap-2 pt-1">
-                    {% if live.state == 'open' %}
-                    <span data-semaforo-badge class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        🟢 Abierto ahora
-                    </span>
-                    <span data-semaforo-subtext class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 {% if not live.closes_at %}hidden{% endif %}">
-                        {% if live.closes_at %}Cierra a las {{ live.closes_at|time:"H:i" }}{% endif %}
-                    </span>
-                    {% elif live.state == 'closing_soon' %}
-                    <span data-semaforo-badge class="px-3 py-1 rounded-full text-xs font-extrabold bg-orange-100 text-orange-800 border border-orange-200">
-                        🟠 Cierra pronto
-                    </span>
-                    <span data-semaforo-subtext class="px-3 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-800 {% if not live.closes_at %}hidden{% endif %}">
-                        {% if live.closes_at %}Hasta las {{ live.closes_at|time:"H:i" }}{% endif %}
-                    </span>
-                    {% elif live.state == 'opening_soon' %}
-                    <span data-semaforo-badge class="px-3 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
-                        🟡 Por abrir
-                    </span>
-                    <span data-semaforo-subtext class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 {% if not live.opens_at %}hidden{% endif %}">
-                        {% if live.opens_at %}Abre a las {{ live.opens_at|time:"H:i" }}{% endif %}
-                    </span>
-                    {% else %}
-                    <span data-semaforo-badge class="px-3 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800 border border-rose-200">
-                        🔴 Cerrado
-                    </span>
-                    <span data-semaforo-subtext class="px-3 py-1 rounded-full text-xs font-semibold {% if live.closure_reason %}bg-rose-50 text-rose-700{% else %}bg-slate-100 text-slate-700{% endif %} {% if not live.closure_reason and not live.opens_next %}hidden{% endif %}">
-                        {% if live.closure_reason %}{{ live.closure_reason }}{% elif live.opens_next %}Abre {{ live.opens_next }}{% endif %}
-                    </span>
-                    {% endif %}
-                </div>
-                {% endwith %}
-
-                <!-- Acciones Principales -->
-                <div class="pt-2 space-y-2">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {% if business.has_active_catalog %}
-                        <a href="{% url 'public_menu' business.slug %}?src={{ source }}{% if user_lat and user_lng %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-                           class="block w-full text-center py-3.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm shadow-sm transition">
-                            {% if business.has_active_prices %}📋 Ver Carta Digital y Pedir{% else %}📋 Ver Catálogo de Productos{% endif %}
-                        </a>
-                        {% endif %}
-
-                        {% if business.show_whatsapp and business.phone_whatsapp %}
-                        <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }},%20te%20contacto%20desde%20MarketCity"
-                           target="_blank" rel="noopener"
-                           onclick="sendTelemetry('click_whatsapp')"
-                           class="block w-full text-center py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">
-                            💬 Consultar por WhatsApp
-                        </a>
-                        {% endif %}
-                    </div>
-
-                    {% if business.show_phone and business.phone_call or business.show_website and business.website %}
-                    <div class="flex flex-wrap gap-2">
-                        {% if business.show_phone and business.phone_call %}
-                        <a href="tel:{{ business.phone_call }}"
-                           class="flex-1 text-center py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition">
-                            📞 Llamar ({{ business.phone_call }})
-                        </a>
-                        {% endif %}
-                        {% if business.show_website and business.website %}
-                        <a href="{{ business.website }}" target="_blank" rel="noopener"
-                           class="flex-1 text-center py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition">
-                            🌐 Sitio Web ↗
-                        </a>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                </div>
-            </section>
-
-            <!-- 4. REDES SOCIALES DINÁMICAS -->
-            {% if social_links %}
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2.5">
-                <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🔗 Redes Sociales y Enlaces</h2>
-                <div class="flex flex-wrap gap-2">
-                    {% for link in social_links %}
-                    <a href="{{ link.url }}" target="_blank" rel="noopener"
-                       class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-sky-50 border border-slate-200 hover:border-sky-300 text-slate-800 text-xs font-bold transition">
-                        {{ link.display_title }} ↗
-                    </a>
-                    {% endfor %}
-                </div>
-            </section>
-            {% endif %}
-
-            <!-- 5. SOBRE EL LOCAL (Descripción + Etiquetas Perfil Vitrina) -->
-            {% if business.description or search_tags_list %}
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
-                <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🏪 Sobre el Local</h2>
-                {% if business.description %}
-                <p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">{{ business.description }}</p>
-                {% endif %}
-                {% if search_tags_list %}
-                <div class="{% if business.description %}pt-2 border-t border-slate-100{% endif %}">
-                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Qué encuentras aquí</p>
-                    <div class="flex flex-wrap gap-1.5">
-                        {% for tag in search_tags_list %}
-                        <span class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">#{{ tag }}</span>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-            </section>
-            {% endif %}
-
-            <!-- 6. OFERTAS VIGENTES (Slider táctil + scroll libre #8) -->
-            {% if active_promotions %}
-            <section class="bg-white rounded-2xl border border-amber-200 shadow-sm p-4 space-y-3">
-                <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-800">⚡ Ofertas Vigentes Hoy</h2>
-                <div class="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-1">
-                    {% for promo in active_promotions %}
-                    <div class="snap-start shrink-0 w-[85%] sm:w-72 p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 flex items-center justify-between gap-3">
-                        <div class="min-w-0">
-                            <span class="text-[10px] font-extrabold text-amber-800">{{ promo.get_promo_type_display }}</span>
-                            <h3 class="font-bold text-sm text-slate-900">{{ promo.title }}</h3>
-                            {% if promo.description %}<p class="text-xs text-slate-600 line-clamp-2">{{ promo.description }}</p>{% endif %}
-                            <p class="text-[10px] font-semibold text-amber-800 mt-1">⏳ Hasta las {{ promo.valid_until|date:"H:i" }} hrs</p>
-                        </div>
-                        <div class="text-right shrink-0">
-                            {% if business.has_active_prices %}
-                                {% if promo.original_price %}
-                                <span class="text-xs line-through text-slate-400 block">${{ promo.original_price }}</span>
-                                {% endif %}
-                                <span class="text-base font-black text-emerald-700">${{ promo.promo_price }}</span>
-                            {% else %}
-                                <span class="text-xs font-black px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800">-{{ promo.discount_pct }}%</span>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </section>
-            {% endif %}
-
-            <!-- 7. GRILLA EN LAPTOP: ATENCIÓN/PAGOS + UBICACIÓN -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {% if business.accepts_dine_in or business.accepts_pickup or business.accepts_delivery or business.accepts_cash or business.accepts_transfer or business.accepts_debit or business.accepts_credit %}
-                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
-                    <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">ℹ️ Atención y Medios de Pago</h2>
-                    <div class="flex flex-wrap gap-1.5">
-                        {% if business.accepts_dine_in %}<span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">🍽️ En local{% if business.table_count %} ({{ business.table_count }} mesas){% endif %}</span>{% endif %}
-                        {% if business.accepts_pickup %}<span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">🛍️ Retiro en local</span>{% endif %}
-                        {% if business.accepts_delivery %}<span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200">🛵 Delivery propio</span>{% endif %}
-                    </div>
-                    <div class="flex flex-wrap gap-1.5 pt-1">
-                        {% if business.accepts_cash %}<span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">💵 Efectivo</span>{% endif %}
-                        {% if business.accepts_transfer %}<span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">🏦 Transferencia</span>{% endif %}
-                        {% if business.accepts_debit %}<span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">💳 Débito</span>{% endif %}
-                        {% if business.accepts_credit %}<span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">💳 Crédito</span>{% endif %}
-                    </div>
-                </section>
-                {% endif %}
-
-                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
-                    <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">📍 Ubicación y Cómo Llegar</h2>
-                    {% if business.address %}
-                    <p class="text-sm font-bold text-slate-800">{{ business.address }}{% if business.commune %}, {{ business.commune }}{% endif %}</p>
-                    {% elif business.commune %}
-                    <p class="text-sm font-bold text-slate-800">Comuna: {{ business.commune }}</p>
-                    {% endif %}
-                    {% if business.location_reference %}
-                    <p class="text-xs text-slate-600">Referencia: {{ business.location_reference }}</p>
-                    {% endif %}
-
-                    {% if business.latitude and business.longitude %}
-                    <div class="flex gap-2 pt-1">
-                        <a href="https://www.google.com/maps/search/?api=1&query={{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}"
-                           target="_blank" rel="noopener" onclick="sendTelemetry('click_map')"
-                           class="flex-1 text-center py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
-                            🗺️ Google Maps
-                        </a>
-                        <a href="geo:{{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}?q={{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}({{ business.name|urlencode }})"
-                           onclick="sendTelemetry('click_map')"
-                           class="md:hidden flex-1 text-center py-2.5 px-3 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-bold">
-                            🚗 Navegar (Waze/GPS)
-                        </a>
-                    </div>
-                    {% elif business.address %}
-                    <a href="https://www.google.com/maps/search/?api=1&query={{ business.address|urlencode }},%20{{ business.commune|default:''|urlencode }}"
-                       target="_blank" rel="noopener" onclick="sendTelemetry('click_map')"
-                       class="block w-full text-center py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
-                        🗺️ Ver en el Mapa
-                    </a>
-                    {% endif %}
-                </section>
-            </div>
-
-            <!-- 8. APPS EXTERNAS DE DELIVERY -->
-            {% if delivery_links or business.external_delivery_ubereats or business.external_delivery_pedidosya %}
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2.5">
-                <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🛵 También disponible en Delivery</h2>
-                <div class="flex flex-wrap gap-2">
-                    {% for link in delivery_links %}
-                    <a href="{{ link.url }}" target="_blank" rel="noopener"
-                       class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
-                        {{ link.display_title }} ↗
-                    </a>
-                    {% endfor %}
-                </div>
-            </section>
-            {% endif %}
-
-            <!-- 9. HORARIOS HABITUALES -->
-            {% if schedules %}
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
-                <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🕒 Horarios Habituales</h2>
-                <div class="divide-y divide-slate-100 text-xs">
-                    {% for s in schedules %}
-                    <div class="py-1.5 flex items-center justify-between">
-                        <span class="font-semibold text-slate-700">{{ s.get_day_display }}</span>
-                        {% if s.is_closed %}
-                        <span class="text-rose-600 font-semibold">Cerrado</span>
-                        {% elif s.opening_time and s.closing_time %}
-                        <span class="text-slate-600 font-medium">{{ s.opening_time|time:"H:i" }} – {{ s.closing_time|time:"H:i" }}</span>
-                        {% else %}
-                        <span class="text-slate-400">Horario variable</span>
-                        {% endif %}
-                    </div>
-                    {% endfor %}
-                </div>
-            </section>
-            {% endif %}
-
-            <div class="pt-1 pb-4">
-                <a href="{% url 'explore_directory' %}{% if user_lat and user_lng %}?lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-                   class="block w-full text-center py-3 px-4 rounded-2xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-extrabold text-xs shadow-sm transition">
-                    ← Volver al directorio completo
-                </a>
-            </div>
-        </div>
-    </main>
-
-    <!-- PÍLDORA PUBLICITARIA FLOTANTE -->
-    {% if business.shows_ads and ad_banner %}
-    <div id="floating-profile-ad" class="fixed bottom-3 inset-x-0 z-40 px-3 pointer-events-none">
-        <div class="max-w-xl mx-auto pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl px-3.5 py-2.5 shadow-xl border border-slate-700/80 flex items-center justify-between gap-2.5">
-            <a href="{{ ad_banner.target_url }}" target="_blank" rel="noopener" class="flex items-center gap-2.5 min-w-0 flex-1">
-                {% if ad_banner.image %}
-                <img src="{{ ad_banner.image.url }}" alt="{{ ad_banner.advertiser_name }}" class="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-700">
-                {% else %}
-                <span class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center text-xs font-black shrink-0">✨</span>
-                {% endif %}
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">Anuncio Vecinal</span>
-                        <p class="text-xs font-extrabold text-white truncate">{{ ad_banner.advertiser_name }}</p>
-                    </div>
-                    <p class="text-[11px] text-slate-300 truncate">{{ ad_banner.title }}</p>
-                </div>
-                <span class="text-cyan-400 text-xs font-bold shrink-0">Ir ↗</span>
+        <!-- Botones Principales de Acción -->
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {% if business.has_active_catalog %}
+            <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}"
+               class="py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm text-center shadow-sm transition">
+              📋 Ver Carta / Catálogo Digital
             </a>
-            <button type="button" onclick="document.getElementById('floating-profile-ad').classList.add('hidden')"
-                    class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-1 shrink-0">✕</button>
+          {% endif %}
+          {% if business.phone_whatsapp %}
+            <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }}%2C%20te%20encontr%C3%A9%20en%20MarketCity"
+               target="_blank" rel="noopener"
+               onclick="sendMcTelemetry('click_whatsapp')"
+               class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm text-center shadow-sm transition">
+              💬 Escribir por WhatsApp
+            </a>
+          {% endif %}
         </div>
+      </div>
     </div>
-    {% endif %}
 
-    <script>
-        function sendTelemetry(eventType) {
-            const url = "{% url 'api_record_telemetry' business.id %}";
-            const payload = JSON.stringify({ event_type: eventType, source: "{{ source }}" });
-            if (navigator.sendBeacon) navigator.sendBeacon(url, payload);
-            else fetch(url, { method: 'POST', body: payload, keepalive: true }).catch(() => {});
-        }
+    <div class="px-4 mt-4 space-y-4">
+      <!-- Ubicación y Navegación Universal -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Ubicación y Cómo Llegar</h2>
+        <div class="text-sm text-slate-800 space-y-1">
+          {% if business.address %}
+            <p class="font-bold">📍 {{ business.address }}, {{ business.commune }}</p>
+          {% else %}
+            <p class="font-bold">📍 {{ business.commune }}</p>
+          {% endif %}
+          {% if business.location_reference %}
+            <p class="text-xs text-slate-600">Referencia: {{ business.location_reference }}</p>
+          {% endif %}
+          {% if business.last_gps_update and business.operation_type.is_dynamic_gps %}
+            <p class="text-[11px] font-semibold text-cyan-700">
+              🛰️ Posición GPS actualizada: {{ business.last_gps_update|timesince }} atrás
+            </p>
+          {% endif %}
+        </div>
 
-        function formatDuration(mins) {
-            if (mins < 60) return `${mins} min`;
-            const h = Math.floor(mins / 60), m = mins % 60;
-            return m === 0 ? `${h} h` : `${h} h ${m} min`;
-        }
+        {% if business.latitude and business.longitude %}
+          <div class="flex flex-wrap gap-2 pt-1">
+            <a href="https://www.google.com/maps/search/?api=1&query={{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}"
+               target="_blank" rel="noopener"
+               onclick="sendMcTelemetry('click_map')"
+               class="flex-1 text-center py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+              🗺️ Abrir en Google Maps
+            </a>
+            <a href="geo:{{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}?q={{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}({{ business.name|urlencode }})"
+               onclick="sendMcTelemetry('click_map')"
+               class="flex-1 text-center py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold transition">
+              🧭 Waze / App Mapas
+            </a>
+          </div>
+        {% endif %}
+      </section>
 
-        function calcAndRenderDistance(uLat, uLng, bLat, bLng) {
-            const R = 6371.0, toRad = d => d * Math.PI / 180.0;
-            const dLat = toRad(bLat - uLat), dLng = toRad(bLng - uLng);
-            const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(uLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
-            const distKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-            const label = distKm < 1.0 ? `${Math.round(distKm * 1000)} m` : `${distKm.toFixed(1)} km`;
-            const urbanKm = distKm * 1.3;
-            const walkMins = Math.max(1, Math.round((urbanKm / 4.8) * 60));
-            const driveMins = Math.max(1, Math.round((urbanKm / 28.0) * 60));
+      <!-- Modalidades de Atención y Medios de Pago -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Atención y Medios de Pago</h2>
+        <div class="flex flex-wrap gap-1.5">
+          {% if business.accepts_dine_in %}
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">🪑 Consumo en Local</span>
+          {% endif %}
+          {% if business.accepts_pickup %}
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">🛍️ Retiro en Local</span>
+          {% endif %}
+          {% if business.accepts_delivery %}
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">🛵 Delivery Propio</span>
+          {% endif %}
+          {% if business.accepts_cash %}
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">💵 Efectivo</span>
+          {% endif %}
+          {% if business.accepts_transfer %}
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">🏦 Transferencia</span>
+          {% endif %}
+          {% if business.accepts_card %}
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">💳 Tarjeta</span>
+          {% endif %}
+        </div>
+        {% if business.uber_eats_url or business.pedidosya_url %}
+          <div class="flex flex-wrap gap-2 pt-1">
+            {% if business.uber_eats_url %}
+              <a href="{{ business.uber_eats_url }}" target="_blank" rel="noopener"
+                 class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Pedir en Uber Eats</a>
+            {% endif %}
+            {% if business.pedidosya_url %}
+              <a href="{{ business.pedidosya_url }}" target="_blank" rel="noopener"
+                 class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white">Pedir en PedidosYa</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </section>
 
-            const pill = document.getElementById('profile-distance-pill');
-            const text = document.getElementById('profile-dist-text');
-            if (pill && text) {
-                text.textContent = `📍 A ${label} · 🚶 ${formatDuration(walkMins)} · 🚗 ${formatDuration(driveMins)}`;
-                pill.classList.remove('hidden');
-            }
-        }
+      <!-- Promociones Activas -->
+      {% if active_promotions %}
+        <section class="bg-white border border-cyan-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-cyan-800">⚡ Promociones y Lotes Vigentes</h2>
+          <div class="space-y-2.5">
+            {% for promo in active_promotions %}
+              <div class="p-3 rounded-xl bg-cyan-50/60 border border-cyan-200 flex items-center justify-between gap-3">
+                <div>
+                  <span class="text-[11px] font-bold text-cyan-800">{{ promo.get_promo_type_display }}</span>
+                  <h3 class="font-bold text-slate-900 text-sm">{{ promo.title }}</h3>
+                  {% if promo.description %}
+                    <p class="text-xs text-slate-600 mt-0.5">{{ promo.description }}</p>
+                  {% endif %}
+                  <p class="text-[11px] text-slate-500 mt-1">Válida hasta las {{ promo.valid_until|time:"H:i" }}</p>
+                </div>
+                {% if business.has_active_prices %}
+                  <div class="text-right shrink-0">
+                    <div class="text-base font-extrabold text-sky-600">${{ promo.promo_price }}</div>
+                    {% if promo.original_price > promo.promo_price %}
+                      <div class="text-xs text-slate-400 line-through">${{ promo.original_price }}</div>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
 
-        document.addEventListener('DOMContentLoaded', function() {
-            const hasServerDist = {{ distance_label|yesno:"true,false" }};
-            const bLat = {% if business.latitude %}{{ business.latitude|unlocalize }}{% else %}null{% endif %};
-            const bLng = {% if business.longitude %}{{ business.longitude|unlocalize }}{% else %}null{% endif %};
-            if (!hasServerDist && bLat !== null && bLng !== null) {
-                const savedLat = parseFloat(sessionStorage.getItem('mc_user_lat') || localStorage.getItem('mc_user_lat'));
-                const savedLng = parseFloat(sessionStorage.getItem('mc_user_lng') || localStorage.getItem('mc_user_lng'));
-                const denied = sessionStorage.getItem('mc_gps_denied');
+      <!-- Productos Destacados (si tiene catálogo activo) -->
+      {% if business.has_active_catalog and star_products %}
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Destacados de la Carta</h2>
+            <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}" class="text-xs font-bold text-sky-600 hover:underline">
+              Ver carta completa →
+            </a>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {% for prod in star_products %}
+              <div class="flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50">
+                <img src="{{ prod.image_url_or_default }}" alt="{{ prod.name }}"
+                     class="w-14 h-14 rounded-lg object-cover shrink-0 bg-white">
+                <div class="min-w-0 flex-1">
+                  <p class="font-bold text-slate-900 text-xs truncate">{{ prod.name }}</p>
+                  {% if business.has_active_prices %}
+                    {% if prod.active_promo %}
+                      <p class="text-xs font-extrabold text-sky-600 mt-0.5">
+                        ${{ prod.active_promo.promo_price }}
+                        <span class="text-[11px] text-slate-400 line-through font-normal">${{ prod.base_price }}</span>
+                      </p>
+                    {% else %}
+                      <p class="text-xs font-extrabold text-slate-800 mt-0.5">${{ prod.base_price }}</p>
+                    {% endif %}
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
 
-                if (!isNaN(savedLat) && !isNaN(savedLng)) {
-                    calcAndRenderDistance(savedLat, savedLng, bLat, bLng);
-                } else if (!denied && navigator.geolocation) {
-                    navigator.geolocation.getCurrentPosition(
-                        (pos) => {
-                            const lat = pos.coords.latitude, lng = pos.coords.longitude;
-                            sessionStorage.setItem('mc_user_lat', lat.toFixed(6));
-                            sessionStorage.setItem('mc_user_lng', lng.toFixed(6));
-                            calcAndRenderDistance(lat, lng, bLat, bLng);
-                        },
-                        () => sessionStorage.setItem('mc_gps_denied', '1'),
-                        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-                    );
-                }
-            }
-        });
-    </script>
-    <script src="{% static 'js/semaforo.js' %}" defer></script>
+      <!-- Horarios de Atención -->
+      {% if schedules %}
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Horarios Habituales</h2>
+          <div class="divide-y divide-slate-100 text-xs">
+            {% for sch in schedules %}
+              <div class="py-1.5 flex items-center justify-between">
+                <span class="font-semibold text-slate-700">{{ sch.get_day_display }}</span>
+                {% if sch.is_closed %}
+                  <span class="text-rose-600 font-bold">Cerrado</span>
+                {% else %}
+                  <span class="text-slate-800 font-medium">{{ sch.opening_time|time:"H:i" }} – {{ sch.closing_time|time:"H:i" }}</span>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      <!-- Banner Publicitario Contextual (Solo Planes con Ads activos) -->
+      {% if ad_banner %}
+        <aside class="bg-slate-900 text-white rounded-2xl p-4 shadow-sm flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <span class="text-[10px] uppercase tracking-wider font-bold text-cyan-400">Recomendado en tu barrio</span>
+            <h3 class="font-bold text-sm truncate mt-0.5">{{ ad_banner.title }}</h3>
+            {% if ad_banner.subtitle %}
+              <p class="text-xs text-slate-300 truncate">{{ ad_banner.subtitle }}</p>
+            {% endif %}
+          </div>
+          <a href="{{ ad_banner.target_url }}" target="_blank" rel="noopener"
+             class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs shrink-0">
+            {{ ad_banner.cta_text }}
+          </a>
+        </aside>
+      {% endif %}
+    </div>
+  </main>
+
+  <script src="{% static 'js/semaforo.js' %}"></script>
+  <script>
+    function sendMcTelemetry(eventType) {
+      const payload = JSON.stringify({
+        event_type: eventType,
+        source: '{{ traffic_source|escapejs }}'
+      });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/api/telemetry/{{ business.id }}/', payload);
+      } else {
+        fetch('/api/telemetry/{{ business.id }}/', { method: 'POST', body: payload, keepalive: true }).catch(() => {});
+      }
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      const src = '{{ traffic_source|escapejs }}';
+      sendMcTelemetry(src === 'qr' ? 'qr_scan' : 'web_view');
+    });
+  </script>
 </body>
 </html>

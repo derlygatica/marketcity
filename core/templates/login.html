@@ -1,79 +1,71 @@
+{% load static %}
 <!DOCTYPE html>
-<html lang="es-CL">
+<html lang="es-cl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Acceso Locatarios | MarketCity</title>
-    {% load static %}
-    <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acceso Locatarios · MarketCity</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 antialiased min-h-screen flex flex-col justify-center items-center px-4 py-8">
-
-    <div class="w-full max-w-sm space-y-6">
-        <div class="text-center space-y-2">
-            <a href="{% url 'explore_directory' %}" class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-sky-600 to-cyan-400 text-white font-black text-2xl shadow-lg shadow-sky-900/40">
-                M
-            </a>
-            <div>
-                <h1 class="text-xl font-black tracking-tight text-white">
-                    MARKET<span class="text-cyan-400">CITY</span>
-                </h1>
-                <p class="text-xs text-slate-400 mt-0.5">Acceso al Panel de Locatarios</p>
-            </div>
-        </div>
-
-        <div class="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4">
-            {% if form.errors %}
-            <div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-2.5 text-xs font-bold">
-                ⚠️ Usuario o contraseña incorrectos. Verifica tus datos e intenta nuevamente.
-            </div>
-            {% endif %}
-
-            {% if next %}
-            <div class="bg-sky-50 border border-sky-200 text-sky-800 rounded-xl px-3.5 py-2 text-[11px] font-semibold">
-                Inicia sesión con tu cuenta de locatario para continuar.
-            </div>
-            {% endif %}
-
-            <form method="POST" action="{% url 'panel_login' %}" class="space-y-4">
-                {% csrf_token %}
-                {% if next %}
-                <input type="hidden" name="next" value="{{ next }}">
-                {% endif %}
-
-                <div>
-                    <label for="id_username" class="block text-xs font-extrabold text-slate-700 mb-1.5">
-                        Usuario
-                    </label>
-                    <input type="text" name="username" id="id_username" autofocus required autocomplete="username"
-                           value="{{ form.username.value|default:'' }}"
-                           placeholder="Ej: cafe_central"
-                           class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white">
-                </div>
-
-                <div>
-                    <label for="id_password" class="block text-xs font-extrabold text-slate-700 mb-1.5">
-                        Contraseña
-                    </label>
-                    <input type="password" name="password" id="id_password" required autocomplete="current-password"
-                           placeholder="••••••••"
-                           class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white">
-                </div>
-
-                <button type="submit"
-                        class="w-full py-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm shadow-md shadow-sky-600/20 transition">
-                    Ingresar a mi Panel →
-                </button>
-            </form>
-        </div>
-
-        <div class="text-center">
-            <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-cyan-300 transition">
-                <span>←</span>
-                <span>Volver al Directorio MarketCity</span>
-            </a>
-        </div>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col justify-between">
+  <header class="bg-slate-900 text-white px-4 py-3 shadow-sm">
+    <div class="max-w-md mx-auto flex items-center justify-between">
+      <a href="{% url 'explore_directory' %}" class="flex items-center gap-2 font-extrabold tracking-tight text-lg">
+        <span class="w-3 h-3 rounded-full bg-cyan-400 inline-block"></span>
+        <span>MarketCity</span>
+      </a>
+      <a href="{% url 'explore_directory' %}" class="text-xs text-cyan-300 hover:text-white font-semibold">
+        ← Volver al Directorio
+      </a>
     </div>
+  </header>
 
+  <main class="flex-1 flex items-center justify-center px-4 py-10">
+    <div class="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">
+      <div class="mb-6">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200 mb-3">
+          Portal de Gestión
+        </span>
+        <h1 class="text-2xl font-extrabold text-slate-900">Ingreso de Locatarios</h1>
+        <p class="text-sm text-slate-600 mt-1">Administra tu semáforo, carta QR, promociones y pedidos.</p>
+      </div>
+
+      {% if form.errors %}
+        <div class="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+          Usuario o contraseña incorrectos. Verifica tus credenciales.
+        </div>
+      {% endif %}
+
+      <form method="post" class="space-y-4">
+        {% csrf_token %}
+        {% if next %}
+          <input type="hidden" name="next" value="{{ next }}">
+        {% endif %}
+        <div>
+          <label for="id_username" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
+            Usuario
+          </label>
+          <input type="text" name="username" id="id_username" required autofocus
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-600 focus:border-sky-600">
+        </div>
+        <div>
+          <label for="id_password" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
+            Contraseña
+          </label>
+          <input type="password" name="password" id="id_password" required
+                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-600 focus:border-sky-600">
+        </div>
+        <button type="submit"
+                class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm transition">
+          Ingresar a mi Panel
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <footer class="text-center text-xs text-slate-500 py-4 border-t border-slate-200 bg-white">
+    MarketCity · Red Hiperlocal de Comercio y Gastronomía
+  </footer>
 </body>
 </html>
