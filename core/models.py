@@ -4,10 +4,8 @@ import uuid
 import random
 import string
 from datetime import datetime, timedelta
-from decimal import Decimal
 
 from PIL import Image, ImageOps
-from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.db import models
@@ -65,6 +63,7 @@ def compress_to_webp(image_field, max_width=1000, quality=82):
 class UserProfile(models.Model):
     ROLE_CHOICES = [
         ('comerciante', 'Locatario / Comerciante'),
+        ('garzon', 'Garzón / Personal de Salón'),
         ('admin', 'Administrador MarketCity'),
         ('cliente', 'Cliente / Vecino'),
     ]
@@ -127,7 +126,9 @@ class MembershipPlan(models.Model):
     can_use_catalog = models.BooleanField(default=True, verbose_name='Permite Catálogo / Carta')
     can_use_prices = models.BooleanField(default=True, verbose_name='Permite Precios Públicos')
     can_use_promos = models.BooleanField(default=True, verbose_name='Permite Promociones / Rescate')
-    can_use_orders = models.BooleanField(default=True, verbose_name='Permite Pedidos / Comandas')
+    can_use_orders = models.BooleanField(default=True, verbose_name='Permite Pedidos Web / WhatsApp')
+    allow_table_orders = models.BooleanField(default=False, verbose_name='Módulo Pedidos Local / Mesas')
+    allow_waiter_panel = models.BooleanField(default=False, verbose_name='Módulo Garzones y Personal')
     hide_ads = models.BooleanField(default=False, verbose_name='Oculta Publicidad Externa')
     max_products = models.PositiveIntegerField(default=50, verbose_name='Máximo de Productos')
     is_active = models.BooleanField(default=True, verbose_name='Activo')
@@ -208,8 +209,12 @@ class Business(models.Model):
     auto_close = models.BooleanField(default=True, verbose_name='Cierre automático según horario')
     current_shift_ends_at = models.DateTimeField(null=True, blank=True, verbose_name='Cierre de turno activo')
 
-    # Modalidades de Atención y Pago
+    # Modalidades de Atención, Mesas QR y Medios de Pago
     table_count = models.PositiveIntegerField(default=0, verbose_name='Cantidad de Mesas')
+    table_qr_auto_register = models.BooleanField(
+        default=True,
+        verbose_name='Auto-identificar mesa al escanear QR (sin formulario)'
+    )
     accepts_dine_in = models.BooleanField(default=True, verbose_name='Consumo en Local / Mesa')
     accepts_pickup = models.BooleanField(default=True, verbose_name='Retiro en Local / Ventanilla')
     accepts_delivery = models.BooleanField(default=False, verbose_name='Despacho a Domicilio Propio')
@@ -225,14 +230,18 @@ class Business(models.Model):
     admin_show_catalog = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Catálogo')
     admin_show_prices = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Precios')
     admin_show_promos = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Promos')
-    admin_show_orders = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Pedidos')
+    admin_show_orders = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Pedidos Web/WA')
+    admin_show_table_orders = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Pedidos Local/Mesas')
+    admin_show_waiter_panel = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Panel Garzones')
     admin_show_ads = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Publicidad')
 
-    # Capa 3: Preferencias del Locatario ("Perfil Vitrina")
+    # Capa 3: Preferencias del Locatario ("Perfil Vitrina" y submódulos opt-in)
     show_catalog = models.BooleanField(default=True, verbose_name='Locatario: Mostrar Catálogo')
     show_prices = models.BooleanField(default=True, verbose_name='Locatario: Mostrar Precios')
     show_promos = models.BooleanField(default=True, verbose_name='Locatario: Mostrar Promos')
-    show_orders = models.BooleanField(default=True, verbose_name='Locatario: Activar Pedidos')
+    show_orders = models.BooleanField(default=True, verbose_name='Locatario: Activar Pedidos Web/WA')
+    show_table_orders = models.BooleanField(default=False, verbose_name='Locatario: Activar Pedidos Local/Mesas')
+    show_waiter_panel = models.BooleanField(default=False, verbose_name='Locatario: Activar Panel Garzones')
 
     # Moderación y Estado General
     is_approved = models.BooleanField(default=True, verbose_name='Aprobado por MarketCity')
@@ -271,7 +280,6 @@ class Business(models.Model):
 
         super().save(*args, **kwargs)
 
-    # --- Respaldos de Imágenes Predeterminadas ---
     @property
     def logo_url_or_default(self):
         if self.logo:
@@ -290,7 +298,6 @@ class Business(models.Model):
                 pass
         return static('img/default_cover.svg')
 
-    # --- Matriz de 3 Capas de Modularización ---
     def _eval_capability(self, admin_override, plan_attr, default_val=True):
         if admin_override is not None:
             return bool(admin_override)
@@ -315,6 +322,14 @@ class Business(models.Model):
         return self._eval_capability(self.admin_show_orders, 'can_use_orders', True)
 
     @property
+    def can_use_table_orders(self):
+        return self._eval_capability(self.admin_show_table_orders, 'allow_table_orders', False)
+
+    @property
+    def can_use_waiter_panel(self):
+        return self._eval_capability(self.admin_show_waiter_panel, 'allow_waiter_panel', False)
+
+    @property
     def has_active_catalog(self):
         return self.can_use_catalog and self.show_catalog
 
@@ -329,6 +344,14 @@ class Business(models.Model):
     @property
     def has_active_orders(self):
         return self.has_active_prices and self.can_use_orders and self.show_orders
+
+    @property
+    def has_active_table_orders(self):
+        return self.has_active_catalog and self.can_use_table_orders and self.show_table_orders
+
+    @property
+    def has_active_waiter_panel(self):
+        return self.can_use_waiter_panel and self.show_waiter_panel
 
     @property
     def should_show_ads(self):
@@ -346,19 +369,16 @@ class Business(models.Model):
             return True
         return False
 
-    # --- Semáforo Operativo en Tiempo Real (4 Estados) ---
     @property
     def live_status(self):
         now_local = timezone.localtime(timezone.now())
         today_date = now_local.date()
 
-        # 1. Revisar cierre especial vigente para hoy
         special_closed = self.special_closures.filter(
             date=today_date,
             is_closed_all_day=True
         ).exists()
 
-        # 2. Evaluar turno manual activo (current_shift_ends_at)
         if self.current_status == 'open' and self.current_shift_ends_at:
             shift_end = timezone.localtime(self.current_shift_ends_at)
             if now_local < shift_end:
@@ -389,8 +409,7 @@ class Business(models.Model):
                         current_shift_ends_at=None
                     )
 
-        # 3. Evaluar horarios programados semanales (si auto_open está activo y no es feriado cerrado)
-        weekday = now_local.isoweekday()  # 1=Lunes .. 7=Domingo
+        weekday = now_local.isoweekday()
         if not special_closed and self.auto_open:
             today_schedules = self.schedules.filter(day=weekday, is_closed=False).order_by('opening_time')
             for sch in today_schedules:
@@ -436,7 +455,6 @@ class Business(models.Model):
                             'is_open': False,
                         }
 
-        # 4. Si está cerrado manualmente sin turno y sin horario activo
         if self.current_status == 'open' and not self.current_shift_ends_at and not self.auto_open:
             return {
                 'state': 'open',
@@ -447,7 +465,6 @@ class Business(models.Model):
                 'is_open': True,
             }
 
-        # 5. Calcular próxima apertura en los próximos 7 días
         opens_next_str = ''
         for offset in range(0, 8):
             check_date = today_date + timedelta(days=offset)
@@ -480,6 +497,28 @@ class Business(models.Model):
             'opens_next': opens_next_str,
             'is_open': False,
         }
+
+
+class BusinessStaff(models.Model):
+    """Personal / Garzones asignados exclusivamente a un comercio específico."""
+    STAFF_ROLE_CHOICES = [
+        ('waiter', 'Garzón / Toma de Pedidos'),
+        ('supervisor', 'Encargado de Salón'),
+    ]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='staff_members', verbose_name='Comercio')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='business_staff_roles', verbose_name='Usuario')
+    staff_role = models.CharField(max_length=20, choices=STAFF_ROLE_CHOICES, default='waiter', verbose_name='Rol en Local')
+    is_active = models.BooleanField(default=True, verbose_name='Activo')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Personal / Garzón del Local'
+        verbose_name_plural = 'Personal / Garzones del Local'
+        unique_together = ('business', 'user')
+        ordering = ['business__name', 'user__username']
+
+    def __str__(self):
+        return f"{self.user.username} · {self.get_staff_role_display()} ({self.business.name})"
 
 
 # ==============================================================================
@@ -637,12 +676,28 @@ class ProductComponent(models.Model):
         return f"{self.parent_product.name} <- {self.quantity}x {self.component_product.name}"
 
 
+def round_half_up_int(numerator, denominator):
+    """Redondeo entero sin decimales: fracción >= 0.5 sube, < 0.5 baja."""
+    if not denominator:
+        return 0
+    quotient, remainder = divmod(int(numerator), int(denominator))
+    if remainder * 2 >= int(denominator):
+        return quotient + 1
+    return quotient
+
+
 class Promotion(models.Model):
     PROMO_TYPE_CHOICES = [
         ('daily_deal', 'Oferta del Día'),
         ('happy_hour', 'Hora Valle'),
         ('rescue_pack', 'Lote de Rescate / Cierre'),
         ('combo_2x1', 'Combo / 2x1 Multi-Producto'),
+    ]
+    CHANNEL_CHOICES = [
+        ('all', 'Todas (Local y Web)'),
+        ('local_only', 'Exclusiva en Local'),
+        ('web_only', 'Solo Web'),
+        ('marketcity_only', 'Exclusiva MarketCity'),
     ]
 
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='promotions')
@@ -652,6 +707,7 @@ class Promotion(models.Model):
     title = models.CharField(max_length=140, verbose_name='Título de la Oferta')
     description = models.TextField(blank=True, verbose_name='Detalle de la Promoción')
     promo_type = models.CharField(max_length=25, choices=PROMO_TYPE_CHOICES, default='daily_deal')
+    channel = models.CharField(max_length=20, choices=CHANNEL_CHOICES, default='all', verbose_name='Canal de Validez')
     original_price = models.PositiveIntegerField(default=0, verbose_name='Precio Normal (CLP)')
     discount_pct = models.PositiveSmallIntegerField(default=0, verbose_name='Porcentaje Descuento (%)')
     promo_price = models.PositiveIntegerField(default=0, verbose_name='Precio Oferta Final (CLP)')
@@ -671,13 +727,20 @@ class Promotion(models.Model):
     def save(self, *args, **kwargs):
         if self.product and self.original_price == 0:
             self.original_price = self.product.base_price
-        if self.original_price > 0 and self.discount_pct > 0 and self.promo_price == 0:
-            discounted = int(round(self.original_price * (100 - min(self.discount_pct, 100)) / 100.0))
-            self.promo_price = max(discounted, 0)
-        elif self.original_price > 0 and self.promo_price > 0 and self.discount_pct == 0:
-            if self.promo_price < self.original_price:
-                self.discount_pct = int(round((1 - (self.promo_price / self.original_price)) * 100))
+
+        if self.original_price > 0:
+            if self.discount_pct > 0 and self.promo_price == 0:
+                pct = min(int(self.discount_pct), 100)
+                self.promo_price = max(0, round_half_up_int(self.original_price * (100 - pct), 100))
+            elif self.promo_price > 0 and self.discount_pct == 0 and self.promo_price < self.original_price:
+                saved = self.original_price - self.promo_price
+                self.discount_pct = min(100, max(0, round_half_up_int(saved * 100, self.original_price)))
+
         super().save(*args, **kwargs)
+
+    @property
+    def is_expired(self):
+        return timezone.now() > self.valid_until
 
     @property
     def is_currently_valid(self):
@@ -803,11 +866,22 @@ class OrderItem(models.Model):
 
 
 class AdBanner(models.Model):
+    SLOT_CHOICES = [
+        ('any', 'General / Cualquier espacio'),
+        ('directory_bottom', 'Directorio Inferior'),
+        ('profile_bar', 'Barra en Perfil / Directorio'),
+        ('menu_banner', 'Banner en Carta Digital'),
+        ('flash_deals', 'Vista Ofertas Flash'),
+        ('dual_fixed', 'Barra Fija Dual (50% / 50%)'),
+    ]
+
     title = models.CharField(max_length=120, verbose_name='Título del Anuncio')
     subtitle = models.CharField(max_length=200, blank=True, verbose_name='Bajada / Texto corto')
     image = models.ImageField(upload_to='ads/', blank=True, null=True, verbose_name='Banner Gráfico')
     target_url = models.URLField(verbose_name='Enlace de destino')
     cta_text = models.CharField(max_length=40, default='Conocer más', verbose_name='Texto del Botón')
+    slot = models.CharField(max_length=30, choices=SLOT_CHOICES, default='any', verbose_name='Espacio en Interfaz')
+    is_dual_split = models.BooleanField(default=False, verbose_name='Formato Dual 50% / 50% Horizontal')
     target_commune = models.CharField(max_length=80, blank=True, verbose_name='Comuna Objetivo (vacío = todas)')
     target_categories = models.ManyToManyField(
         BusinessCategory, blank=True, related_name='targeted_ads',
@@ -856,3 +930,32 @@ class AnalyticsEvent(models.Model):
 
     def __str__(self):
         return f"{self.business.name} · {self.get_event_type_display()} ({self.source})"
+
+
+# ==============================================================================
+# 6. CONTROL DE MÓDULOS Y VERSIONES EN ADMINISTRACIÓN
+# ==============================================================================
+
+class SystemModuleVersion(models.Model):
+    STAGE_CHOICES = [
+        ('development', 'En Desarrollo'),
+        ('production', 'En Producción'),
+        ('consolidated', 'Consolidado'),
+        ('planned', 'Futuro / Planificado'),
+    ]
+
+    code = models.SlugField(max_length=50, unique=True, verbose_name='Código Interno')
+    name = models.CharField(max_length=120, verbose_name='Nombre del Módulo')
+    active_version = models.CharField(max_length=25, default='v3.4', verbose_name='Versión Activa')
+    stage = models.CharField(max_length=20, choices=STAGE_CHOICES, default='production', verbose_name='Estado del Ciclo')
+    is_enabled_globally = models.BooleanField(default=True, verbose_name='Habilitado en el Sistema')
+    notes = models.TextField(blank=True, verbose_name='Notas de Versión / Alcance')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Control de Módulo y Versión'
+        verbose_name_plural = 'Control de Módulos y Versiones'
+        ordering = ['name']
+
+    def __str__(self):
+        return f"{self.name} ({self.active_version} · {self.get_stage_display()})"

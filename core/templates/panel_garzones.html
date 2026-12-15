@@ -1,0 +1,143 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel de Garzones · {{ business.name }} · MarketCity</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-14">
+  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black uppercase">Garzones</span>
+        <h1 class="font-extrabold text-sm truncate">{{ business.name }}</h1>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 text-xs">
+        <span class="text-slate-400 hidden sm:inline">{{ request.user.first_name|default:request.user.username }}</span>
+        <form method="post" action="{% url 'user_logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="px-2.5 py-1 rounded-lg bg-slate-800 text-rose-300 font-bold">Salir</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 pt-4 space-y-5">
+    {% if messages %}
+      <div class="space-y-1.5">
+        {% for message in messages %}
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- Toma Rápida de Comanda en Mesa -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+      <h2 class="text-xs font-extrabold uppercase tracking-wider text-sky-700">🍽️ Nueva Comanda de Mesa</h2>
+      <form method="post" action="{% url 'waiter_create_order' %}" class="space-y-3">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Número de Mesa</label>
+            <select name="table_number" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-extrabold">
+              <option value="">-- Seleccionar Mesa --</option>
+              {% for num in table_range %}
+                <option value="{{ num }}">Mesa {{ num }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Nota para cocina (opcional)</label>
+            <input type="text" name="notes" placeholder="Ej: Sin mayo, término medio..."
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+          </div>
+        </div>
+
+        <div class="divide-y divide-slate-100 max-h-96 overflow-y-auto border border-slate-200 rounded-xl px-3">
+          {% for prod in products %}
+            <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <p class="font-bold text-slate-900 truncate">{{ prod.name }}</p>
+                <p class="text-[11px] font-extrabold text-sky-600">
+                  ${% if prod.active_promo %}{{ prod.active_promo.promo_price }}{% else %}{{ prod.base_price }}{% endif %}
+                </p>
+              </div>
+              <input type="number" name="qty_{{ prod.id }}" value="0" min="0" max="50"
+                     class="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-center font-extrabold">
+            </div>
+          {% empty %}
+            <p class="py-6 text-center text-xs text-slate-500">No hay productos disponibles en carta.</p>
+          {% endfor %}
+        </div>
+
+        <button type="submit" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm">
+          Enviar Comanda a Cocina
+        </button>
+      </form>
+    </section>
+
+    <!-- Comandas Activas en Salón -->
+    <section class="space-y-2.5">
+      <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🧾 Pedidos en Curso Hoy ({{ active_orders|length }})</h2>
+      {% for order in active_orders %}
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="font-extrabold text-sm text-slate-900">{{ order.short_code }}</span>
+              {% if order.table_number %}
+                <span class="ml-1.5 px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-extrabold">
+                  Mesa {{ order.table_number }}
+                </span>
+              {% endif %}
+              <p class="text-[11px] text-slate-500 mt-0.5">{{ order.created_at|time:"H:i" }} · Total: ${{ order.total_amount }}</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-amber-100 text-amber-800">
+              {{ order.get_status_display }}
+            </span>
+          </div>
+
+          <ul class="text-xs bg-slate-50 p-2.5 rounded-xl space-y-1">
+            {% for it in order.items.all %}
+              <li class="flex justify-between">
+                <span><strong>{{ it.quantity }}x</strong> {{ it.product_name }}</span>
+                <span>${{ it.subtotal }}</span>
+              </li>
+            {% endfor %}
+            {% if order.notes %}
+              <li class="pt-1 border-t border-slate-200 text-slate-500 italic">Nota: {{ order.notes }}</li>
+            {% endif %}
+          </ul>
+
+          <div class="flex gap-2 pt-1">
+            {% if order.status == 'pending' %}
+              <form method="post" action="{% url 'waiter_update_order_status' order.id %}" class="flex-1">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="preparing">
+                <button type="submit" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">
+                  Pasar a Preparación
+                </button>
+              </form>
+            {% endif %}
+            <form method="post" action="{% url 'waiter_update_order_status' order.id %}" class="flex-1">
+              {% csrf_token %}
+              <input type="hidden" name="status" value="ready">
+              <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 text-white font-extrabold text-xs">
+                ✓ Marcar Entregado
+              </button>
+            </form>
+          </div>
+        </div>
+      {% empty %}
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
+          No hay pedidos pendientes o en preparación en este turno.
+        </div>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>

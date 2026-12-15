@@ -1,0 +1,174 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ofertas Flash y Rescate | MarketCity</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-24">
+  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
+    {% include 'partials/session_bar.html' with bar_max_width='max-w-5xl' %}
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-400 hover:text-white">
+        <span>←</span>
+        <span>Volver al Directorio</span>
+      </a>
+      <a href="{% url 'explore_directory' %}" class="flex items-center gap-2">
+        <span class="bg-white p-1 rounded-lg inline-flex">
+          <img src="{% static 'img/marketcity_icon.svg' %}" alt="MarketCity" class="w-4 h-4 object-contain">
+        </span>
+        <span class="text-sm font-black tracking-tight text-white">MARKET<span class="text-cyan-400">CITY</span></span>
+      </a>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pt-5 space-y-5">
+    <section class="bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-3xl p-5 shadow-sm">
+      <span class="inline-block text-[10px] font-black uppercase tracking-wider bg-slate-900/25 px-2.5 py-0.5 rounded-full">
+        ⚡ Vitrina de Oportunidades en Vivo
+      </span>
+      <h1 class="text-2xl font-black mt-1.5">Todas las Ofertas Flash Disponibles</h1>
+      <p class="text-xs text-amber-50 mt-1">
+        Promociones activas, horas valle y lotes de rescate de comercios locales. Disponibilidad sujeta a stock.
+      </p>
+    </section>
+
+    <!-- Buscador y Filtro por Canal -->
+    <form method="get" action="{% url 'flash_deals_list' %}" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex flex-col sm:flex-row gap-2.5">
+      <input type="text" name="q" value="{{ q }}" placeholder="Buscar oferta, producto o comercio..."
+             class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold focus:bg-white focus:outline-none focus:border-sky-600">
+      <select name="canal" onchange="this.form.submit()" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+        <option value="all" {% if channel_filter == 'all' %}selected{% endif %}>Todos los canales</option>
+        <option value="local_only" {% if channel_filter == 'local_only' %}selected{% endif %}>Exclusiva en Local</option>
+        <option value="web_only" {% if channel_filter == 'web_only' %}selected{% endif %}>Solo Web</option>
+        <option value="marketcity_only" {% if channel_filter == 'marketcity_only' %}selected{% endif %}>Exclusiva MarketCity</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
+        Filtrar
+      </button>
+    </form>
+
+    <!-- Listado Completo de Ofertas Flash -->
+    <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {% for promo in promotions %}
+        <article class="bg-white border-2 border-amber-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between space-y-3">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+              <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-sky-100 text-sky-800">
+                {{ promo.get_promo_type_display }}
+              </span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                {{ promo.get_channel_display }}
+              </span>
+              {% if promo.discount_pct > 0 %}
+                <span class="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                  -{{ promo.discount_pct }}%
+                </span>
+              {% endif %}
+            </div>
+
+            <h2 class="font-black text-base text-slate-900 leading-snug">{{ promo.title }}</h2>
+
+            <a href="{% url 'business_profile' promo.business.slug %}?src=web" class="flex items-center gap-2 text-xs font-bold text-sky-700 hover:underline">
+              <img src="{{ promo.business.logo_url_or_default }}" alt="{{ promo.business.name }}" class="w-6 h-6 rounded-lg object-cover border border-slate-200">
+              <span class="truncate">{{ promo.business.name }} · {{ promo.business.commune }}</span>
+            </a>
+
+            {% if promo.description %}
+              <p class="text-xs text-slate-600">{{ promo.description }}</p>
+            {% endif %}
+
+            {% if promo.items.all %}
+              <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-2 text-[11px] text-amber-950">
+                <span class="font-extrabold">Incluye:</span>
+                {% for it in promo.items.all %}
+                  <span>{{ it.quantity }}x {{ it.product.name }}{% if not forloop.last %}, {% endif %}</span>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <div class="text-[11px] text-slate-600 space-y-0.5 pt-1">
+              <p class="font-bold text-amber-900">
+                ⏳ Válida hasta: {{ promo.valid_until|date:"d/m/Y H:i" }} hrs
+              </p>
+              <p class="text-slate-500">
+                📦 Disponibilidad sujeta a stock{% if promo.stock_limit %} ({{ promo.stock_limit }} cupos){% endif %}
+              </p>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 space-y-2.5">
+            <div class="flex items-baseline justify-between">
+              {% if promo.business.has_active_prices %}
+                <div>
+                  <span class="text-lg font-black text-emerald-700">${{ promo.promo_price }}</span>
+                  {% if promo.original_price > promo.promo_price %}
+                    <span class="text-xs text-slate-400 line-through ml-1.5">${{ promo.original_price }}</span>
+                  {% endif %}
+                </div>
+              {% else %}
+                <span class="text-xs font-extrabold text-emerald-700">Consultar valor en el local</span>
+              {% endif %}
+            </div>
+
+            <!-- Conversión Directa: Pedir en Carta / WhatsApp o Ver Perfil -->
+            <div class="grid grid-cols-2 gap-2">
+              {% if promo.business.has_active_catalog and promo.channel != 'local_only' %}
+                <a href="{% url 'public_menu' promo.business.slug %}?src=web"
+                   class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-center text-xs font-extrabold shadow-sm">
+                  🛒 Hacer Pedido
+                </a>
+              {% elif promo.business.phone_whatsapp %}
+                <a href="https://wa.me/{{ promo.business.phone_whatsapp }}?text=Hola%20{{ promo.business.name|urlencode }}%2C%20vi%20la%20oferta%20%C2%AB{{ promo.title|urlencode }}%C2%BB%20en%20MarketCity%20y%20quiero%20consultar%20stock."
+                   target="_blank" rel="noopener"
+                   class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-center text-xs font-extrabold shadow-sm">
+                  💬 Pedir / Contactar
+                </a>
+              {% else %}
+                <a href="{% url 'business_profile' promo.business.slug %}?src=web"
+                   class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-center text-xs font-extrabold shadow-sm">
+                  🏪 Ver Ficha
+                </a>
+              {% endif %}
+
+              <a href="{% url 'business_profile' promo.business.slug %}?src=web"
+                 class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-center text-xs font-bold">
+                Ver Local →
+              </a>
+            </div>
+          </div>
+        </article>
+      {% empty %}
+        <div class="md:col-span-3 bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center">
+          <p class="text-base font-extrabold text-slate-800">No hay ofertas flash activas con este filtro</p>
+          <p class="text-xs text-slate-500 mt-1 mb-4">Vuelve pronto o explora todos los comercios disponibles en tu comuna.</p>
+          <a href="{% url 'explore_directory' %}" class="inline-block px-4 py-2.5 rounded-xl bg-sky-600 text-white text-xs font-extrabold">
+            Explorar Directorio
+          </a>
+        </div>
+      {% endfor %}
+    </section>
+  </main>
+
+  <!-- Barra Fija Publicitaria Dual (50% / 50% Horizontal) si existe -->
+  {% if dual_banners %}
+    <div class="fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-slate-800 p-2">
+      <div class="max-w-5xl mx-auto grid grid-cols-2 gap-2">
+        {% for b in dual_banners %}
+          <a href="{{ b.target_url }}" target="_blank" rel="noopener"
+             class="bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-white min-w-0">
+            <div class="min-w-0">
+              <span class="text-[9px] font-extrabold uppercase text-cyan-400 block">Espacio Patrocinado</span>
+              <p class="text-xs font-extrabold truncate">{{ b.title }}</p>
+            </div>
+            <span class="text-[11px] font-extrabold text-cyan-300 shrink-0">{{ b.cta_text }} ↗</span>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+</body>
+</html>

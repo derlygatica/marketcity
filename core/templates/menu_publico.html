@@ -9,7 +9,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-28" x-data="menuCartApp()">
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-36" x-data="menuCartApp()">
   <!-- Barra Superior de Ecosistema -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
     <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
@@ -30,7 +30,14 @@
       <img src="{{ business.logo_url_or_default }}" alt="{{ business.name }}"
            class="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0">
       <div class="min-w-0 flex-1">
-        <h1 class="font-extrabold text-lg text-slate-900 truncate">{{ business.name }}</h1>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="font-extrabold text-lg text-slate-900 truncate">{{ business.name }}</h1>
+          {% if auto_table_detected %}
+            <span class="px-2.5 py-0.5 rounded-full bg-sky-600 text-white text-[11px] font-extrabold">
+              🪑 Mesa {{ prefill_table }} detectada
+            </span>
+          {% endif %}
+        </div>
         <p class="text-xs text-slate-500 truncate">{{ business.location_reference|default:business.address|default:business.commune }}</p>
       </div>
     </section>
@@ -56,13 +63,19 @@
           {% for promo in active_promotions %}
             <div class="bg-white border border-cyan-200 rounded-2xl p-3.5 shadow-sm flex items-center justify-between gap-3">
               <div>
-                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-cyan-100 text-cyan-900">
-                  {{ promo.get_promo_type_display }}
-                </span>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-cyan-100 text-cyan-900">
+                    {{ promo.get_promo_type_display }}
+                  </span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
+                    {{ promo.get_channel_display }}
+                  </span>
+                </div>
                 <h3 class="font-bold text-sm text-slate-900 mt-1">{{ promo.title }}</h3>
                 {% if promo.description %}
                   <p class="text-xs text-slate-600 mt-0.5">{{ promo.description }}</p>
                 {% endif %}
+                <p class="text-[11px] text-slate-500 mt-0.5">Válida hasta {{ promo.valid_until|date:"d/m H:i" }} · Sujeta a stock</p>
               </div>
               {% if business.has_active_prices %}
                 <div class="text-right shrink-0">
@@ -181,24 +194,10 @@
         </div>
       </section>
     {% endif %}
-
-    <!-- Banner Publicitario Contextual -->
-    {% if ad_banner %}
-      <aside class="bg-slate-900 text-white rounded-2xl p-4 shadow-sm flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <span class="text-[10px] uppercase tracking-wider font-bold text-cyan-400">Anuncio Local</span>
-          <h3 class="font-bold text-sm truncate mt-0.5">{{ ad_banner.title }}</h3>
-          {% if ad_banner.subtitle %}
-            <p class="text-xs text-slate-300 truncate">{{ ad_banner.subtitle }}</p>
-          {% endif %}
-        </div>
-        <a href="{{ ad_banner.target_url }}" target="_blank" rel="noopener"
-           class="px-3.5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-xs shrink-0">
-          {{ ad_banner.cta_text }}
-        </a>
-      </aside>
-    {% endif %}
   </main>
+
+  <!-- Publicidad Fija Inferior Rotativa cada 2 segundos -->
+  {% include 'partials/rotating_ad_banner.html' with ad_bottom_class='bottom-16' %}
 
   <!-- Barra Flotante del Carrito -->
   {% if can_order_now %}
@@ -207,13 +206,19 @@
       <div class="max-w-2xl mx-auto">
         <button type="button" @click="checkoutModal = true"
                 class="w-full py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-between shadow-md transition">
-          <span>💬 Revisar y Pedir (<span x-text="totalCount"></span> ítems)</span>
+          <span>
+            {% if auto_table_detected %}
+              🪑 Pedir desde Mesa {{ prefill_table }} (<span x-text="totalCount"></span> ítems)
+            {% else %}
+              💬 Revisar y Pedir (<span x-text="totalCount"></span> ítems)
+            {% endif %}
+          </span>
           <span>$<span x-text="formatCLP(totalAmount)"></span></span>
         </button>
       </div>
     </div>
 
-    <!-- Modal de Checkout (Reserva Primero, Pago Después) -->
+    <!-- Modal de Checkout -->
     <div x-show="checkoutModal" x-cloak
          class="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto space-y-4">
@@ -222,7 +227,6 @@
           <button type="button" @click="checkoutModal = false" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
         </div>
 
-        <!-- Resumen de ítems -->
         <div class="space-y-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
           <template x-for="item in items" :key="item.product_id">
             <div class="flex items-center justify-between text-xs">
@@ -242,41 +246,46 @@
           </div>
         </div>
 
-        <!-- Modalidad de Entrega -->
-        <div class="space-y-2">
-          <label class="block text-xs font-extrabold uppercase text-slate-600">Modalidad de Entrega</label>
-          <div class="grid grid-cols-3 gap-2 text-xs font-bold">
-            {% if business.accepts_pickup %}
-              <button type="button" @click="deliveryType = 'pickup'"
-                      :class="deliveryType === 'pickup' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-300'"
-                      class="py-2 px-2 rounded-xl border">🛍️ Retiro</button>
-            {% endif %}
-            {% if business.accepts_dine_in %}
-              <button type="button" @click="deliveryType = 'dine_in'"
-                      :class="deliveryType === 'dine_in' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-300'"
-                      class="py-2 px-2 rounded-xl border">🪑 En Mesa</button>
-            {% endif %}
-            {% if business.accepts_delivery %}
-              <button type="button" @click="deliveryType = 'delivery'"
-                      :class="deliveryType === 'delivery' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-300'"
-                      class="py-2 px-2 rounded-xl border">🛵 Delivery</button>
-            {% endif %}
+        {% if auto_table_detected %}
+          <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 flex items-center justify-between">
+            <span>🪑 <strong>Mesa asignada automáticamente:</strong> Mesa {{ prefill_table }}</span>
+            <span class="text-[11px] font-bold text-sky-700">Sin formulario</span>
           </div>
-        </div>
+        {% else %}
+          <div class="space-y-2">
+            <label class="block text-xs font-extrabold uppercase text-slate-600">Modalidad de Entrega</label>
+            <div class="grid grid-cols-3 gap-2 text-xs font-bold">
+              {% if business.accepts_pickup %}
+                <button type="button" @click="deliveryType = 'pickup'"
+                        :class="deliveryType === 'pickup' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-300'"
+                        class="py-2 px-2 rounded-xl border">🛍️ Retiro</button>
+              {% endif %}
+              {% if business.accepts_dine_in %}
+                <button type="button" @click="deliveryType = 'dine_in'"
+                        :class="deliveryType === 'dine_in' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-300'"
+                        class="py-2 px-2 rounded-xl border">🪑 En Mesa</button>
+              {% endif %}
+              {% if business.accepts_delivery %}
+                <button type="button" @click="deliveryType = 'delivery'"
+                        :class="deliveryType === 'delivery' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-300'"
+                        class="py-2 px-2 rounded-xl border">🛵 Delivery</button>
+              {% endif %}
+            </div>
+          </div>
 
-        <div x-show="deliveryType === 'dine_in'">
-          <label class="block text-xs font-bold text-slate-600 mb-1">Número de Mesa</label>
-          <input type="text" x-model="tableNumber" placeholder="Ej: Mesa 4"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
-        </div>
+          <div x-show="deliveryType === 'dine_in'">
+            <label class="block text-xs font-bold text-slate-600 mb-1">Número de Mesa</label>
+            <input type="text" x-model="tableNumber" placeholder="Ej: Mesa 4"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          </div>
 
-        <div x-show="deliveryType === 'delivery'">
-          <label class="block text-xs font-bold text-slate-600 mb-1">Dirección de Entrega</label>
-          <input type="text" x-model="deliveryAddress" placeholder="Calle, número y referencia"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
-        </div>
+          <div x-show="deliveryType === 'delivery'">
+            <label class="block text-xs font-bold text-slate-600 mb-1">Dirección de Entrega</label>
+            <input type="text" x-model="deliveryAddress" placeholder="Calle, número y referencia"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          </div>
+        {% endif %}
 
-        <!-- Medio de Pago -->
         <div class="space-y-2">
           <label class="block text-xs font-extrabold uppercase text-slate-600">Medio de Pago</label>
           <div class="grid grid-cols-3 gap-2 text-xs font-bold">
@@ -311,18 +320,20 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Tu Nombre</label>
-            <input type="text" x-model="customerName" placeholder="Ej: Camila"
-                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+        {% if not auto_table_detected %}
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Tu Nombre</label>
+              <input type="text" x-model="customerName" placeholder="Ej: Camila"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Tu WhatsApp (opcional)</label>
+              <input type="tel" x-model="customerPhone" placeholder="Ej: 912345678"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+            </div>
           </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Tu WhatsApp (opcional)</label>
-            <input type="tel" x-model="customerPhone" placeholder="Ej: 912345678"
-                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
-          </div>
-        </div>
+        {% endif %}
 
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Nota para el local (opcional)</label>
@@ -332,7 +343,7 @@
 
         <button type="button" @click="submitOrder()" :disabled="submitting"
                 class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md transition">
-          <span x-text="submitting ? 'Generando orden...' : 'Enviar Pedido por WhatsApp'"></span>
+          <span x-text="submitting ? 'Generando orden...' : '{% if auto_table_detected and business.has_active_table_orders %}Enviar Pedido de Mesa{% else %}Enviar Pedido por WhatsApp{% endif %}'"></span>
         </button>
       </div>
     </div>
@@ -412,7 +423,9 @@
             if (data.ok) {
               this.items = [];
               this.checkoutModal = false;
-              if (data.whatsapp_url) {
+              if (data.is_table_order && !{{ business.has_active_orders|yesno:"true,false" }}) {
+                alert('✅ Pedido enviado a cocina con código ' + data.order_code);
+              } else if (data.whatsapp_url) {
                 window.location.href = data.whatsapp_url;
               } else {
                 alert('Reserva registrada con código ' + data.order_code);

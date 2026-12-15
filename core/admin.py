@@ -1,9 +1,10 @@
 from django.contrib import admin
 from .models import (
     UserProfile, BusinessCategory, OperationType, MembershipPlan,
-    Business, BusinessSchedule, SpecialClosure, OperatingLog, BusinessLink,
-    ProductCategory, Product, ProductComponent, Promotion, PromotionItem,
-    CustomerProfile, Order, OrderItem, AdBanner, AnalyticsEvent
+    Business, BusinessStaff, BusinessSchedule, SpecialClosure, OperatingLog,
+    BusinessLink, ProductCategory, Product, ProductComponent, Promotion,
+    PromotionItem, CustomerProfile, Order, OrderItem, AdBanner, AnalyticsEvent,
+    SystemModuleVersion
 )
 
 
@@ -29,8 +30,21 @@ class OperationTypeAdmin(admin.ModelAdmin):
 
 @admin.register(MembershipPlan)
 class MembershipPlanAdmin(admin.ModelAdmin):
-    list_display = ('name', 'tier_level', 'can_use_catalog', 'can_use_prices', 'can_use_promos', 'can_use_orders', 'hide_ads', 'is_active')
-    list_editable = ('tier_level', 'can_use_catalog', 'can_use_prices', 'can_use_promos', 'can_use_orders', 'hide_ads', 'is_active')
+    list_display = (
+        'name', 'tier_level', 'can_use_catalog', 'can_use_prices',
+        'can_use_promos', 'can_use_orders', 'allow_table_orders',
+        'allow_waiter_panel', 'hide_ads', 'is_active'
+    )
+    list_editable = (
+        'tier_level', 'can_use_catalog', 'can_use_prices',
+        'can_use_promos', 'can_use_orders', 'allow_table_orders',
+        'allow_waiter_panel', 'hide_ads', 'is_active'
+    )
+
+
+class BusinessStaffInline(admin.TabularInline):
+    model = BusinessStaff
+    extra = 0
 
 
 class BusinessScheduleInline(admin.TabularInline):
@@ -60,17 +74,33 @@ class BusinessAdmin(admin.ModelAdmin):
         'name', 'owner', 'category', 'operation_type', 'membership_plan',
         'commune', 'current_status', 'is_approved', 'is_featured', 'is_active'
     )
-    list_filter = ('is_approved', 'is_featured', 'is_active', 'category', 'operation_type', 'membership_plan', 'commune')
+    list_filter = (
+        'is_approved', 'is_featured', 'is_active', 'category',
+        'operation_type', 'membership_plan', 'commune'
+    )
     search_fields = ('name', 'slug', 'owner__username', 'commune', 'search_tags')
     list_editable = ('membership_plan', 'is_approved', 'is_featured', 'is_active')
     prepopulated_fields = {'slug': ('name',)}
-    inlines = [BusinessScheduleInline, SpecialClosureInline, ProductCategoryInline, ProductInline]
+    inlines = [
+        BusinessStaffInline, BusinessScheduleInline, SpecialClosureInline,
+        ProductCategoryInline, ProductInline
+    ]
+
+
+@admin.register(BusinessStaff)
+class BusinessStaffAdmin(admin.ModelAdmin):
+    list_display = ('user', 'business', 'staff_role', 'is_active', 'created_at')
+    list_filter = ('staff_role', 'is_active', 'business')
+    search_fields = ('user__username', 'business__name')
 
 
 @admin.register(Promotion)
 class PromotionAdmin(admin.ModelAdmin):
-    list_display = ('title', 'business', 'promo_type', 'original_price', 'discount_pct', 'promo_price', 'valid_from', 'valid_until', 'is_active')
-    list_filter = ('promo_type', 'is_active')
+    list_display = (
+        'title', 'business', 'promo_type', 'channel', 'original_price',
+        'discount_pct', 'promo_price', 'valid_from', 'valid_until', 'is_active'
+    )
+    list_filter = ('promo_type', 'channel', 'is_active')
     search_fields = ('title', 'business__name')
 
 
@@ -81,17 +111,21 @@ class OrderItemInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ('short_code', 'business', 'customer_name', 'delivery_type', 'payment_method', 'total_amount', 'is_paid', 'status', 'created_at')
+    list_display = (
+        'short_code', 'business', 'customer_name', 'delivery_type',
+        'table_number', 'payment_method', 'total_amount', 'is_paid',
+        'status', 'created_at'
+    )
     list_filter = ('status', 'is_paid', 'delivery_type', 'payment_method', 'created_at')
-    search_fields = ('short_code', 'business__name', 'customer_name', 'customer_phone')
+    search_fields = ('short_code', 'business__name', 'customer_name', 'customer_phone', 'table_number')
     list_editable = ('is_paid', 'status')
     inlines = [OrderItemInline]
 
 
 @admin.register(AdBanner)
 class AdBannerAdmin(admin.ModelAdmin):
-    list_display = ('title', 'target_commune', 'valid_until', 'is_active')
-    list_filter = ('is_active', 'target_commune')
+    list_display = ('title', 'slot', 'is_dual_split', 'target_commune', 'valid_until', 'is_active')
+    list_filter = ('slot', 'is_dual_split', 'is_active', 'target_commune')
     filter_horizontal = ('target_categories', 'excluded_categories')
 
 
@@ -100,6 +134,14 @@ class AnalyticsEventAdmin(admin.ModelAdmin):
     list_display = ('business', 'event_type', 'source', 'created_at')
     list_filter = ('event_type', 'source', 'created_at')
     search_fields = ('business__name',)
+
+
+@admin.register(SystemModuleVersion)
+class SystemModuleVersionAdmin(admin.ModelAdmin):
+    list_display = ('name', 'code', 'active_version', 'stage', 'is_enabled_globally', 'updated_at')
+    list_filter = ('stage', 'is_enabled_globally')
+    list_editable = ('active_version', 'stage', 'is_enabled_globally')
+    search_fields = ('name', 'code', 'notes')
 
 
 admin.site.register(OperatingLog)

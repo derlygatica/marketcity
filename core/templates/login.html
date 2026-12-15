@@ -6,14 +6,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Acceso Locatarios · MarketCity</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col justify-between">
   <header class="bg-slate-900 text-white px-4 py-3 shadow-sm">
-    <div class="max-w-md mx-auto flex items-center justify-between">
-      <a href="{% url 'explore_directory' %}" class="flex items-center gap-2 font-extrabold tracking-tight text-lg">
-        <span class="w-3 h-3 rounded-full bg-cyan-400 inline-block"></span>
-        <span>MarketCity</span>
+    <div class="max-w-4xl mx-auto flex items-center justify-between">
+      <a href="{% url 'explore_directory' %}" class="flex items-center gap-2.5 font-extrabold tracking-wider text-lg">
+        <span class="bg-white p-1 rounded-lg inline-flex">
+          <img src="{% static 'img/marketcity_icon.svg' %}" alt="MarketCity" class="w-5 h-5 object-contain">
+        </span>
+        <span>MARKET<span class="text-cyan-400">CITY</span></span>
       </a>
       <a href="{% url 'explore_directory' %}" class="text-xs text-cyan-300 hover:text-white font-semibold">
         ← Volver al Directorio
@@ -61,11 +62,17 @@
           Ingresar a mi Panel
         </button>
       </form>
+
+      <div class="mt-6 pt-5 border-t border-slate-100 text-center">
+        <p class="text-xs text-slate-600">¿Aún no tienes tu local o food truck en MarketCity?</p>
+        <a href="{% url 'register_business' %}"
+           class="mt-2 inline-block w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs transition">
+          🚀 Registrar mi Local Gratis
+        </a>
+      </div>
     </div>
   </main>
 
-  <footer class="text-center text-xs text-slate-500 py-4 border-t border-slate-200 bg-white">
-    MarketCity · Red Hiperlocal de Comercio y Gastronomía
-  </footer>
+  {% include 'partials/footer.html' %}
 </body>
 </html>

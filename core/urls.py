@@ -6,10 +6,12 @@ urlpatterns = [
     # Capa Pública (Comensal / Vecino)
     path('', views.explore_directory, name='home'),
     path('explorar/', views.explore_directory, name='explore_directory'),
+    path('ofertas-flash/', views.flash_deals_list, name='flash_deals_list'),
     path('t/<slug:slug>/', views.business_profile, name='business_profile'),
     path('t/<slug:slug>/carta/', views.public_menu, name='public_menu'),
 
-    # Autenticación Locatarios (Desacoplada de /admin/)
+    # Autenticación y Registro de Locatarios
+    path('registro/', views.register_business, name='register_business'),
     path(
         'panel/login/',
         auth_views.LoginView.as_view(
@@ -42,12 +44,23 @@ urlpatterns = [
     path('panel/order/<uuid:order_id>/toggle-paid/', views.toggle_order_paid, name='toggle_order_paid'),
     path('panel/qr-imprimible/', views.printable_qr_view, name='printable_qr'),
 
+    # Gestión de Personal / Garzones desde Panel del Locatario
+    path('panel/staff/save/', views.save_business_staff, name='save_business_staff'),
+    path('panel/staff/<int:staff_id>/toggle/', views.toggle_business_staff, name='toggle_business_staff'),
+    path('panel/staff/<int:staff_id>/delete/', views.delete_business_staff, name='delete_business_staff'),
+
+    # Panel Aislado de Garzones (Toma de Pedidos en Salón / Mesas)
+    path('garzones/', views.waiter_dashboard, name='waiter_dashboard'),
+    path('garzones/pedido/crear/', views.waiter_create_order, name='waiter_create_order'),
+    path('garzones/pedido/<uuid:order_id>/estado/', views.waiter_update_order_status, name='waiter_update_order_status'),
+
     # Consola Visual SuperAdmin MarketCity
     path('superadmin/', views.superadmin_dashboard, name='superadmin_dashboard'),
     path('superadmin/comercio/<uuid:business_id>/accion/', views.superadmin_business_action, name='superadmin_business_action'),
     path('superadmin/promo/<int:promo_id>/accion/', views.superadmin_promo_action, name='superadmin_promo_action'),
     path('superadmin/banner/<int:banner_id>/accion/', views.superadmin_banner_action, name='superadmin_banner_action'),
     path('superadmin/catalogo/accion/', views.superadmin_catalog_action, name='superadmin_catalog_action'),
+    path('superadmin/modulo/<int:module_id>/accion/', views.superadmin_module_action, name='superadmin_module_action'),
 
     # APIs JSON, Geocodificación & Telemetría Silenciosa
     path('api/geocode/suggest/', views.api_geocode_suggest, name='api_geocode_suggest'),

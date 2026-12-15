@@ -1,0 +1,53 @@
+{% if ad_banners %}
+<div id="mc-rotating-ad-bar" class="fixed {{ ad_bottom_class|default:'bottom-3' }} inset-x-0 z-40 px-3 pointer-events-none">
+  <div class="max-w-xl mx-auto pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl px-3.5 py-2.5 shadow-xl border border-slate-700/80 flex items-center justify-between gap-2.5">
+    <div class="min-w-0 flex-1">
+      {% for ad in ad_banners %}
+      <a href="{{ ad.target_url }}" target="_blank" rel="noopener"
+         data-ad-slide
+         class="{% if not forloop.first %}hidden {% endif %}flex items-center gap-2.5 min-w-0">
+        {% if ad.image %}
+          <img src="{{ ad.image.url }}" alt="{{ ad.title }}" class="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-700">
+        {% else %}
+          <span class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center text-xs font-black shrink-0">✨</span>
+        {% endif %}
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 shrink-0">Destacado</span>
+            <p class="text-xs font-extrabold text-white truncate">{{ ad.title }}</p>
+          </div>
+          {% if ad.subtitle %}
+            <p class="text-[11px] text-slate-300 truncate">{{ ad.subtitle }}</p>
+          {% endif %}
+        </div>
+        <span class="text-cyan-400 text-xs font-bold shrink-0">{{ ad.cta_text }} ↗</span>
+      </a>
+      {% endfor %}
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+      {% if ad_banners|length > 1 %}
+        <span id="mc-ad-counter" class="text-[10px] font-bold text-slate-400">1/{{ ad_banners|length }}</span>
+      {% endif %}
+      <button type="button" onclick="document.getElementById('mc-rotating-ad-bar').classList.add('hidden')"
+              class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-1">✕</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    const slides = document.querySelectorAll('#mc-rotating-ad-bar [data-ad-slide]');
+    const counter = document.getElementById('mc-ad-counter');
+    if (slides.length > 1) {
+      let idx = 0;
+      setInterval(() => {
+        slides[idx].classList.add('hidden');
+        idx = (idx + 1) % slides.length;
+        slides[idx].classList.remove('hidden');
+        if (counter) counter.textContent = `${idx + 1}/${slides.length}`;
+      }, 2000);
+    }
+  })();
+</script>
+{% endif %}

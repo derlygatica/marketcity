@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+  <rect width="300" height="300" rx="24" fill="#F1F5F9" />
+  <rect x="24" y="24" width="252" height="252" rx="18" fill="#E2E8F0" fill-opacity="0.6" />
+  <circle cx="150" cy="126" r="34" fill="#CBD5E1" />
+  <path d="M92 204 C92 174, 208 174, 208 204" fill="#CBD5E1" />
+  <text x="150" y="244" text-anchor="middle" fill="#64748B" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="1">MARKETCITY</text>
+</svg>

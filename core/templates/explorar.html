@@ -7,6 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Explorar Locales y Ofertas | MarketCity</title>
     <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+    <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { background-color: #F8FAFC; color: #0F172A; font-family: system-ui, -apple-system, sans-serif; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -131,14 +132,18 @@
         </div>
         {% endif %}
 
-        <!-- 3. SLIDER AUTOMÁTICO + SCROLL LIBRE DE OFERTAS FLASH -->
+        <!-- 3. SLIDER AUTOMÁTICO + SCROLL LIBRE DE OFERTAS FLASH + BOTÓN VER TODAS -->
         {% if active_promotions %}
         <section class="relative">
-            <div class="flex items-center justify-between mb-2.5">
+            <div class="flex items-center justify-between mb-2.5 gap-2">
                 <h2 class="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
                     ⚡ Ofertas Flash y Rescate Cerca de Ti
                 </h2>
                 <div class="flex items-center gap-1.5">
+                    <a href="{% url 'flash_deals_list' %}"
+                       class="px-3 py-1 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold shadow-sm transition">
+                        Ver todas →
+                    </a>
                     <button type="button" onclick="scrollPromoSlider(-1)" aria-label="Anterior"
                             class="w-7 h-7 rounded-full bg-white border border-amber-300 text-amber-900 font-black text-sm flex items-center justify-center shadow-sm hover:bg-amber-50">‹</button>
                     <button type="button" onclick="scrollPromoSlider(1)" aria-label="Siguiente"
@@ -149,8 +154,7 @@
             <div id="promo-slider-track"
                  class="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-1.5">
                 {% for promo in active_promotions %}
-                <a href="{% if promo.business.has_active_catalog %}{% url 'public_menu' promo.business.slug %}{% else %}{% url 'business_profile' promo.business.slug %}{% endif %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-                   class="promo-slide snap-start shrink-0 w-[85%] sm:w-72 bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-3.5 shadow-sm hover:shadow transition flex flex-col justify-between">
+                <div class="promo-slide snap-start shrink-0 w-[85%] sm:w-72 bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-3.5 shadow-sm hover:shadow transition flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between gap-1 mb-1">
                             <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-sky-100 text-sky-800 truncate">
@@ -168,22 +172,51 @@
                             📍 {{ promo.distance_label }} · 🚶 {{ promo.walk_mins }} · 🚗 {{ promo.drive_mins }}
                         </p>
                         {% endif %}
+
+                        <p class="text-[10px] font-bold text-amber-900 mt-1.5">
+                            ⏳ Hasta {{ promo.valid_until|date:"d/m H:i" }} hrs · Sujeta a stock
+                        </p>
                     </div>
 
-                    <div class="mt-2.5 pt-2 border-t border-amber-200/70 flex items-baseline justify-between gap-2">
-                        <div>
-                            {% if promo.business.has_active_prices %}
-                                <span class="text-base font-black text-emerald-700">${{ promo.promo_price }}</span>
-                                {% if promo.original_price %}
-                                <span class="text-[11px] text-slate-400 line-through ml-1">${{ promo.original_price }}</span>
+                    <div class="mt-2.5 pt-2 border-t border-amber-200/70 space-y-2">
+                        <div class="flex items-baseline justify-between gap-2">
+                            <div>
+                                {% if promo.business.has_active_prices %}
+                                    <span class="text-base font-black text-emerald-700">${{ promo.promo_price }}</span>
+                                    {% if promo.original_price %}
+                                    <span class="text-[11px] text-slate-400 line-through ml-1">${{ promo.original_price }}</span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="text-xs font-extrabold text-emerald-700">Ver oferta en ficha</span>
                                 {% endif %}
-                            {% else %}
-                                <span class="text-xs font-extrabold text-emerald-700">Ver oferta en ficha</span>
-                            {% endif %}
+                            </div>
                         </div>
-                        <span class="text-[10px] font-bold text-amber-900">⏳ Hasta {{ promo.valid_until|date:"H:i" }}</span>
+
+                        <div class="grid grid-cols-2 gap-1.5">
+                            {% if promo.business.has_active_catalog and promo.channel != 'local_only' %}
+                                <a href="{% url 'public_menu' promo.business.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                                   class="py-1.5 px-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-center text-[11px] font-extrabold">
+                                    🛒 Pedir
+                                </a>
+                            {% elif promo.business.phone_whatsapp %}
+                                <a href="https://wa.me/{{ promo.business.phone_whatsapp }}?text=Hola%20{{ promo.business.name|urlencode }}%2C%20vi%20la%20oferta%20%C2%AB{{ promo.title|urlencode }}%C2%BB%20en%20MarketCity."
+                                   target="_blank" rel="noopener"
+                                   class="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-center text-[11px] font-extrabold">
+                                    💬 Contactar
+                                </a>
+                            {% else %}
+                                <a href="{% url 'business_profile' promo.business.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                                   class="py-1.5 px-2 rounded-lg bg-sky-600 text-white text-center text-[11px] font-extrabold">
+                                    Ver oferta
+                                </a>
+                            {% endif %}
+                            <a href="{% url 'business_profile' promo.business.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                               class="py-1.5 px-2 rounded-lg bg-white border border-amber-300 text-slate-800 text-center text-[11px] font-bold">
+                                Perfil →
+                            </a>
+                        </div>
                     </div>
-                </a>
+                </div>
                 {% endfor %}
             </div>
         </section>
@@ -229,7 +262,7 @@
                                         {{ b.display_category_name }}{% if b.commune %} · {{ b.commune }}{% endif %}
                                     </p>
 
-                                    {% if b.institutional_badge != 'none' %}
+                                    {% if b.institutional_badge %}
                                     <span class="block mt-1 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full w-fit">
                                         {{ b.get_institutional_badge_display }}
                                     </span>
@@ -241,8 +274,8 @@
                                  data-dynamic="{% if b.is_dynamic_status %}1{% else %}0{% endif %}"
                                  data-status-url="{% url 'api_check_status' b.id %}"
                                  data-state="{{ live.state }}"
-                                 data-closes-at="{% if live.closes_at %}{{ live.closes_at|time:'H:i' }}{% endif %}"
-                                 data-opens-at="{% if live.opens_at %}{{ live.opens_at|time:'H:i' }}{% endif %}"
+                                 data-closes-at="{{ live.closes_at|default:'' }}"
+                                 data-opens-at="{{ live.opens_at|default:'' }}"
                                  data-opens-next="{{ live.opens_next|default:'' }}"
                                  class="shrink-0 text-right">
                                 {% if live.state == 'open' %}
@@ -250,21 +283,21 @@
                                         🟢 Abierto
                                     </span>
                                     <p data-semaforo-subtext class="text-[10px] font-bold text-emerald-700 mt-0.5 {% if not live.closes_at %}hidden{% endif %}">
-                                        {% if live.closes_at %}Cierra {{ live.closes_at|time:"H:i" }}{% endif %}
+                                        {% if live.closes_at %}Cierra {{ live.closes_at }}{% endif %}
                                     </p>
                                 {% elif live.state == 'closing_soon' %}
                                     <span data-semaforo-badge class="inline-flex items-center gap-1 bg-orange-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
                                         🟠 Cierra pronto
                                     </span>
                                     <p data-semaforo-subtext class="text-[10px] font-bold text-orange-700 mt-0.5 {% if not live.closes_at %}hidden{% endif %}">
-                                        {% if live.closes_at %}a las {{ live.closes_at|time:"H:i" }}{% endif %}
+                                        {% if live.closes_at %}a las {{ live.closes_at }}{% endif %}
                                     </p>
                                 {% elif live.state == 'opening_soon' %}
                                     <span data-semaforo-badge class="inline-flex items-center gap-1 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
                                         🟡 Por abrir
                                     </span>
                                     <p data-semaforo-subtext class="text-[10px] font-bold text-amber-800 mt-0.5 {% if not live.opens_at %}hidden{% endif %}">
-                                        {% if live.opens_at %}a las {{ live.opens_at|time:"H:i" }}{% endif %}
+                                        {% if live.opens_at %}a las {{ live.opens_at }}{% endif %}
                                     </p>
                                 {% else %}
                                     <span data-semaforo-badge class="inline-flex items-center gap-1 bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
@@ -397,30 +430,8 @@
         </div>
     </div>
 
-    <!-- 6. PÍLDORA PUBLICITARIA FLOTANTE INFERIOR -->
-    {% if ad_banner %}
-    <div id="floating-dir-ad" class="fixed bottom-3 inset-x-0 z-40 px-3 pointer-events-none">
-        <div class="max-w-xl mx-auto pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl px-3.5 py-2.5 shadow-xl border border-slate-700/80 flex items-center justify-between gap-2.5">
-            <a href="{{ ad_banner.target_url }}" target="_blank" rel="noopener" class="flex items-center gap-2.5 min-w-0 flex-1">
-                {% if ad_banner.image %}
-                <img src="{{ ad_banner.image.url }}" alt="{{ ad_banner.advertiser_name }}" class="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-700">
-                {% else %}
-                <span class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center text-xs font-black shrink-0">✨</span>
-                {% endif %}
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300">Destacado Barrio</span>
-                        <p class="text-xs font-extrabold text-white truncate">{{ ad_banner.advertiser_name }}</p>
-                    </div>
-                    <p class="text-[11px] text-slate-300 truncate">{{ ad_banner.title }}</p>
-                </div>
-                <span class="text-cyan-400 text-xs font-bold shrink-0">Ir ↗</span>
-            </a>
-            <button type="button" onclick="document.getElementById('floating-dir-ad').classList.add('hidden')"
-                    class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-1 shrink-0">✕</button>
-        </div>
-    </div>
-    {% endif %}
+    <!-- 6. PÍLDORA PUBLICITARIA FLOTANTE ROTATIVA CADA 2 SEGUNDOS -->
+    {% include 'partials/rotating_ad_banner.html' %}
 
     <!-- 7. SCRIPTS: UBICACIÓN AUTOMÁTICA + MODAL + RADIO 10 KM + AUTO-SLIDER -->
     <script>

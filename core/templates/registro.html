@@ -1,0 +1,192 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-cl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Registra tu Local · MarketCity</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col justify-between">
+  <!-- Header -->
+  <header class="bg-slate-900 text-white px-4 py-3 shadow-sm">
+    <div class="max-w-4xl mx-auto flex items-center justify-between">
+      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-2.5">
+        <span class="bg-white p-1 rounded-lg inline-flex">
+          <img src="{% static 'img/marketcity_icon.svg' %}" alt="MarketCity" class="w-5 h-5 object-contain">
+        </span>
+        <span class="font-extrabold tracking-wider text-base">MARKET<span class="text-cyan-400">CITY</span></span>
+      </a>
+      <a href="{% url 'panel_login' %}" class="text-xs font-bold text-cyan-300 hover:text-white">
+        ¿Ya tienes cuenta? Inicia sesión →
+      </a>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+
+      <!-- Columna Izquierda: Beneficios de ser parte de MarketCity -->
+      <aside class="lg:col-span-2 bg-slate-900 text-white rounded-3xl p-6 space-y-5 shadow-md">
+        <div class="inline-flex items-center gap-3 bg-white px-3.5 py-2 rounded-2xl">
+          <img src="{% static 'img/marketcity_icon.svg' %}" alt="MarketCity" class="w-8 h-8 object-contain">
+          <span class="font-extrabold tracking-widest text-base text-slate-900">MARKET<span class="text-sky-600">CITY</span></span>
+        </div>
+
+        <div class="space-y-2">
+          <h1 class="text-2xl font-extrabold leading-tight">
+            Digitaliza tu local y conecta con tu barrio
+          </h1>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Crea tu cuenta en menos de 2 minutos y comienza hoy con nuestro plan inicial sin costo fijo.
+          </p>
+        </div>
+
+        <ul class="space-y-3 text-xs">
+          <li class="flex items-start gap-2.5">
+            <span class="text-cyan-400 font-extrabold">✓</span>
+            <span><strong>Semáforo en Tiempo Real:</strong> Avisa a tus vecinos cuando abres, cierras o lanzas una oferta flash.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="text-cyan-400 font-extrabold">✓</span>
+            <span><strong>Carta Digital QR Imprimible:</strong> Genera códigos QR listos para tus mesas, mesón o vitrina.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="text-cyan-400 font-extrabold">✓</span>
+            <span><strong>Pedidos Directos a WhatsApp:</strong> Sin comisiones por venta. El cliente arma su pedido y te llega listo.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="text-cyan-400 font-extrabold">✓</span>
+            <span><strong>GPS Dinámico o Dirección Fija:</strong> Ideal tanto para locales establecidos como para carros food truck.</span>
+          </li>
+        </ul>
+      </aside>
+
+      <!-- Columna Derecha: Formulario de Registro -->
+      <section class="lg:col-span-3 bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm">
+        <div class="mb-5">
+          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200 mb-2">
+            Alta de Nuevo Comercio
+          </span>
+          <h2 class="text-xl font-extrabold text-slate-900">Registra tu Negocio en MarketCity</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Completa los datos de tu local y crea tus credenciales de acceso.</p>
+        </div>
+
+        {% if error_msg %}
+          <div class="mb-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+            ⚠️ {{ error_msg }}
+          </div>
+        {% endif %}
+
+        <form method="post" class="space-y-4 text-xs">
+          {% csrf_token %}
+
+          <!-- Bloque 1: Datos del Comercio -->
+          <div class="space-y-3">
+            <h3 class="font-extrabold uppercase tracking-wider text-slate-400 text-[11px] border-b border-slate-100 pb-1">
+              1. Información de tu Local o Carrito
+            </h3>
+
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Nombre Comercial del Local *</label>
+              <input type="text" name="business_name" value="{{ form_data.business_name }}" required
+                     placeholder="Ej: Cafetería El Faro / Food Truck La Ruta"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-600">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Rubro Principal *</label>
+                <select name="category_id" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+                  {% for cat in categories %}
+                    <option value="{{ cat.id }}" {% if form_data.category_id == cat.id|stringformat:"s" %}selected{% endif %}>
+                      {{ cat.icon }} {{ cat.name }}
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Modalidad Operativa *</label>
+                <select name="operation_type_id" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+                  {% for op in operation_types %}
+                    <option value="{{ op.id }}" {% if form_data.operation_type_id == op.id|stringformat:"s" %}selected{% endif %}>
+                      {{ op.name }}
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Comuna / Ciudad *</label>
+                <input type="text" name="commune" value="{{ form_data.commune }}" required
+                       placeholder="Ej: Hualpén, Concepción, Santiago"
+                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">WhatsApp para Pedidos *</label>
+                <input type="tel" name="phone_whatsapp" value="{{ form_data.phone_whatsapp }}" required
+                       placeholder="Ej: 56912345678"
+                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+              </div>
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Dirección Física o Sector Habitual</label>
+              <input type="text" name="address" value="{{ form_data.address }}"
+                     placeholder="Ej: Av. Colón 8950 (o referencia si es carrito móvil)"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+            </div>
+          </div>
+
+          <!-- Bloque 2: Datos del Locatario y Acceso -->
+          <div class="space-y-3 pt-2">
+            <h3 class="font-extrabold uppercase tracking-wider text-slate-400 text-[11px] border-b border-slate-100 pb-1">
+              2. Tus Datos de Acceso al Panel
+            </h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Tu Nombre y Apellido *</label>
+                <input type="text" name="full_name" value="{{ form_data.full_name }}" required
+                       placeholder="Ej: Camila Rojas"
+                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Correo Electrónico *</label>
+                <input type="email" name="email" value="{{ form_data.email }}" required
+                       placeholder="correo@tulocal.cl"
+                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Nombre de Usuario *</label>
+                <input type="text" name="username" value="{{ form_data.username }}" required
+                       placeholder="Sin espacios, ej: cafe_elfaro"
+                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Contraseña (mín. 6 caracteres) *</label>
+                <input type="password" name="password" required minlength="6"
+                       placeholder="••••••••"
+                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+              </div>
+            </div>
+          </div>
+
+          <button type="submit"
+                  class="w-full py-3.5 px-5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm shadow-md transition mt-2">
+            Crear mi Cuenta y Abrir mi Panel →
+          </button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  {% include 'partials/footer.html' %}
+</body>
+</html>

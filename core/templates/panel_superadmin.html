@@ -75,6 +75,9 @@
       <button type="button" @click="section = 'comercios'"
               :class="section === 'comercios' ? 'bg-sky-600 text-white' : 'bg-white text-slate-700 border border-slate-200'"
               class="px-4 py-2 rounded-xl">🏪 Comercios y Permisos</button>
+      <button type="button" @click="section = 'modulos'"
+              :class="section === 'modulos' ? 'bg-sky-600 text-white' : 'bg-white text-slate-700 border border-slate-200'"
+              class="px-4 py-2 rounded-xl">🧩 Módulos y Versiones</button>
       <button type="button" @click="section = 'banners'"
               :class="section === 'banners' ? 'bg-sky-600 text-white' : 'bg-white text-slate-700 border border-slate-200'"
               class="px-4 py-2 rounded-xl">📢 Publicidad Segmentada</button>
@@ -126,7 +129,7 @@
 
             <!-- Asignación de Plan y Overrides Capa 2 -->
             <form method="post" action="{% url 'superadmin_business_action' biz.id %}"
-                  class="pt-2.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-7 gap-2 text-[11px]">
+                  class="pt-2.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-9 gap-2 text-[11px]">
               {% csrf_token %}
               <input type="hidden" name="action" value="update_plan_overrides">
               <div class="col-span-2">
@@ -163,11 +166,27 @@
                 </select>
               </div>
               <div>
-                <label class="block font-bold text-slate-500 mb-0.5">Pedidos</label>
+                <label class="block font-bold text-slate-500 mb-0.5">Ped. Web</label>
                 <select name="admin_show_orders" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
                   <option value="inherit" {% if biz.admin_show_orders is None %}selected{% endif %}>Plan</option>
                   <option value="true" {% if biz.admin_show_orders is True %}selected{% endif %}>Sí</option>
                   <option value="false" {% if biz.admin_show_orders is False %}selected{% endif %}>No</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-500 mb-0.5">Ped. Mesas</label>
+                <select name="admin_show_table_orders" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                  <option value="inherit" {% if biz.admin_show_table_orders is None %}selected{% endif %}>Plan</option>
+                  <option value="true" {% if biz.admin_show_table_orders is True %}selected{% endif %}>Sí</option>
+                  <option value="false" {% if biz.admin_show_table_orders is False %}selected{% endif %}>No</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-500 mb-0.5">Garzones</label>
+                <select name="admin_show_waiter_panel" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                  <option value="inherit" {% if biz.admin_show_waiter_panel is None %}selected{% endif %}>Plan</option>
+                  <option value="true" {% if biz.admin_show_waiter_panel is True %}selected{% endif %}>Sí</option>
+                  <option value="false" {% if biz.admin_show_waiter_panel is False %}selected{% endif %}>No</option>
                 </select>
               </div>
               <div class="flex items-end">
@@ -181,21 +200,109 @@
       </div>
     </section>
 
-    <!-- SECCIÓN 2: PUBLICIDAD SEGMENTADA -->
+    <!-- SECCIÓN 1B: CONTROL DE MÓDULOS Y VERSIONES EN ADMINISTRACIÓN -->
+    <section x-show="section === 'modulos'" x-cloak class="space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div>
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">🧩 Registro y Control de Módulos y Versiones</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Administra qué versión corre en producción, qué módulos están consolidados, cuáles están en desarrollo y cuáles quedan planificados para el futuro.</p>
+        </div>
+
+        <form method="post" action="{% url 'superadmin_module_action' 0 %}" class="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
+          {% csrf_token %}
+          <input type="text" name="name" required placeholder="Nombre del módulo (ej. Panel Garzones)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300">
+          <input type="text" name="code" placeholder="Código (ej. waiter_panel)" class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="text" name="active_version" value="v3.4" required placeholder="Versión (ej. v3.4)" class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
+          <select name="stage" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+            {% for st_val, st_lbl in module_stages %}
+              <option value="{{ st_val }}">{{ st_lbl }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold">
+            + Registrar Módulo
+          </button>
+          <input type="text" name="notes" placeholder="Notas de versión o alcance del módulo (opcional)" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300">
+          <label class="inline-flex items-center gap-1.5 font-bold text-slate-700 px-2">
+            <input type="checkbox" name="is_enabled_globally" checked>
+            <span>Activo global</span>
+          </label>
+        </form>
+      </div>
+
+      <div class="space-y-2.5">
+        {% for mod in system_modules %}
+          <form method="post" action="{% url 'superadmin_module_action' mod.id %}"
+                class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+            {% csrf_token %}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-extrabold text-sm text-slate-900">{{ mod.name }}</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px]">{{ mod.code }}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold
+                  {% if mod.stage == 'consolidated' %}bg-emerald-100 text-emerald-800
+                  {% elif mod.stage == 'production' %}bg-sky-100 text-sky-800
+                  {% elif mod.stage == 'development' %}bg-amber-100 text-amber-800
+                  {% else %}bg-slate-100 text-slate-600{% endif %}">
+                  {{ mod.get_stage_display }}
+                </span>
+              </div>
+              {% if mod.notes %}
+                <p class="text-[11px] text-slate-500 mt-1">{{ mod.notes }}</p>
+              {% endif %}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <input type="text" name="active_version" value="{{ mod.active_version }}"
+                     class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-center">
+              <select name="stage" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+                {% for st_val, st_lbl in module_stages %}
+                  <option value="{{ st_val }}" {% if mod.stage == st_val %}selected{% endif %}>{{ st_lbl }}</option>
+                {% endfor %}
+              </select>
+              <label class="inline-flex items-center gap-1 font-bold text-slate-700">
+                <input type="checkbox" name="is_enabled_globally" {% if mod.is_enabled_globally %}checked{% endif %}>
+                <span>Activo</span>
+              </label>
+              <button type="submit" name="action" value="update" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">
+                Actualizar
+              </button>
+              <button type="submit" name="action" value="delete"
+                      onclick="return confirm('¿Eliminar este registro de módulo?');"
+                      class="px-2 py-1.5 text-rose-600 font-bold">✕</button>
+            </div>
+          </form>
+        {% empty %}
+          <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-500">
+            Aún no has registrado módulos en el control de versiones. Usa el formulario superior para catalogar tus módulos activos, en desarrollo o futuros.
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- SECCIÓN 2: PUBLICIDAD SEGMENTADA POR ESPACIO Y FORMATO DUAL 50%/50% -->
     <section x-show="section === 'banners'" x-cloak class="space-y-4">
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Nuevo Banner Publicitario</h2>
         <form method="post" action="{% url 'superadmin_banner_action' 0 %}" enctype="multipart/form-data" class="space-y-2.5 text-xs">
           {% csrf_token %}
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input type="text" name="title" required placeholder="Título del anuncio" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="url" name="target_url" required placeholder="URL de destino (https://...)" class="px-3 py-2 rounded-xl border border-slate-300">
+            <select name="slot" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              {% for sl_val, sl_lbl in banner_slots %}
+                <option value="{{ sl_val }}">{{ sl_lbl }}</option>
+              {% endfor %}
+            </select>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
             <input type="text" name="subtitle" placeholder="Subtítulo breve" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="text" name="target_commune" placeholder="Comuna objetivo (opcional)" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="datetime-local" name="valid_until" class="px-3 py-2 rounded-xl border border-slate-300">
           </div>
+          <label class="inline-flex items-center gap-2 font-bold text-slate-700">
+            <input type="checkbox" name="is_dual_split">
+            <span>Incluir en Barra Fija Dual (2 anuncios ocupando 50% horizontal cada uno)</span>
+          </label>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label class="block font-bold text-slate-500 mb-1">Mostrar solo en rubros (opcional):</label>
@@ -222,7 +329,12 @@
         {% for b in banners %}
           <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3 text-xs">
             <div>
-              <p class="font-bold text-slate-900">{{ b.title }} <span class="text-slate-400">({{ b.target_commune|default:"Todas las comunas" }})</span></p>
+              <p class="font-bold text-slate-900">
+                {{ b.title }}
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">{{ b.get_slot_display }}</span>
+                {% if b.is_dual_split %}<span class="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 text-[10px]">Dual 50%</span>{% endif %}
+                <span class="text-slate-400">({{ b.target_commune|default:"Todas las comunas" }})</span>
+              </p>
               <p class="text-slate-500">Vigente hasta: {{ b.valid_until|date:"d/m/Y H:i" }}</p>
             </div>
             <div class="flex gap-1.5">
@@ -231,7 +343,8 @@
                 <input type="hidden" name="action" value="toggle">
                 <button type="submit" class="px-2.5 py-1 rounded-lg border font-bold">{% if b.is_active %}Pausar{% else %}Activar{% endif %}</button>
               </form>
-              <form method="post" action="{% url 'superadmin_banner_action' b.id %}">
+              <form method="post" action="{% url 'superadmin_banner_action' b.id %}"
+                    onsubmit="return confirm('¿Eliminar este anuncio?');">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="delete">
                 <button type="submit" class="px-2 py-1 text-rose-600 font-bold">✕</button>
@@ -244,7 +357,6 @@
 
     <!-- SECCIÓN 3: MANTENEDORES DINÁMICOS -->
     <section x-show="section === 'mantenedores'" x-cloak class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-      <!-- Rubros -->
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
         <h3 class="font-extrabold uppercase text-slate-600">Rubros / Categorías</h3>
         <form method="post" action="{% url 'superadmin_catalog_action' %}" class="flex gap-1.5">
@@ -261,7 +373,6 @@
         </ul>
       </div>
 
-      <!-- Modalidades Operativas -->
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
         <h3 class="font-extrabold uppercase text-slate-600">Modalidades Operativas</h3>
         <form method="post" action="{% url 'superadmin_catalog_action' %}" class="space-y-2">
@@ -280,7 +391,6 @@
         </ul>
       </div>
 
-      <!-- Planes de Membresía -->
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
         <h3 class="font-extrabold uppercase text-slate-600">Planes de Membresía</h3>
         <form method="post" action="{% url 'superadmin_catalog_action' %}" class="space-y-1.5">
@@ -291,7 +401,9 @@
             <label><input type="checkbox" name="can_use_catalog" checked> Catálogo</label>
             <label><input type="checkbox" name="can_use_prices" checked> Precios</label>
             <label><input type="checkbox" name="can_use_promos" checked> Promos</label>
-            <label><input type="checkbox" name="can_use_orders" checked> Pedidos</label>
+            <label><input type="checkbox" name="can_use_orders" checked> Pedidos Web</label>
+            <label><input type="checkbox" name="allow_table_orders"> Pedidos Mesas</label>
+            <label><input type="checkbox" name="allow_waiter_panel"> Panel Garzones</label>
             <label class="col-span-2"><input type="checkbox" name="hide_ads"> Oculta Publicidad</label>
           </div>
           <button type="submit" class="w-full py-1.5 rounded-lg bg-sky-600 text-white font-bold">Crear Plan</button>
