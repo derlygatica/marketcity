@@ -1,0 +1,96 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reporte de Turno · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen p-4 sm:p-8">
+  <div class="max-w-3xl mx-auto bg-white rounded-3xl shadow-lg border border-slate-200 p-6 space-y-6">
+    <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+      <div class="flex items-start gap-3">
+        {% if platform_settings and platform_settings.logo_url %}
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+               class="h-10 w-auto object-contain rounded-lg border border-slate-200 bg-slate-50 p-1 shrink-0">
+        {% endif %}
+        <div>
+          <span class="text-[11px] font-black uppercase tracking-wider text-sky-700">
+            {{ platform_settings.site_name|default:'Market City App' }} · Cierre de Turno
+          </span>
+          <h1 class="text-xl font-black text-slate-900 mt-0.5">{{ business.name }}</h1>
+          <p class="text-xs text-slate-500">
+            Garzón: <strong>{{ request.user.first_name|default:request.user.username }}</strong> ·
+            Generado: {{ report.generated_at|date:"d/m/Y H:i" }}
+          </p>
+        </div>
+      </div>
+      <div class="flex gap-2 print:hidden">
+        <a href="{% url 'waiter_shift_report' %}?format=csv" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">
+          Descargar CSV
+        </a>
+        <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold">
+          Imprimir / Guardar PDF
+        </button>
+      </div>
+    </div>
+
+    {% if shift_closed %}
+      <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+        ✓ Tu turno fue cerrado y tu token de sesión quedó invalidado. Guarda o imprime este reporte antes de salir.
+      </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+        <div class="text-2xl font-black text-slate-900">${{ report.sales_total }}</div>
+        <div class="text-xs text-slate-500">Total Ventas ({{ report.orders_count }} cuentas)</div>
+      </div>
+      <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+        <div class="text-2xl font-black text-emerald-700">${{ report.tips_total }}</div>
+        <div class="text-xs text-emerald-800">Total Propinas Turno</div>
+      </div>
+      <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200">
+        <div class="text-2xl font-black text-sky-700">${{ report.net_sales_without_tips }}</div>
+        <div class="text-xs text-sky-800">Ventas sin Propina</div>
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">Desglose por Medio de Pago</h2>
+      <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-900 text-white">
+            <tr>
+              <th class="px-4 py-2.5">Medio de Pago</th>
+              <th class="px-4 py-2.5 text-center">Cuentas</th>
+              <th class="px-4 py-2.5 text-right">Ventas</th>
+              <th class="px-4 py-2.5 text-right">Propinas</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for row in report.payment_breakdown %}
+              <tr>
+                <td class="px-4 py-2.5 font-bold">{{ row.label }}</td>
+                <td class="px-4 py-2.5 text-center font-mono">{{ row.count }}</td>
+                <td class="px-4 py-2.5 text-right font-extrabold">${{ row.sales }}</td>
+                <td class="px-4 py-2.5 text-right font-extrabold text-emerald-700">${{ row.tips }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="pt-2 flex justify-between items-center text-xs print:hidden">
+      {% if not shift_closed %}
+        <a href="{% url 'waiter_dashboard' %}" class="font-extrabold text-sky-700 hover:underline">← Volver al Panel de Garzones</a>
+      {% else %}
+        <a href="{% url 'panel_login' %}" class="font-extrabold text-sky-700 hover:underline">Ir a Iniciar Nuevo Turno →</a>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

@@ -5,7 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Explorar Locales y Ofertas | MarketCity</title>
+    <title>Explorar Locales y Ofertas | {{ platform_settings.site_name|default:'Market City App' }}</title>
     <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -14,27 +14,22 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-900 antialiased min-h-screen relative pb-24">
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen relative pb-32">
 
-    <!-- 1. CABECERA FIJA + BARRA GLOBAL DE SESIÓN -->
     <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
         {% include 'partials/session_bar.html' with bar_max_width='max-w-5xl' %}
 
         <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-            <a href="{% url 'explore_directory' %}" class="flex items-center gap-2 shrink-0">
-                <span class="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center font-black text-sm text-white shadow">M</span>
-                <div>
-                    <span class="text-sm font-black tracking-tight text-white">MARKET<span class="text-cyan-400">CITY</span></span>
-                    <p class="text-[10px] text-slate-400 leading-none">Directorio Hiperlocal en Vivo</p>
-                </div>
-            </a>
+            {% include 'partials/site_brand.html' %}
 
             <div class="flex items-center gap-1.5 min-w-0">
                 <button type="button" onclick="openLocationModal()" id="btn-radar-gps"
-                        class="text-[11px] font-extrabold px-2.5 sm:px-3 py-1.5 rounded-full border transition flex items-center gap-1 max-w-[165px] sm:max-w-[240px]
-                        {% if has_gps %}bg-emerald-500/20 text-emerald-300 border-emerald-500/40{% else %}bg-slate-800 hover:bg-slate-700 text-cyan-400 border-slate-700{% endif %}">
+                        class="text-[11px] font-extrabold px-2.5 sm:px-3 py-1.5 rounded-full border transition flex items-center gap-1 max-w-[175px] sm:max-w-[260px]
+                        {% if selected_commune %}bg-sky-500/20 text-cyan-200 border-sky-400/40{% elif has_gps %}bg-emerald-500/20 text-emerald-300 border-emerald-500/40{% else %}bg-slate-800 hover:bg-slate-700 text-cyan-400 border-slate-700{% endif %}">
                     <span class="shrink-0">📍</span>
-                    <span id="gps-btn-label" class="truncate">{% if has_gps %}Ubicación Activa{% else %}Tu ubicación{% endif %}</span>
+                    <span id="gps-btn-label" class="truncate">
+                        {% if selected_commune %}{{ selected_commune }}{% elif selected_region %}{{ selected_region }}{% elif has_gps %}Ubicación Activa{% else %}Tu ubicación / Comuna{% endif %}
+                    </span>
                     <span class="text-[9px] opacity-75 shrink-0">▾</span>
                 </button>
                 {% if not request.user.is_authenticated %}
@@ -46,7 +41,6 @@
         </div>
     </header>
 
-    <!-- 2. BUSCADOR UNIFICADO + SLIDER DE RADIO (10 KM PREDETERMINADO) + CATEGORÍAS -->
     <section class="bg-white border-b border-slate-200">
         <div class="max-w-5xl mx-auto px-4 pt-3.5 pb-3.5">
             <form id="directory-filter-form" method="GET" action="{% url 'explore_directory' %}" class="space-y-3">
@@ -71,13 +65,12 @@
                         </button>
                     </div>
 
-                    <!-- Control Deslizante Dinámico de Radio (Predeterminado 10 km | 1..50 km + Sin límite) -->
                     <div class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 flex items-center gap-3 md:w-80 shrink-0">
                         <div class="flex-1">
                             <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-700 mb-1">
                                 <span>Radio de búsqueda</span>
                                 <span id="radius-live-label" class="text-sky-700">
-                                    {% if radius_km == 'all' %}🌎 Sin límite{% else %}📍 Hasta {{ radius_slider_val }} km{% endif %}
+                                    {% if selected_commune %}🏙️ Toda la comuna{% elif radius_km == 'all' %}🌎 Sin límite{% else %}📍 Hasta {{ radius_slider_val }} km{% endif %}
                                 </span>
                             </div>
                             <input type="range" id="radius-slider" min="1" max="51" step="1" value="{{ radius_slider_val }}"
@@ -88,7 +81,41 @@
                     </div>
                 </div>
 
-                <!-- Píldoras Rápidas: Abiertos Ahora + Rubros Dinámicos -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <div>
+                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">Región Activa</label>
+                        <select name="region" id="select-region" onchange="onRegionChange()"
+                                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+                            <option value="">Todas las regiones activas</option>
+                            {% for reg in regions_list %}
+                                <option value="{{ reg }}" {% if selected_region == reg %}selected{% endif %}>{{ reg }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">Comuna / Ciudad</label>
+                        <select name="commune" id="select-commune" onchange="form.submit()"
+                                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+                            <option value="">Todas las comunas activas</option>
+                            {% for com in available_communes %}
+                                <option value="{{ com }}" {% if selected_commune == com %}selected{% endif %}>{{ com }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="flex items-end">
+                        {% if selected_region or selected_commune %}
+                            <a href="{% url 'explore_directory' %}"
+                               class="w-full text-center py-1.5 px-3 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold">
+                                Volver a mi ubicación GPS
+                            </a>
+                        {% else %}
+                            <span class="text-[11px] text-slate-500 py-1.5">
+                                Explora comunas operativas o planifica un viaje.
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+
                 <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
                     <button type="button" onclick="toggleFiltroAbiertos()"
                             class="shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold border transition
@@ -117,44 +144,21 @@
     </section>
 
     <main class="max-w-5xl mx-auto px-4 pt-4 space-y-5">
-
-        <!-- AVISO RÁPIDO SI NO HAY UBICACIÓN ACTIVA -->
-        {% if not has_gps %}
-        <div class="bg-cyan-50 border border-cyan-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div class="text-xs text-cyan-950">
-                <p class="font-extrabold">📍 Activa tu ubicación o ingresa tu dirección</p>
-                <p class="text-[11px] text-cyan-800">Así filtraremos locales dentro de tu radio ({{ radius_slider_val }} km) y verás la distancia exacta.</p>
-            </div>
-            <button type="button" onclick="openLocationModal()"
-                    class="shrink-0 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow-sm">
-                Definir mi ubicación
-            </button>
-        </div>
-        {% endif %}
-
-        <!-- 3. SLIDER AUTOMÁTICO + SCROLL LIBRE DE OFERTAS FLASH + BOTÓN VER TODAS -->
         {% if active_promotions %}
         <section class="relative">
             <div class="flex items-center justify-between mb-2.5 gap-2">
                 <h2 class="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                    ⚡ Ofertas Flash y Rescate Cerca de Ti
+                    ⚡ Ofertas Flash y Rescate {% if selected_commune %}en {{ selected_commune }}{% else %}Cerca de Ti{% endif %}
                 </h2>
-                <div class="flex items-center gap-1.5">
-                    <a href="{% url 'flash_deals_list' %}"
-                       class="px-3 py-1 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold shadow-sm transition">
-                        Ver todas →
-                    </a>
-                    <button type="button" onclick="scrollPromoSlider(-1)" aria-label="Anterior"
-                            class="w-7 h-7 rounded-full bg-white border border-amber-300 text-amber-900 font-black text-sm flex items-center justify-center shadow-sm hover:bg-amber-50">‹</button>
-                    <button type="button" onclick="scrollPromoSlider(1)" aria-label="Siguiente"
-                            class="w-7 h-7 rounded-full bg-white border border-amber-300 text-amber-900 font-black text-sm flex items-center justify-center shadow-sm hover:bg-amber-50">›</button>
-                </div>
+                <a href="{% url 'flash_deals_list' %}?radius={{ radius_km }}{% if user_lat and user_lng %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}{% if selected_region %}&region={{ selected_region|urlencode }}{% endif %}{% if selected_commune %}&commune={{ selected_commune|urlencode }}{% endif %}"
+                   class="px-3 py-1 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold shadow-sm transition">
+                    Ver todas →
+                </a>
             </div>
 
-            <div id="promo-slider-track"
-                 class="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-1.5">
+            <div id="promo-slider-track" class="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-1.5">
                 {% for promo in active_promotions %}
-                <div class="promo-slide snap-start shrink-0 w-[85%] sm:w-72 bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-3.5 shadow-sm hover:shadow transition flex flex-col justify-between">
+                <div class="promo-slide snap-start shrink-0 w-[85%] sm:w-72 bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-3.5 shadow-sm flex flex-col justify-between">
                     <div>
                         <div class="flex items-center justify-between gap-1 mb-1">
                             <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-sky-100 text-sky-800 truncate">
@@ -165,14 +169,15 @@
                             </span>
                         </div>
                         <h3 class="font-extrabold text-sm text-slate-900 truncate">{{ promo.title }}</h3>
-                        <p class="text-[11px] font-bold text-slate-700 truncate mt-0.5">🏪 {{ promo.business.name }}</p>
-
+                        <p class="text-[11px] font-bold text-slate-700 truncate mt-0.5">🏪 {{ promo.business.name }} ({{ promo.business.commune }})</p>
+                        {% if promo.description %}
+                        <p class="text-[11px] text-slate-600 line-clamp-2 mt-1">{{ promo.description }}</p>
+                        {% endif %}
                         {% if promo.distance_label %}
                         <p class="text-[10px] font-extrabold text-cyan-800 bg-white/80 border border-amber-200 rounded-lg px-2 py-0.5 mt-1.5 inline-block">
                             📍 {{ promo.distance_label }} · 🚶 {{ promo.walk_mins }} · 🚗 {{ promo.drive_mins }}
                         </p>
                         {% endif %}
-
                         <p class="text-[10px] font-bold text-amber-900 mt-1.5">
                             ⏳ Hasta {{ promo.valid_until|date:"d/m H:i" }} hrs · Sujeta a stock
                         </p>
@@ -180,32 +185,30 @@
 
                     <div class="mt-2.5 pt-2 border-t border-amber-200/70 space-y-2">
                         <div class="flex items-baseline justify-between gap-2">
-                            <div>
-                                {% if promo.business.has_active_prices %}
-                                    <span class="text-base font-black text-emerald-700">${{ promo.promo_price }}</span>
-                                    {% if promo.original_price %}
-                                    <span class="text-[11px] text-slate-400 line-through ml-1">${{ promo.original_price }}</span>
-                                    {% endif %}
-                                {% else %}
-                                    <span class="text-xs font-extrabold text-emerald-700">Ver oferta en ficha</span>
+                            {% if promo.business.has_active_prices %}
+                                <span class="text-base font-black text-emerald-700">${{ promo.promo_price }}</span>
+                                {% if promo.original_price %}
+                                <span class="text-[11px] text-slate-400 line-through ml-1">${{ promo.original_price }}</span>
                                 {% endif %}
-                            </div>
+                            {% else %}
+                                <span class="text-xs font-extrabold text-emerald-700">Ver oferta en ficha</span>
+                            {% endif %}
                         </div>
 
                         <div class="grid grid-cols-2 gap-1.5">
                             {% if promo.business.has_active_catalog and promo.channel != 'local_only' %}
-                                <a href="{% url 'public_menu' promo.business.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                                <a href="{% url 'public_menu' promo.business.slug %}?src=web&add_promo={{ promo.id }}{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
                                    class="py-1.5 px-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-center text-[11px] font-extrabold">
-                                    🛒 Pedir
+                                    🛒 Agregar Oferta
                                 </a>
                             {% elif promo.business.phone_whatsapp %}
-                                <a href="https://wa.me/{{ promo.business.phone_whatsapp }}?text=Hola%20{{ promo.business.name|urlencode }}%2C%20vi%20la%20oferta%20%C2%AB{{ promo.title|urlencode }}%C2%BB%20en%20MarketCity."
+                                <a href="https://wa.me/{{ promo.business.phone_whatsapp }}?text=Hola%20{{ promo.business.name|urlencode }}%2C%20quiero%20pedir%20la%20oferta%20%C2%AB{{ promo.title|urlencode }}%C2%BB%20vista%20en%20Market%20City%20App."
                                    target="_blank" rel="noopener"
                                    class="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-center text-[11px] font-extrabold">
-                                    💬 Contactar
+                                    💬 Pedir WA
                                 </a>
                             {% else %}
-                                <a href="{% url 'business_profile' promo.business.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
+                                <a href="{% url 'business_profile' promo.business.slug %}?src=web"
                                    class="py-1.5 px-2 rounded-lg bg-sky-600 text-white text-center text-[11px] font-extrabold">
                                     Ver oferta
                                 </a>
@@ -222,19 +225,10 @@
         </section>
         {% endif %}
 
-        <!-- 4. LISTADO DE COMERCIOS -->
         <section class="space-y-3">
-            <div class="flex items-center justify-between">
-                <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">
-                    Comercios en tu Zona ({{ businesses|length }})
-                </h2>
-                {% if has_gps %}
-                <span class="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span> Ordenados por estado y distancia
-                </span>
-                {% endif %}
-            </div>
-
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">
+                Comercios Disponibles ({{ businesses|length }})
+            </h2>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {% for b in businesses %}
                 {% with live=b.computed_live %}
@@ -242,422 +236,77 @@
                     <div>
                         <div class="flex items-start justify-between gap-2.5">
                             <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}" class="flex items-center gap-3 min-w-0 flex-1">
-                                {% if b.logo %}
-                                <img src="{{ b.logo.url }}" alt="{{ b.name }}" class="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
-                                {% else %}
-                                <div class="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-slate-900 text-cyan-400 flex items-center justify-center font-black text-xl shrink-0">
-                                    {{ b.name|make_list|first|upper }}
-                                </div>
-                                {% endif %}
-
+                                <img src="{{ b.logo_url_or_default }}" alt="{{ b.name }}" class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
                                 <div class="min-w-0">
-                                    <div class="flex items-center gap-1.5 flex-wrap">
-                                        {% if b.is_featured %}
-                                        <span class="bg-amber-400 text-slate-950 text-[9px] font-black uppercase px-1.5 py-0.5 rounded">★ Destacado</span>
-                                        {% endif %}
-                                        <h3 class="font-black text-base text-slate-900 truncate">{{ b.name }}</h3>
-                                    </div>
-
-                                    <p class="text-xs font-bold text-sky-600 truncate">
-                                        {{ b.display_category_name }}{% if b.commune %} · {{ b.commune }}{% endif %}
-                                    </p>
-
-                                    {% if b.institutional_badge %}
-                                    <span class="block mt-1 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full w-fit">
-                                        {{ b.get_institutional_badge_display }}
-                                    </span>
-                                    {% endif %}
+                                    <h3 class="font-black text-base text-slate-900 truncate">{{ b.name }}</h3>
+                                    <p class="text-xs font-bold text-sky-600 truncate">{{ b.display_category_name }} · {{ b.commune }}</p>
                                 </div>
                             </a>
-
-                            <div data-semaforo-widget
-                                 data-dynamic="{% if b.is_dynamic_status %}1{% else %}0{% endif %}"
-                                 data-status-url="{% url 'api_check_status' b.id %}"
-                                 data-state="{{ live.state }}"
-                                 data-closes-at="{{ live.closes_at|default:'' }}"
-                                 data-opens-at="{{ live.opens_at|default:'' }}"
-                                 data-opens-next="{{ live.opens_next|default:'' }}"
-                                 class="shrink-0 text-right">
-                                {% if live.state == 'open' %}
-                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-emerald-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
-                                        🟢 Abierto
-                                    </span>
-                                    <p data-semaforo-subtext class="text-[10px] font-bold text-emerald-700 mt-0.5 {% if not live.closes_at %}hidden{% endif %}">
-                                        {% if live.closes_at %}Cierra {{ live.closes_at }}{% endif %}
-                                    </p>
-                                {% elif live.state == 'closing_soon' %}
-                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-orange-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
-                                        🟠 Cierra pronto
-                                    </span>
-                                    <p data-semaforo-subtext class="text-[10px] font-bold text-orange-700 mt-0.5 {% if not live.closes_at %}hidden{% endif %}">
-                                        {% if live.closes_at %}a las {{ live.closes_at }}{% endif %}
-                                    </p>
-                                {% elif live.state == 'opening_soon' %}
-                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
-                                        🟡 Por abrir
-                                    </span>
-                                    <p data-semaforo-subtext class="text-[10px] font-bold text-amber-800 mt-0.5 {% if not live.opens_at %}hidden{% endif %}">
-                                        {% if live.opens_at %}a las {{ live.opens_at }}{% endif %}
-                                    </p>
-                                {% else %}
-                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
-                                        🔴 Cerrado
-                                    </span>
-                                    <p data-semaforo-subtext class="text-[10px] font-semibold text-slate-400 mt-0.5 {% if not live.opens_next %}hidden{% endif %}">
-                                        {% if live.opens_next %}Abre {{ live.opens_next }}{% endif %}
-                                    </p>
-                                {% endif %}
-                            </div>
+                            <span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold {% if live.is_open %}bg-emerald-500 text-white{% else %}bg-rose-100 text-rose-800{% endif %}">
+                                {{ live.label }}
+                            </span>
                         </div>
-
                         {% if b.distance_label %}
                         <div class="mt-2.5 flex items-center gap-2 flex-wrap bg-cyan-50 border border-cyan-200 text-cyan-950 text-xs font-extrabold px-3 py-1.5 rounded-xl">
                             <span>📍 A {{ b.distance_label }}</span>
-                            <span class="text-cyan-400">·</span>
-                            <span>🚶 {{ b.walk_mins }}</span>
-                            <span class="text-cyan-400">·</span>
-                            <span>🚗 {{ b.drive_mins }}</span>
+                            <span>· 🚶 {{ b.walk_mins }}</span>
+                            <span>· 🚗 {{ b.drive_mins }}</span>
                         </div>
                         {% endif %}
-
-                        {% if b.tags_list %}
-                        <div class="mt-2 flex flex-wrap gap-1">
-                            {% for tag in b.tags_list %}
-                            <span class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold">#{{ tag }}</span>
-                            {% endfor %}
-                        </div>
-                        {% endif %}
-
-                        <div class="mt-2.5">
-                            {% if b.latitude and b.longitude %}
-                            <a href="https://www.google.com/maps/search/?api=1&query={{ b.latitude|unlocalize }},{{ b.longitude|unlocalize }}"
-                               target="_blank" rel="noopener"
-                               class="inline-flex items-center justify-between w-full bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-300 rounded-xl px-3 py-2 text-xs font-bold text-sky-700 transition group">
-                                <span class="truncate">📌 {{ b.location_reference|default:b.address|default:b.commune }}{% if b.commune %} ({{ b.commune }}){% endif %}</span>
-                                <span class="text-[11px] font-extrabold text-sky-600 shrink-0 ml-2 group-hover:underline">Abrir Mapa ↗</span>
-                            </a>
-                            {% elif b.address %}
-                            <a href="https://www.google.com/maps/search/?api=1&query={{ b.address|urlencode }},%20{{ b.commune|default:''|urlencode }}"
-                               target="_blank" rel="noopener"
-                               class="inline-flex items-center justify-between w-full bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-sky-300 rounded-xl px-3 py-2 text-xs font-bold text-sky-700 transition group">
-                                <span class="truncate">📌 {{ b.address }}{% if b.commune %} ({{ b.commune }}){% endif %}</span>
-                                <span class="text-[11px] font-extrabold text-sky-600 shrink-0 ml-2 group-hover:underline">Abrir Mapa ↗</span>
-                            </a>
-                            {% elif b.commune %}
-                            <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-600">
-                                📌 {{ b.location_reference|default:b.commune }}
-                            </div>
-                            {% endif %}
-                        </div>
                     </div>
-
                     <div class="mt-3 pt-2.5 border-t border-slate-100 flex gap-2">
-                        <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-                           class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-center font-extrabold text-xs py-2.5 px-3 rounded-xl transition">
-                            🏪 Ver Ficha
-                        </a>
+                        <a href="{% url 'business_profile' b.slug %}?src=web" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-center font-extrabold text-xs py-2.5 px-3 rounded-xl">🏪 Ver Ficha</a>
                         {% if b.has_active_catalog %}
-                        <a href="{% url 'public_menu' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-                           class="flex-1 bg-sky-600 hover:bg-sky-500 text-white text-center font-extrabold text-xs py-2.5 px-3 rounded-xl shadow-sm transition">
-                            {% if b.has_active_prices %}📋 Ver Carta QR{% else %}📋 Ver Catálogo{% endif %}
-                        </a>
-                        {% else %}
-                        <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-                           class="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-center font-extrabold text-xs py-2.5 px-3 rounded-xl shadow-sm transition">
-                            💬 Contacto y Mapa
-                        </a>
+                        <a href="{% url 'public_menu' b.slug %}?src=web" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white text-center font-extrabold text-xs py-2.5 px-3 rounded-xl">📋 Ver Carta</a>
                         {% endif %}
                     </div>
                 </article>
                 {% endwith %}
-                {% empty %}
-                <div class="md:col-span-2 bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
-                    <p class="text-base font-extrabold text-slate-800">No encontramos locales dentro de este radio</p>
-                    <p class="text-xs text-slate-500 mt-1 mb-4">Prueba deslizando el radio a una distancia mayor o mostrando todo el mapa.</p>
-                    <a href="{% url 'explore_directory' %}?radius=all{% if user_lat and user_lng %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}"
-                       class="inline-block bg-sky-600 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl">
-                        Ver todos los comercios (Sin límite)
-                    </a>
-                </div>
                 {% endfor %}
             </div>
         </section>
     </main>
 
-    <!-- 5. MODAL DE UBICACIÓN (GPS + INGRESO MANUAL CON AUTOCOMPLETADO) -->
-    <div id="location-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                    <h2 class="text-base font-black text-slate-900">📍 ¿Dónde estás ubicado?</h2>
-                    <p class="text-[11px] text-slate-500">Mostraremos comercios cercanos (radio inicial 10 km) y su distancia exacta.</p>
-                </div>
-                <button type="button" onclick="closeLocationModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
-            </div>
+    {% include 'partials/site_footer.html' %}
 
-            <button type="button" id="btn-modal-gps" onclick="activarMiRadarGPS(true)"
-                    class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-2 transition">
-                <span>📡</span>
-                <span id="modal-gps-text">Detectar mi ubicación con GPS</span>
-            </button>
-
-            <p id="modal-gps-msg" class="hidden text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></p>
-
-            <div class="relative flex items-center py-0.5">
-                <div class="flex-grow border-t border-slate-200"></div>
-                <span class="shrink mx-3 text-[10px] font-extrabold uppercase text-slate-400">O ingresa tu dirección manual</span>
-                <div class="flex-grow border-t border-slate-200"></div>
-            </div>
-
-            <div class="space-y-2">
-                <label for="manual-loc-input" class="block text-xs font-bold text-slate-700">Calle, número y comuna</label>
-                <input type="text" id="manual-loc-input" autocomplete="off"
-                       oninput="buscarDireccionUsuario(this.value)"
-                       placeholder="Ej: Av. Colón 9000, Hualpén o O'Higgins 500, Concepción"
-                       class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold focus:bg-white focus:outline-none focus:border-sky-600">
-
-                <div id="manual-loc-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-52 overflow-y-auto bg-white shadow-sm"></div>
-            </div>
-
-            {% if has_gps %}
-            <div class="pt-1 border-t border-slate-100 flex justify-end">
-                <button type="button" onclick="limpiarUbicacionUsuario()"
-                        class="text-xs font-bold text-rose-600 hover:underline">
-                    Quitar ubicación actual
-                </button>
-            </div>
-            {% endif %}
-        </div>
-    </div>
-
-    <!-- 6. PÍLDORA PUBLICITARIA FLOTANTE ROTATIVA CADA 2 SEGUNDOS -->
     {% include 'partials/rotating_ad_banner.html' %}
 
-    <!-- 7. SCRIPTS: UBICACIÓN AUTOMÁTICA + MODAL + RADIO 10 KM + AUTO-SLIDER -->
     <script>
         const form = document.getElementById('directory-filter-form');
-        const HAS_GPS_IN_URL = {{ has_gps|yesno:"true,false" }};
+        const COMMUNES_BY_REGION = {{ communes_by_region_json|safe }};
 
-        function openLocationModal(optionalMsg) {
-            const msgEl = document.getElementById('modal-gps-msg');
-            if (optionalMsg) {
-                msgEl.textContent = optionalMsg;
-                msgEl.classList.remove('hidden');
-            } else {
-                msgEl.classList.add('hidden');
-            }
-            document.getElementById('location-modal').classList.remove('hidden');
-            setTimeout(() => document.getElementById('manual-loc-input')?.focus(), 100);
-        }
-
-        function closeLocationModal() {
-            sessionStorage.setItem('mc_loc_modal_dismissed', '1');
-            document.getElementById('location-modal').classList.add('hidden');
-        }
-
-        function saveAndApplyLocation(lat, lng, label) {
-            const latStr = Number(lat).toFixed(6);
-            const lngStr = Number(lng).toFixed(6);
-            localStorage.setItem('mc_user_lat', latStr);
-            localStorage.setItem('mc_user_lng', lngStr);
-            localStorage.setItem('mc_user_loc_label', label || 'GPS Activo');
-            sessionStorage.setItem('mc_user_lat', latStr);
-            sessionStorage.setItem('mc_user_lng', lngStr);
-            sessionStorage.removeItem('mc_gps_denied');
-            sessionStorage.removeItem('mc_loc_modal_dismissed');
-
-            document.getElementById('input-user-lat').value = latStr;
-            document.getElementById('input-user-lng').value = lngStr;
+        function onRegionChange() {
+            const reg = document.getElementById('select-region').value;
+            const comSel = document.getElementById('select-commune');
+            comSel.innerHTML = '<option value="">Todas las comunas activas</option>';
+            const list = reg ? (COMMUNES_BY_REGION[reg] || []) : Object.values(COMMUNES_BY_REGION).flat();
+            [...new Set(list)].sort().forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                comSel.appendChild(opt);
+            });
             form.submit();
         }
-
-        function limpiarUbicacionUsuario() {
-            localStorage.removeItem('mc_user_lat');
-            localStorage.removeItem('mc_user_lng');
-            localStorage.removeItem('mc_user_loc_label');
-            sessionStorage.removeItem('mc_user_lat');
-            sessionStorage.removeItem('mc_user_lng');
-            sessionStorage.setItem('mc_gps_denied', '1');
-            sessionStorage.setItem('mc_loc_modal_dismissed', '1');
-
-            document.getElementById('input-user-lat').value = '';
-            document.getElementById('input-user-lng').value = '';
-            document.getElementById('input-radius').value = '10';
-            form.submit();
-        }
-
         function toggleFiltroAbiertos() {
             const inputOpen = document.getElementById('input-open');
             inputOpen.value = (inputOpen.value === '1') ? '' : '1';
             form.submit();
         }
-
         function seleccionarCategoriaUnica(cat) {
             const inputCat = document.getElementById('input-category');
             inputCat.value = (inputCat.value === cat) ? '' : cat;
             form.submit();
         }
-
         function actualizarEtiquetaRadio(val) {
             const lbl = document.getElementById('radius-live-label');
             lbl.textContent = (parseInt(val, 10) > 50) ? '🌎 Sin límite' : `📍 Hasta ${val} km`;
         }
-
         function aplicarRadioSlider(val) {
             const intVal = parseInt(val, 10);
-            const inputRadius = document.getElementById('input-radius');
-            inputRadius.value = (intVal > 50) ? 'all' : String(intVal);
-
-            const lat = document.getElementById('input-user-lat').value;
-            const lng = document.getElementById('input-user-lng').value;
-            if (intVal <= 50 && (!lat || !lng)) {
-                openLocationModal('Define tu ubicación para filtrar comercios por distancia.');
-            } else {
-                form.submit();
-            }
+            document.getElementById('input-radius').value = (intVal > 50) ? 'all' : String(intVal);
+            form.submit();
         }
-
-        function activarMiRadarGPS(fromModal) {
-            const modalText = document.getElementById('modal-gps-text');
-            if (!navigator.geolocation) {
-                openLocationModal("Tu navegador no soporta GPS. Ingresa tu dirección manualmente abajo.");
-                return;
-            }
-            if (!window.isSecureContext) {
-                openLocationModal("⚠️ El GPS automático requiere HTTPS. Ingresa tu dirección abajo para ver locales cercanos.");
-                return;
-            }
-
-            if (fromModal && modalText) modalText.textContent = "Obteniendo señal GPS...";
-
-            const onSuccess = (pos) => {
-                saveAndApplyLocation(pos.coords.latitude, pos.coords.longitude, 'GPS Activo');
-            };
-
-            const onFinalError = () => {
-                sessionStorage.setItem('mc_gps_denied', '1');
-                if (modalText) modalText.textContent = "Detectar mi ubicación con GPS";
-                if (fromModal || !sessionStorage.getItem('mc_loc_modal_dismissed')) {
-                    openLocationModal("No pudimos obtener tu GPS automáticamente. Escribe tu dirección abajo para ubicarla al instante.");
-                }
-            };
-
-            navigator.geolocation.getCurrentPosition(
-                onSuccess,
-                () => {
-                    navigator.geolocation.getCurrentPosition(
-                        onSuccess,
-                        onFinalError,
-                        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
-                    );
-                },
-                { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
-            );
-        }
-
-        let manualSearchTimer = null;
-        function buscarDireccionUsuario(rawVal) {
-            clearTimeout(manualSearchTimer);
-            const box = document.getElementById('manual-loc-suggestions');
-            const q = (rawVal || '').trim();
-            if (q.length < 3) {
-                box.classList.add('hidden');
-                box.innerHTML = '';
-                return;
-            }
-
-            box.innerHTML = '<div class="p-3 text-xs text-slate-400 font-semibold">Buscando direcciones...</div>';
-            box.classList.remove('hidden');
-
-            manualSearchTimer = setTimeout(async () => {
-                try {
-                    const res = await fetch(`{% url 'api_geocode_suggest' %}?q=${encodeURIComponent(q)}`);
-                    const data = await res.json();
-                    box.innerHTML = '';
-
-                    if (!data.results || data.results.length === 0) {
-                        box.innerHTML = '<div class="p-3 text-xs text-slate-500">Sin resultados. Prueba agregando la comuna (ej: Hualpén, Concepción).</div>';
-                        return;
-                    }
-
-                    data.results.forEach(item => {
-                        const btn = document.createElement('button');
-                        btn.type = 'button';
-                        btn.className = 'w-full text-left px-3.5 py-2.5 hover:bg-sky-50 transition block';
-                        const shortLabel = item.commune ? `${item.address}, ${item.commune}` : (item.address || item.display_name.split(',')[0]);
-                        btn.innerHTML = `
-                            <p class="text-xs font-extrabold text-slate-900">${shortLabel}</p>
-                            <p class="text-[10px] text-slate-500 truncate">${item.display_name}</p>
-                        `;
-                        btn.onclick = () => saveAndApplyLocation(item.latitude, item.longitude, shortLabel);
-                        box.appendChild(btn);
-                    });
-                } catch (e) {
-                    box.innerHTML = '<div class="p-3 text-xs text-rose-600">Error al buscar direcciones. Intenta nuevamente.</div>';
-                }
-            }, 350);
-        }
-
-        function scrollPromoSlider(direction) {
-            const track = document.getElementById('promo-slider-track');
-            if (!track) return;
-            const card = track.querySelector('.promo-slide');
-            const step = card ? (card.offsetWidth + 12) : 280;
-            const maxScroll = track.scrollWidth - track.clientWidth;
-
-            if (direction > 0 && track.scrollLeft >= maxScroll - 8) {
-                track.scrollTo({ left: 0, behavior: 'smooth' });
-            } else if (direction < 0 && track.scrollLeft <= 8) {
-                track.scrollTo({ left: maxScroll, behavior: 'smooth' });
-            } else {
-                track.scrollBy({ left: direction * step, behavior: 'smooth' });
-            }
-        }
-
-        document.addEventListener('DOMContentLoaded', function() {
-            const btnLabel = document.getElementById('gps-btn-label');
-            const savedLabel = localStorage.getItem('mc_user_loc_label');
-
-            if (HAS_GPS_IN_URL) {
-                localStorage.setItem('mc_user_lat', document.getElementById('input-user-lat').value);
-                localStorage.setItem('mc_user_lng', document.getElementById('input-user-lng').value);
-                if (btnLabel && savedLabel) btnLabel.textContent = savedLabel;
-            } else {
-                const savedLat = localStorage.getItem('mc_user_lat') || sessionStorage.getItem('mc_user_lat');
-                const savedLng = localStorage.getItem('mc_user_lng') || sessionStorage.getItem('mc_user_lng');
-                const denied = sessionStorage.getItem('mc_gps_denied');
-                const dismissed = sessionStorage.getItem('mc_loc_modal_dismissed');
-
-                if (savedLat && savedLng) {
-                    document.getElementById('input-user-lat').value = savedLat;
-                    document.getElementById('input-user-lng').value = savedLng;
-                    form.submit();
-                } else if (!denied && window.isSecureContext && navigator.geolocation) {
-                    activarMiRadarGPS(false);
-                } else if (!dismissed) {
-                    openLocationModal();
-                }
-            }
-
-            const track = document.getElementById('promo-slider-track');
-            if (track && track.querySelectorAll('.promo-slide').length > 1) {
-                let paused = false;
-                const pauseTemporarily = () => {
-                    paused = true;
-                    clearTimeout(track._resumeTimer);
-                    track._resumeTimer = setTimeout(() => { paused = false; }, 6000);
-                };
-
-                track.addEventListener('mouseenter', () => paused = true);
-                track.addEventListener('mouseleave', () => paused = false);
-                track.addEventListener('touchstart', pauseTemporarily, { passive: true });
-                track.addEventListener('wheel', pauseTemporarily, { passive: true });
-
-                setInterval(() => {
-                    if (!paused) scrollPromoSlider(1);
-                }, 4000);
-            }
-        });
     </script>
     <script src="{% static 'js/semaforo.js' %}" defer></script>
 </body>

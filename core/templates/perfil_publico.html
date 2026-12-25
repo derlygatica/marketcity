@@ -4,20 +4,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ business.name }} · MarketCity</title>
+  <title>{{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-36">
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-40">
   <!-- Barra Superior de Ecosistema -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800">
     {% include 'partials/session_bar.html' with bar_max_width='max-w-2xl' %}
-    <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between">
-      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-300 hover:text-white">
+    <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+      {% include 'partials/site_brand.html' %}
+      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-300 hover:text-white shrink-0">
         <span>←</span>
-        <span>Explorar más locales en MarketCity</span>
+        <span>Explorar locales</span>
       </a>
-      <span class="text-[11px] font-bold tracking-wider uppercase text-slate-400">MarketCity</span>
     </div>
   </header>
 
@@ -87,7 +87,7 @@
             </a>
           {% endif %}
           {% if business.phone_whatsapp %}
-            <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }}%2C%20te%20encontr%C3%A9%20en%20MarketCity"
+            <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }}%2C%20te%20encontr%C3%A9%20en%20{{ platform_settings.site_name|default:'Market City App'|urlencode }}"
                target="_blank" rel="noopener"
                onclick="sendMcTelemetry('click_whatsapp')"
                class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm text-center shadow-sm transition">
@@ -255,6 +255,8 @@
           </div>
         </section>
       {% endif %}
+
+      {% include 'partials/site_footer.html' %}
     </div>
   </main>
 
@@ -269,20 +271,16 @@
            class="flex-1 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs sm:text-sm text-center shadow-sm transition">
           📋 Ver Carta / Catálogo Digital
         </a>
-        <a href="{% url 'explore_directory' %}"
-           class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shrink-0">
-          ← Directorio
-        </a>
       {% else %}
         <a href="{% url 'explore_directory' %}"
            class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm text-center shadow-sm transition">
           🧭 Explorar otros locales
         </a>
-        <a href="{% url 'explore_directory' %}"
-           class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shrink-0">
-          ← Volver al directorio
-        </a>
       {% endif %}
+      <a href="{% url 'explore_directory' %}"
+         class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shrink-0">
+        ← Directorio
+      </a>
     </div>
   </div>
 

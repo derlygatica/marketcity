@@ -1,29 +1,44 @@
-{% load static %}
+{% load static l10n %}
 <!DOCTYPE html>
 <html lang="es-cl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Panel Locatario · MarketCity</title>
+  <title>Panel Locatario · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-24" x-data="{ tab: '{{ active_tab|default:"operacion" }}', openConfirm: false, gpsLoading: false }">
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-28"
+      x-data="{
+        tab: '{{ active_tab|default:"operacion" }}',
+        openConfirm: false,
+        gpsLoading: false,
+        showAddBusinessModal: false
+      }">
   <!-- Cabecera Multi-Local -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
-    <div class="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+    <div class="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0"></span>
+        {% if platform_settings and platform_settings.logo_url %}
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+               class="h-7 w-auto object-contain rounded shrink-0 bg-white/95 p-0.5">
+        {% else %}
+          <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0"></span>
+        {% endif %}
+        <a href="?vista=locales" title="Ver resumen de todos mis locales"
+           class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-extrabold shrink-0">
+          🏪 Mis Locales ({{ user_businesses|length }})
+        </a>
         {% if user_businesses|length > 1 %}
           <form method="post" action="{% url 'switch_active_business' %}" class="min-w-0">
             {% csrf_token %}
             <input type="hidden" name="tab" :value="tab">
             <select name="business_id" onchange="this.form.submit()"
-                    class="bg-slate-800 text-white text-xs font-extrabold rounded-lg px-2.5 py-1.5 border border-slate-700 max-w-[200px] truncate">
+                    class="bg-slate-800 text-white text-xs font-extrabold rounded-lg px-2.5 py-1.5 border border-slate-700 max-w-[190px] sm:max-w-[260px] truncate">
               {% for b in user_businesses %}
                 <option value="{{ b.id }}" {% if business and b.id == business.id %}selected{% endif %}>
-                  {{ b.name }}
+                  {{ b.name }} ({{ b.commune }})
                 </option>
               {% endfor %}
             </select>
@@ -31,8 +46,12 @@
         {% elif business %}
           <span class="font-extrabold text-sm truncate">{{ business.name }}</span>
         {% else %}
-          <span class="font-extrabold text-sm">Panel MarketCity</span>
+          <span class="font-extrabold text-sm">Panel {{ platform_settings.site_name|default:'Market City App' }}</span>
         {% endif %}
+        <button type="button" @click="showAddBusinessModal = true"
+                class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shrink-0">
+          + Nuevo Local
+        </button>
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
@@ -44,7 +63,7 @@
         {% endif %}
         {% if business %}
           <a href="{% url 'business_profile' business.slug %}" target="_blank"
-             class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold">
+             class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold hidden sm:inline-block">
             Ver Vitrina ↗
           </a>
         {% endif %}
@@ -56,33 +75,123 @@
         {% endif %}
         <form method="post" action="{% url 'user_logout' %}">
           {% csrf_token %}
-          <button type="submit" class="px-2 py-1 rounded-lg text-xs text-slate-400 hover:text-white">Salir</button>
+          <button type="submit" class="px-2 py-1 rounded-lg text-xs text-slate-400 hover:text-white font-bold">Salir</button>
         </form>
       </div>
     </div>
   </header>
 
-  {% if not business %}
-    <main class="max-w-lg mx-auto px-4 py-12 text-center">
-      <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-        <h1 class="text-lg font-extrabold text-slate-900">Aún no tienes comercios asignados</h1>
-        <p class="text-xs text-slate-600 mt-1">Contacta al equipo de MarketCity para vincular tu local o carrito.</p>
+  <main class="max-w-4xl mx-auto px-4 pt-4 space-y-4">
+    {% if messages %}
+      <div class="space-y-1.5">
+        {% for message in messages %}
+          <div class="p-3 rounded-xl {% if message.tags == 'error' %}bg-rose-50 border border-rose-200 text-rose-800{% else %}bg-sky-50 border border-sky-200 text-sky-900{% endif %} text-xs font-bold">
+            {{ message }}
+          </div>
+        {% endfor %}
       </div>
-    </main>
-  {% else %}
-    <main class="max-w-3xl mx-auto px-4 pt-4 space-y-4">
-      {% if messages %}
-        <div class="space-y-1.5">
-          {% for message in messages %}
-            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-bold">
-              {{ message }}
+    {% endif %}
+
+    <!-- =================================================================== -->
+    <!-- HUB MULTI-LOCAL CON BOTONES GRANDES Y MÉTRICAS CONSOLIDADAS         -->
+    <!-- =================================================================== -->
+    {% if show_hub or not business %}
+      <section class="space-y-4">
+        <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-md space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-black uppercase tracking-wider text-cyan-400">{{ platform_settings.site_name|default:'Market City App' }} · Resumen Multi-Local</span>
+              <h1 class="text-xl font-black mt-0.5">Tus Locales y Métricas Generales</h1>
+            </div>
+            <button type="button" @click="showAddBusinessModal = true"
+                    class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow">
+              + Registrar Nuevo Local
+            </button>
+          </div>
+
+          {% if global_owner_metrics %}
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+              <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700">
+                <div class="text-xl font-black text-cyan-400">{{ user_businesses|length }}</div>
+                <div class="text-[11px] text-slate-300">Locales Activos</div>
+              </div>
+              <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700">
+                <div class="text-xl font-black text-white">{{ global_owner_metrics.total_views }}</div>
+                <div class="text-[11px] text-slate-300">Visitas + QR Hoy</div>
+              </div>
+              <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700">
+                <div class="text-xl font-black text-amber-400">{{ global_owner_metrics.total_orders }}</div>
+                <div class="text-[11px] text-slate-300">Pedidos Hoy</div>
+              </div>
+              <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700">
+                <div class="text-xl font-black text-emerald-400">${{ global_owner_metrics.total_sales }}</div>
+                <div class="text-[11px] text-slate-300">Ventas Hoy</div>
+              </div>
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {% for card in business_cards %}
+            <form method="post" action="{% url 'switch_active_business' %}">
+              {% csrf_token %}
+              <input type="hidden" name="business_id" value="{{ card.business.id }}">
+              <input type="hidden" name="tab" value="operacion">
+              <button type="submit"
+                      class="w-full text-left bg-white hover:bg-sky-50 border-2 {% if business and business.id == card.business.id %}border-sky-600{% else %}border-slate-200{% endif %} rounded-3xl p-5 shadow-sm transition space-y-3">
+                <div class="flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <img src="{{ card.business.logo_url_or_default }}" alt="{{ card.business.name }}"
+                         class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
+                    <div class="min-w-0">
+                      <span class="text-[10px] font-black uppercase text-sky-700">Local #{{ forloop.counter }}</span>
+                      <h2 class="text-base font-black text-slate-900 truncate">{{ card.business.name }}</h2>
+                      <p class="text-xs text-slate-500 truncate">{{ card.business.address|default:card.business.commune }}</p>
+                    </div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold shrink-0
+                    {% if card.live.is_open %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+                    {{ card.live.label }}
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center text-xs">
+                  <div class="bg-slate-50 rounded-xl py-2">
+                    <span class="font-black text-slate-900 block">{{ card.views_today }}</span>
+                    <span class="text-[10px] text-slate-500">Visitas/QR</span>
+                  </div>
+                  <div class="bg-slate-50 rounded-xl py-2">
+                    <span class="font-black text-slate-900 block">{{ card.orders_today }}</span>
+                    <span class="text-[10px] text-slate-500">Pedidos Hoy</span>
+                  </div>
+                  <div class="bg-slate-50 rounded-xl py-2">
+                    <span class="font-black text-emerald-700 block">${{ card.sales_today }}</span>
+                    <span class="text-[10px] text-slate-500">Ventas Hoy</span>
+                  </div>
+                </div>
+
+                <div class="w-full py-2.5 rounded-2xl bg-sky-600 text-white text-center font-extrabold text-xs">
+                  Administrar Local →
+                </div>
+              </button>
+            </form>
+          {% empty %}
+            <div class="sm:col-span-2 bg-white border border-dashed border-slate-300 rounded-3xl p-8 text-center space-y-3">
+              <p class="text-base font-extrabold text-slate-900">Aún no tienes comercios asignados</p>
+              <p class="text-xs text-slate-600">Contacta al equipo de Market City App o registra tu primer local para validación.</p>
+              <button type="button" @click="showAddBusinessModal = true"
+                      class="px-5 py-3 rounded-2xl bg-sky-600 text-white font-extrabold text-xs">
+                + Registrar Mi Primer Local
+              </button>
             </div>
           {% endfor %}
         </div>
-      {% endif %}
+      </section>
+    {% endif %}
 
+    {% if business and not show_hub %}
       <!-- =================================================================== -->
-      <!-- PESTAÑA 1: OPERACIÓN, SEMÁFORO, GPS Y HORARIOS                      -->
+      <!-- PESTAÑA 1: OPERACIÓN, SEMÁFORO, GPS/DIRECCIÓN Y HORARIOS          -->
       <!-- =================================================================== -->
       <section x-show="tab === 'operacion'" class="space-y-4">
         <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4"
@@ -148,58 +257,120 @@
           {% endif %}
         </div>
 
-        <!-- Geolocalización Dual -->
+        <!-- Geolocalización Dual + Autocompletado Validado -->
         <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Ubicación en Mapa</h2>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Ubicación en Mapa</h2>
+            {% if business.latitude and business.longitude %}
+              <span class="text-[11px] font-bold text-emerald-700">✓ Coordenadas verificadas</span>
+            {% endif %}
+          </div>
 
-          {% if business.operation_type and business.operation_type.is_dynamic_gps %}
-            <form method="post" action="{% url 'update_location' %}" id="gpsForm" class="space-y-2.5">
-              {% csrf_token %}
-              <input type="hidden" name="mode" value="gps">
-              <input type="hidden" name="latitude" id="gpsLat">
-              <input type="hidden" name="longitude" id="gpsLng">
-              <input type="text" name="location_reference" value="{{ business.location_reference }}"
-                     placeholder="Referencia rápida (ej. Esquina Plaza, frente a farmacia)"
-                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-              <button type="button" onclick="captureLiveGPS()"
-                      class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm transition">
-                📍 Actualizar mi ubicación GPS hoy
-              </button>
-              {% if business.last_gps_update %}
-                <p class="text-[11px] text-slate-500 text-center">
-                  Última captura: {{ business.last_gps_update|date:"d/m H:i" }} ({{ business.latitude }}, {{ business.longitude }})
-                </p>
+          <form method="post" action="{% url 'update_location' %}" class="space-y-2.5">
+            {% csrf_token %}
+            <input type="hidden" name="mode" value="fixed">
+            <input type="hidden" name="address_validated" id="owner-addr-validated" value="{% if business.latitude and business.longitude %}1{% else %}0{% endif %}">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input type="text" name="address" id="owner-address" value="{{ business.address }}" autocomplete="off"
+                     oninput="buscarDireccionLocatario(this.value)" placeholder="Calle y número"
+                     class="px-3 py-2 rounded-xl border border-slate-300 text-xs">
+              <input type="text" name="commune" id="owner-commune" value="{{ business.commune }}" placeholder="Comuna"
+                     class="px-3 py-2 rounded-xl border border-slate-300 text-xs">
+            </div>
+            <div id="owner-addr-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-44 overflow-y-auto bg-white shadow-sm"></div>
+            <p id="owner-addr-status" class="text-[11px] font-bold {% if business.latitude and business.longitude %}text-emerald-700{% else %}text-amber-700{% endif %}">
+              {% if business.latitude and business.longitude %}
+                ✓ Ubicación validada ({{ business.latitude|unlocalize }}, {{ business.longitude|unlocalize }})
+              {% else %}
+                Escribe tu dirección y selecciona una sugerencia para validarla.
               {% endif %}
-            </form>
-          {% else %}
-            <form method="post" action="{% url 'update_location' %}" class="space-y-2.5">
-              {% csrf_token %}
-              <input type="hidden" name="mode" value="fixed">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="text" name="address" value="{{ business.address }}" placeholder="Calle y número"
-                       class="px-3 py-2 rounded-xl border border-slate-300 text-xs">
-                <input type="text" name="commune" value="{{ business.commune }}" placeholder="Comuna"
-                       class="px-3 py-2 rounded-xl border border-slate-300 text-xs">
-              </div>
-              <input type="text" name="location_reference" value="{{ business.location_reference }}"
-                     placeholder="Referencia para clientes"
-                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-              <div class="grid grid-cols-2 gap-2">
-                <input type="text" name="latitude" value="{{ business.latitude|default_if_none:'' }}" placeholder="Latitud (auto)"
-                       class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs">
-                <input type="text" name="longitude" value="{{ business.longitude|default_if_none:'' }}" placeholder="Longitud (auto)"
-                       class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs">
-              </div>
-              <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 text-white font-bold text-xs">
-                Guardar Dirección y Geocodificar
-              </button>
-            </form>
+            </p>
+            <input type="text" name="location_reference" value="{{ business.location_reference }}"
+                   placeholder="Referencia para clientes"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" name="latitude" id="owner-lat" value="{{ business.latitude|unlocalize|default_if_none:'' }}" placeholder="Latitud (auto)"
+                     class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs">
+              <input type="text" name="longitude" id="owner-lng" value="{{ business.longitude|unlocalize|default_if_none:'' }}" placeholder="Longitud (auto)"
+                     class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs">
+            </div>
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 text-white font-bold text-xs">
+              Guardar Dirección y Geocodificar
+            </button>
+          </form>
+
+          {% if can_use_live_gps or business.operation_type.is_dynamic_gps %}
+            <div class="pt-2.5 border-t border-slate-100">
+              <form method="post" action="{% url 'update_location' %}" id="gpsForm" class="space-y-2.5">
+                {% csrf_token %}
+                <input type="hidden" name="mode" value="gps">
+                <input type="hidden" name="latitude" id="gpsLat">
+                <input type="hidden" name="longitude" id="gpsLng">
+                <input type="text" name="location_reference" value="{{ business.location_reference }}"
+                       placeholder="Referencia rápida (ej. Esquina Plaza, frente a farmacia)"
+                       class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                <button type="button" onclick="captureLiveGPS()"
+                        class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm transition">
+                  📍 Actualizar mi ubicación GPS hoy
+                </button>
+                {% if business.last_gps_update %}
+                  <p class="text-[11px] text-slate-500 text-center">
+                    Última captura: {{ business.last_gps_update|date:"d/m H:i" }} ({{ business.latitude|unlocalize }}, {{ business.longitude|unlocalize }})
+                  </p>
+                {% endif %}
+              </form>
+            </div>
           {% endif %}
         </div>
 
-        <!-- Horarios Automáticos Semanales -->
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+        <!-- Horarios Automáticos Semanales + Copiado Rápido -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3"
+             x-data="{
+               sourceDay: '1',
+               targetDays: ['2', '3', '4', '5'],
+               copyScheduleToSelected() {
+                 const openSrc = document.querySelector(`[name='open_${this.sourceDay}']`);
+                 const closeSrc = document.querySelector(`[name='close_${this.sourceDay}']`);
+                 const closedSrc = document.querySelector(`[name='closed_${this.sourceDay}']`);
+                 if (!openSrc || !closeSrc || !closedSrc) return;
+                 this.targetDays.forEach(d => {
+                   if (d === this.sourceDay) return;
+                   const o = document.querySelector(`[name='open_${d}']`);
+                   const c = document.querySelector(`[name='close_${d}']`);
+                   const cl = document.querySelector(`[name='closed_${d}']`);
+                   if (o) o.value = openSrc.value;
+                   if (c) c.value = closeSrc.value;
+                   if (cl) cl.checked = closedSrc.checked;
+                 });
+               }
+             }">
           <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Horarios Programados</h2>
+
+          <div class="p-3 rounded-2xl bg-sky-50 border border-sky-200 space-y-2 text-xs">
+            <p class="font-extrabold text-sky-950">📋 Copiar horario a otros días</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-700 font-semibold">Copiar desde:</span>
+              <select x-model="sourceDay" class="px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white font-bold">
+                {% for item in schedules_by_day %}
+                  <option value="{{ item.day }}">{{ item.label }}</option>
+                {% endfor %}
+              </select>
+              <span class="text-slate-700 font-semibold">hacia:</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              {% for item in schedules_by_day %}
+                <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-sky-200 font-bold text-[11px] cursor-pointer">
+                  <input type="checkbox" value="{{ item.day }}" x-model="targetDays" class="rounded text-sky-600">
+                  <span>{{ item.label|slice:":3" }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            <button type="button" @click="copyScheduleToSelected()"
+                    class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs">
+              Aplicar Horario a Días Marcados
+            </button>
+          </div>
+
           <form method="post" action="{% url 'save_schedule' %}" class="space-y-3">
             {% csrf_token %}
             <div class="flex flex-wrap gap-4 text-xs font-bold text-slate-700 bg-slate-50 p-2.5 rounded-xl">
@@ -305,7 +476,6 @@
                 <input type="file" name="image" accept="image/*" class="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold">
               </div>
 
-              <!-- Alta rápida de categoría sin salir del formulario -->
               <div x-show="showNewCat" x-cloak class="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
                 <label class="block text-[11px] font-extrabold text-sky-900 mb-1">Nombre de la nueva categoría (se creará al guardar):</label>
                 <input type="text" name="new_category_name" placeholder="Ej: Promos, Bebestibles, Postres..."
@@ -331,7 +501,6 @@
               </div>
             </form>
 
-            <!-- Buscador y Listado de Productos con Miniaturas -->
             <div class="pt-4 border-t border-slate-100 space-y-3">
               <form method="get" class="flex gap-2">
                 <input type="hidden" name="tab" value="carta">
@@ -383,7 +552,6 @@
             </div>
           </div>
 
-          <!-- Categorías de Carta -->
           <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
             <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Categorías de la Carta</h3>
             <form method="post" action="{% url 'save_category' %}" class="flex gap-2">
@@ -446,7 +614,7 @@
                   <option value="all">Todas (Local y Web)</option>
                   <option value="local_only">Exclusiva en Local</option>
                   <option value="web_only">Solo Web</option>
-                  <option value="marketcity_only">Exclusiva MarketCity</option>
+                  <option value="marketcity_only">Exclusiva Market City App</option>
                 </select>
               </div>
 
@@ -471,7 +639,6 @@
                 </div>
               </div>
 
-              <!-- Calculadora Bidireccional en Números Enteros (Sin decimales, >=5 sube, <5 baja) -->
               <div class="grid grid-cols-3 gap-2">
                 <div>
                   <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Precio Normal ($)</label>
@@ -565,7 +732,7 @@
       {% endif %}
 
       <!-- =================================================================== -->
-      <!-- PESTAÑA 4: PEDIDOS DESACOPLADOS (WEB/WA + LOCAL/MESAS)               -->
+      <!-- PESTAÑA 4: PEDIDOS + TRAZABILIDAD POR GARZÓN / AUTOSERVICIO       -->
       <!-- =================================================================== -->
       {% if business.has_active_orders or business.has_active_table_orders %}
         <section x-show="tab === 'pedidos'" x-cloak class="space-y-4">
@@ -581,7 +748,7 @@
             </div>
           {% endif %}
 
-          <form method="get" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <form method="get" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
             <input type="hidden" name="tab" value="pedidos">
             <select name="order_channel" onchange="this.form.submit()" class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
               <option value="all" {% if order_channel == 'all' %}selected{% endif %}>Todos los canales</option>
@@ -589,6 +756,15 @@
               {% if business.has_active_table_orders %}
                 <option value="local_table" {% if order_channel == 'local_table' %}selected{% endif %}>#2 Local / Mesas</option>
               {% endif %}
+            </select>
+            <select name="order_waiter" onchange="this.form.submit()" class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="all" {% if order_waiter == 'all' %}selected{% endif %}>Todos los garzones</option>
+              <option value="none" {% if order_waiter == 'none' %}selected{% endif %}>Sin garzón (Autoservicio / Web)</option>
+              {% for st in staff_members %}
+                <option value="{{ st.user.id }}" {% if order_waiter == st.user.id|stringformat:'s' %}selected{% endif %}>
+                  🍽️ {{ st.user.first_name|default:st.user.username }} (@{{ st.user.username }})
+                </option>
+              {% endfor %}
             </select>
             <select name="order_status" onchange="this.form.submit()" class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
               <option value="all" {% if order_status == 'all' %}selected{% endif %}>Todos los estados</option>
@@ -614,15 +790,31 @@
               <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ editing: false }">
                 <div class="flex items-start justify-between gap-2">
                   <div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
                       <span class="font-extrabold text-sm text-slate-900">{{ order.short_code }}</span>
                       <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
                         {{ order.get_delivery_type_display }} {% if order.table_number %}(Mesa {{ order.table_number }}){% endif %}
                       </span>
+                      {% if order.waiter %}
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
+                          🍽️ Garzón: {{ order.waiter.first_name|default:order.waiter.username }} (@{{ order.waiter.username }})
+                        </span>
+                      {% else %}
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600">
+                          📱 Autoservicio / Cliente directo
+                        </span>
+                      {% endif %}
+                      {% if order.status == 'preparing' %}
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-extrabold bg-amber-50 border border-amber-300 text-amber-900"
+                              data-prep-timer="{{ order.preparing_started_at|default:order.created_at|date:'c' }}">
+                          ⏱️ En preparación...
+                        </span>
+                      {% endif %}
                     </div>
                     <p class="text-xs text-slate-600 mt-0.5">
                       {{ order.customer_name|default:"Cliente" }} · {{ order.created_at|time:"H:i" }} · {{ order.get_payment_method_display }}
-                      {% if order.change_due > 0 %}(Vuelto: ${{ order.change_due }}){% endif %}
+                      {% if order.tip_amount > 0 %} · Propina: ${{ order.tip_amount }}{% endif %}
+                      {% if order.change_due > 0 %} (Vuelto: ${{ order.change_due }}){% endif %}
                     </p>
                   </div>
 
@@ -641,8 +833,14 @@
 
                 <ul class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-xl space-y-1">
                   {% for it in order.items.all %}
-                    <li class="flex justify-between">
-                      <span><strong>{{ it.quantity }}x</strong> {{ it.product_name }}</span>
+                    <li class="flex items-center justify-between gap-2">
+                      <span class="flex items-center gap-1.5">
+                        <strong>{{ it.quantity }}x</strong> {{ it.product_name }}
+                        {% if it.is_delivered %}
+                          <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">✓ Entregado</span>
+                        {% endif %}
+                        <span class="text-[10px] text-slate-400">({{ it.created_at|time:"H:i" }})</span>
+                      </span>
                       <span>${{ it.subtotal }}</span>
                     </li>
                   {% endfor %}
@@ -733,9 +931,8 @@
           </div>
         </div>
 
-        <!-- Generador QR Imprimible (Individual o Lote por Cantidad de Mesas) -->
         <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3" x-data="{ qrTipo: 'mesa' }">
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🖨️ Kit Gráfico QR Imprimible (MarketCity Partners)</h2>
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🖨️ Kit Gráfico QR Imprimible (Market City App Partners)</h2>
           <p class="text-xs text-slate-600">En formato Mesa, indica la cantidad de mesas (ej. 10) para generar 1 QR individual por mesa con detección automática.</p>
           <form method="get" action="{% url 'printable_qr' %}" target="_blank" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <select name="tipo" x-model="qrTipo" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
@@ -755,7 +952,6 @@
           </form>
         </div>
 
-        <!-- Gestión de Personal / Garzones (si el módulo está habilitado) -->
         {% if business.can_use_waiter_panel %}
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
             <div class="flex items-center justify-between">
@@ -800,7 +996,6 @@
           </div>
         {% endif %}
 
-        <!-- Configuración del Perfil, Imágenes y Módulos -->
         <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Perfil Comercial y Módulos</h2>
@@ -819,7 +1014,7 @@
               </div>
               <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
                 <span class="block font-bold text-slate-600">Portada Actual</span>
-                <img src="{{ business.cover_url_or_default }}" alt="Portada" class="w-full h-14 rounded-xl object-cover border bg-white">
+                <img src="{{ business.cover_url_or_default }}" alt="Portada" class="w-14 h-14 rounded-xl object-cover border bg-white">
                 <input type="file" name="cover_photo" accept="image/*" class="w-full text-[11px]">
               </div>
             </div>
@@ -884,7 +1079,6 @@
               </div>
             </div>
 
-            <!-- Interruptores Capa 3: Visibilidad de Módulos (sujeto a activación administrativa) -->
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <p class="font-extrabold text-slate-700">Módulos Activos en tu Vitrina y Operación</p>
               <div class="space-y-1.5">
@@ -945,11 +1139,13 @@
           </form>
         </div>
       </section>
+
+      {% include 'partials/site_footer.html' %}
     </main>
 
     <!-- Navegación Inferior Fluida -->
     <nav class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-lg">
-      <div class="max-w-3xl mx-auto grid grid-flow-col auto-cols-fr text-center">
+      <div class="max-w-4xl mx-auto grid grid-flow-col auto-cols-fr text-center">
         <button type="button" @click="tab = 'operacion'"
                 :class="tab === 'operacion' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                 class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
@@ -989,6 +1185,87 @@
       </div>
     </nav>
   {% endif %}
+
+  <!-- Modal Registrar Nuevo Local desde Cuenta Existente -->
+  <div x-show="showAddBusinessModal" x-cloak
+       class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-base font-black text-slate-900">🏪 Registrar Nuevo Local en Market City App</h2>
+          <p class="text-[11px] text-slate-500">Pasará por validación previa antes de activarse en tu cuenta.</p>
+        </div>
+        <button type="button" @click="showAddBusinessModal = false" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+
+      <form method="post" action="{% url 'register_additional_business' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
+        {% csrf_token %}
+        <input type="hidden" name="latitude" id="addbiz-lat">
+        <input type="hidden" name="longitude" id="addbiz-lng">
+        <input type="hidden" name="address_validated" id="addbiz-addr-validated" value="0">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nombre del Nuevo Local *</label>
+            <input type="text" name="business_name" required placeholder="Ej: Sucursal Centro"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">RUT Propietario * (Módulo 11)</label>
+            <input type="text" name="owner_rut" value="{{ request.user.profile.rut|default:'' }}" required
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp *</label>
+            <input type="tel" name="phone" value="{{ request.user.profile.phone|default:'' }}" required
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Comuna *</label>
+            <input type="text" name="commune" id="addbiz-commune" value="Hualpén" required
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label class="block font-bold text-slate-700">Dirección Física del Nuevo Local * (Validada en Mapa)</label>
+          <input type="text" name="address" id="addbiz-address" required autocomplete="off"
+                 oninput="buscarDireccionNuevoLocal(this.value)"
+                 placeholder="Escribe calle y número y selecciona la sugerencia"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          <p id="addbiz-addr-status" class="text-[11px] font-bold text-amber-700">Selecciona una dirección sugerida para validarla.</p>
+          <div id="addbiz-addr-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-36 overflow-y-auto bg-white"></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <select name="category_id" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+            <option value="">-- Rubro --</option>
+            {% for cat in all_categories %}
+              <option value="{{ cat.id }}">{{ cat.icon }} {{ cat.name }}</option>
+            {% endfor %}
+          </select>
+          <select name="operation_type_id" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+            <option value="">-- Modalidad --</option>
+            {% for op in all_operation_types %}
+              <option value="{{ op.id }}">{{ op.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Documento de respaldo (opcional)</label>
+          <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="w-full text-xs">
+        </div>
+
+        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">
+          Enviar Nuevo Local a Validación
+        </button>
+      </form>
+    </div>
+  </div>
 
   <script src="{% static 'js/semaforo.js' %}"></script>
   <script>
@@ -1080,6 +1357,70 @@
       };
     }
 
+    function attachGeocodeAutocomplete(inputId, communeId, latId, lngId, validId, statusId, boxId) {
+      let timer = null;
+      return function(rawVal) {
+        const validEl = document.getElementById(validId);
+        const statusEl = document.getElementById(statusId);
+        if (validEl) validEl.value = '0';
+        if (statusEl) {
+          statusEl.textContent = 'Selecciona una dirección sugerida para validarla en el mapa.';
+          statusEl.className = 'text-[11px] font-bold text-amber-700';
+        }
+        clearTimeout(timer);
+        const box = document.getElementById(boxId);
+        const q = (rawVal || '').trim();
+        if (q.length < 3) {
+          box.classList.add('hidden');
+          box.innerHTML = '';
+          return;
+        }
+        box.innerHTML = '<div class="p-2.5 text-xs text-slate-400">Buscando en el mapa...</div>';
+        box.classList.remove('hidden');
+        timer = setTimeout(async () => {
+          try {
+            const commune = document.getElementById(communeId).value.trim();
+            const query = commune && !q.toLowerCase().includes(commune.toLowerCase()) ? `${q}, ${commune}` : q;
+            const res = await fetch(`{% url 'api_geocode_suggest' %}?q=${encodeURIComponent(query)}`);
+            const data = await res.json();
+            box.innerHTML = '';
+            if (!data.results || data.results.length === 0) {
+              box.innerHTML = '<div class="p-2.5 text-xs text-rose-600">Sin coincidencias. Verifica calle, número y comuna.</div>';
+              return;
+            }
+            data.results.forEach(item => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'w-full text-left px-3 py-2 hover:bg-sky-50 block';
+              btn.innerHTML = `<p class="text-xs font-extrabold text-slate-900">${item.address}${item.commune ? ', ' + item.commune : ''}</p><p class="text-[10px] text-slate-500 truncate">${item.display_name}</p>`;
+              btn.onclick = () => {
+                document.getElementById(inputId).value = item.address;
+                if (item.commune) document.getElementById(communeId).value = item.commune;
+                document.getElementById(latId).value = item.latitude;
+                document.getElementById(lngId).value = item.longitude;
+                if (validEl) validEl.value = '1';
+                if (statusEl) {
+                  statusEl.textContent = `✓ Dirección validada en mapa (${item.latitude}, ${item.longitude})`;
+                  statusEl.className = 'text-[11px] font-bold text-emerald-700';
+                }
+                box.classList.add('hidden');
+              };
+              box.appendChild(btn);
+            });
+          } catch (_) {
+            box.innerHTML = '<div class="p-2.5 text-xs text-rose-600">Error al consultar el mapa.</div>';
+          }
+        }, 350);
+      };
+    }
+
+    const buscarDireccionLocatario = attachGeocodeAutocomplete(
+      'owner-address', 'owner-commune', 'owner-lat', 'owner-lng', 'owner-addr-validated', 'owner-addr-status', 'owner-addr-suggestions'
+    );
+    const buscarDireccionNuevoLocal = attachGeocodeAutocomplete(
+      'addbiz-address', 'addbiz-commune', 'addbiz-lat', 'addbiz-lng', 'addbiz-addr-validated', 'addbiz-addr-status', 'addbiz-addr-suggestions'
+    );
+
     function captureLiveGPS() {
       if (!navigator.geolocation) {
         alert('Tu dispositivo no soporta GPS.');
@@ -1097,6 +1438,20 @@
         { enableHighAccuracy: true, timeout: 10000 }
       );
     }
+
+    function updateOwnerPrepTimers() {
+      document.querySelectorAll('[data-prep-timer]').forEach(el => {
+        const startedMs = Date.parse(el.getAttribute('data-prep-timer'));
+        if (!isNaN(startedMs)) {
+          const diffSec = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+          const mins = Math.floor(diffSec / 60);
+          const secs = String(diffSec % 60).padStart(2, '0');
+          el.textContent = `⏱️ Prep: ${mins}m ${secs}s`;
+        }
+      });
+    }
+    updateOwnerPrepTimers();
+    setInterval(updateOwnerPrepTimers, 1000);
   </script>
 </body>
 </html>

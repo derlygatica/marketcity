@@ -64,13 +64,14 @@ class UserProfile(models.Model):
     ROLE_CHOICES = [
         ('comerciante', 'Locatario / Comerciante'),
         ('garzon', 'Garzón / Personal de Salón'),
-        ('admin', 'Administrador MarketCity'),
+        ('admin', 'Administrador Market City App'),
         ('cliente', 'Cliente / Vecino'),
     ]
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
-    rut = models.CharField(max_length=20, blank=True)
-    phone = models.CharField(max_length=20, blank=True)
+    rut = models.CharField(max_length=20, blank=True, verbose_name='RUT Propietario / Usuario')
+    phone = models.CharField(max_length=20, blank=True, verbose_name='Teléfono')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='comerciante')
+    email_verified = models.BooleanField(default=False, verbose_name='Correo verificado')
 
     class Meta:
         verbose_name = 'Perfil de Usuario'
@@ -78,6 +79,37 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"{self.user.username} ({self.get_role_display()})"
+
+
+class TurnLoginToken(models.Model):
+    """
+    Token de inicio de sesión por correo electrónico con doble vía
+    (código de 6 dígitos + enlace directo) válido durante el turno activo
+    e invalidado inmediatamente al cerrar sesión.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='turn_login_tokens')
+    code = models.CharField(max_length=12, db_index=True)
+    link_token = models.CharField(max_length=64, unique=True, db_index=True)
+    session_key = models.CharField(max_length=64, blank=True, db_index=True)
+    is_active = models.BooleanField(default=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField()
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Token de Sesión / Turno'
+        verbose_name_plural = 'Tokens de Sesión / Turno'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.username} · {self.code} ({'Activo' if self.is_active and not self.revoked_at else 'Inactivo'})"
+
+    def revoke(self):
+        self.is_active = False
+        self.revoked_at = timezone.now()
+        self.save(update_fields=['is_active', 'revoked_at'])
 
 
 class BusinessCategory(models.Model):
@@ -142,6 +174,73 @@ class MembershipPlan(models.Model):
         return f"{self.name} (Nivel {self.tier_level})"
 
 
+class BusinessApplication(models.Model):
+    """
+    Pre-registro de nuevos locatarios y locales adicionales
+    antes de darlos de alta definitiva en Market City App.
+    """
+    STATUS_CHOICES = [
+        ('pending_email', 'Pendiente Validación Correo'),
+        ('pending_review', 'En Revisión por Administración'),
+        ('needs_info', 'Documentación Solicitada'),
+        ('approved', 'Aprobado y Dado de Alta'),
+        ('rejected', 'Rechazado'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    existing_owner = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='business_applications',
+        verbose_name='Locatario existente (si agrega nuevo local)'
+    )
+    owner_full_name = models.CharField(max_length=140, blank=True, verbose_name='Nombre Completo Propietario')
+    owner_rut = models.CharField(max_length=20, verbose_name='RUT Propietario')
+    phone = models.CharField(max_length=25, verbose_name='Teléfono / WhatsApp')
+    email = models.EmailField(verbose_name='Correo Electrónico')
+    username = models.CharField(max_length=150, blank=True, verbose_name='Usuario Solicitado')
+    password_hash = models.CharField(max_length=255, blank=True)
+
+    business_name = models.CharField(max_length=140, verbose_name='Nombre del Comercio')
+    business_rut = models.CharField(max_length=20, blank=True, verbose_name='RUT Empresa (opcional)')
+    legal_name = models.CharField(max_length=160, blank=True, verbose_name='Razón Social (opcional)')
+    category = models.ForeignKey(BusinessCategory, on_delete=models.SET_NULL, null=True, blank=True)
+    operation_type = models.ForeignKey(OperationType, on_delete=models.SET_NULL, null=True, blank=True)
+    region = models.CharField(max_length=80, default='Biobío', verbose_name='Región')
+    commune = models.CharField(max_length=80, default='Hualpén', verbose_name='Comuna')
+    address = models.CharField(max_length=220, blank=True, verbose_name='Dirección Validada')
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+
+    supporting_document = models.FileField(
+        upload_to='applications/docs/', blank=True, null=True,
+        verbose_name='Documento de Respaldo (Patente / Inicio Actividades / Foto)'
+    )
+    email_verification_code = models.CharField(max_length=12, blank=True)
+    email_verification_token = models.CharField(max_length=64, blank=True)
+    email_verified = models.BooleanField(default=False)
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending_review')
+    admin_notes = models.TextField(blank=True, verbose_name='Notas / Documentos solicitados por SuperAdmin')
+    created_business = models.OneToOneField(
+        'Business', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='source_application'
+    )
+    reviewed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='reviewed_applications'
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Pre-Registro / Postulación de Local'
+        verbose_name_plural = 'Pre-Registros / Postulaciones de Locales'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.business_name} · {self.owner_rut} ({self.get_status_display()})"
+
+
 # ==============================================================================
 # 2. ENTIDAD CENTRAL: COMERCIO (MULTI-TENANT)
 # ==============================================================================
@@ -194,6 +293,7 @@ class Business(models.Model):
     cover_photo = models.ImageField(upload_to='covers/', blank=True, null=True, verbose_name='Portada')
 
     address = models.CharField(max_length=220, blank=True, verbose_name='Dirección')
+    region = models.CharField(max_length=80, default='Biobío', verbose_name='Región')
     commune = models.CharField(max_length=80, default='Hualpén', verbose_name='Comuna')
     location_reference = models.CharField(max_length=220, blank=True, verbose_name='Referencia de ubicación')
     latitude = models.FloatField(null=True, blank=True, verbose_name='Latitud')
@@ -203,13 +303,11 @@ class Business(models.Model):
     phone_whatsapp = models.CharField(max_length=25, blank=True, verbose_name='WhatsApp (ej: 56912345678)')
     website = models.URLField(blank=True, verbose_name='Sitio web o Instagram')
 
-    # Semáforo Operativo
     current_status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='closed', verbose_name='Estado Manual')
     auto_open = models.BooleanField(default=True, verbose_name='Apertura automática según horario')
     auto_close = models.BooleanField(default=True, verbose_name='Cierre automático según horario')
     current_shift_ends_at = models.DateTimeField(null=True, blank=True, verbose_name='Cierre de turno activo')
 
-    # Modalidades de Atención, Mesas QR y Medios de Pago
     table_count = models.PositiveIntegerField(default=0, verbose_name='Cantidad de Mesas')
     table_qr_auto_register = models.BooleanField(
         default=True,
@@ -226,7 +324,6 @@ class Business(models.Model):
     accepts_card = models.BooleanField(default=True, verbose_name='Acepta Tarjeta / Redcompra')
     bank_details = models.TextField(blank=True, verbose_name='Datos de Transferencia (solo uso interno post-confirmación)')
 
-    # Capa 2: Overrides / Excepciones SuperAdmin (None = hereda del Plan)
     admin_show_catalog = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Catálogo')
     admin_show_prices = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Precios')
     admin_show_promos = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Promos')
@@ -235,7 +332,6 @@ class Business(models.Model):
     admin_show_waiter_panel = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Panel Garzones')
     admin_show_ads = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Publicidad')
 
-    # Capa 3: Preferencias del Locatario ("Perfil Vitrina" y submódulos opt-in)
     show_catalog = models.BooleanField(default=True, verbose_name='Locatario: Mostrar Catálogo')
     show_prices = models.BooleanField(default=True, verbose_name='Locatario: Mostrar Precios')
     show_promos = models.BooleanField(default=True, verbose_name='Locatario: Mostrar Promos')
@@ -243,8 +339,7 @@ class Business(models.Model):
     show_table_orders = models.BooleanField(default=False, verbose_name='Locatario: Activar Pedidos Local/Mesas')
     show_waiter_panel = models.BooleanField(default=False, verbose_name='Locatario: Activar Panel Garzones')
 
-    # Moderación y Estado General
-    is_approved = models.BooleanField(default=True, verbose_name='Aprobado por MarketCity')
+    is_approved = models.BooleanField(default=True, verbose_name='Aprobado por Market City App')
     is_featured = models.BooleanField(default=False, verbose_name='Destacado en Directorio')
     is_active = models.BooleanField(default=True, verbose_name='Comercio Activo')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -603,6 +698,10 @@ class BusinessLink(models.Model):
 
 class ProductCategory(models.Model):
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='product_categories')
+    parent = models.ForeignKey(
+        'self', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='subcategories', verbose_name='Categoría Padre (opcional)'
+    )
     name = models.CharField(max_length=80)
     order = models.PositiveSmallIntegerField(default=0)
 
@@ -612,6 +711,8 @@ class ProductCategory(models.Model):
         ordering = ['order', 'name']
 
     def __str__(self):
+        if self.parent:
+            return f"{self.business.name} · {self.parent.name} > {self.name}"
         return f"{self.business.name} · {self.name}"
 
 
@@ -663,7 +764,6 @@ class Product(models.Model):
 
 
 class ProductComponent(models.Model):
-    """Cimiento BOM / Inventario Compuesto para combos o recetas."""
     parent_product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='components')
     component_product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='used_in_combos')
     quantity = models.DecimalField(max_digits=8, decimal_places=2, default=1)
@@ -697,7 +797,7 @@ class Promotion(models.Model):
         ('all', 'Todas (Local y Web)'),
         ('local_only', 'Exclusiva en Local'),
         ('web_only', 'Solo Web'),
-        ('marketcity_only', 'Exclusiva MarketCity'),
+        ('marketcity_only', 'Exclusiva Market City App'),
     ]
 
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='promotions')
@@ -796,6 +896,7 @@ class Order(models.Model):
         ('delivery', 'Despacho a Domicilio'),
     ]
     PAYMENT_CHOICES = [
+        ('', 'Por definir al cierre'),
         ('cash', 'Efectivo'),
         ('transfer', 'Transferencia Bancaria'),
         ('card', 'Tarjeta / Redcompra'),
@@ -810,6 +911,10 @@ class Order(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     short_code = models.CharField(max_length=12, default=generate_order_code, unique=True)
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='orders')
+    waiter = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='waiter_orders', verbose_name='Garzón Responsable'
+    )
     customer = models.ForeignKey(CustomerProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
 
     customer_name = models.CharField(max_length=120, blank=True)
@@ -818,13 +923,17 @@ class Order(models.Model):
     table_number = models.CharField(max_length=20, blank=True)
     delivery_address = models.CharField(max_length=220, blank=True)
 
-    payment_method = models.CharField(max_length=20, choices=PAYMENT_CHOICES, default='cash')
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_CHOICES, blank=True, default='')
     payment_amount = models.PositiveIntegerField(default=0, verbose_name='Con cuánto paga (Efectivo)')
     change_due = models.PositiveIntegerField(default=0, verbose_name='Vuelto calculado')
+    tip_amount = models.PositiveIntegerField(default=0, verbose_name='Propina (10% opcional)')
     total_amount = models.PositiveIntegerField(default=0, verbose_name='Total Pedido (CLP)')
     is_paid = models.BooleanField(default=False, verbose_name='¿Pagado?')
+    table_closed = models.BooleanField(default=False, verbose_name='¿Mesa cerrada / liberada?')
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    preparing_started_at = models.DateTimeField(null=True, blank=True, verbose_name='Inicio preparación')
+    delivered_at = models.DateTimeField(null=True, blank=True, verbose_name='Hora entrega / cierre')
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -837,10 +946,10 @@ class Order(models.Model):
         return f"{self.short_code} · {self.business.name} (${self.total_amount})"
 
     def recalculate_totals(self):
-        total = sum(item.subtotal for item in self.items.all())
-        self.total_amount = total
-        if self.payment_method == 'cash' and self.payment_amount >= total:
-            self.change_due = self.payment_amount - total
+        subtotal_items = sum(item.subtotal for item in self.items.all())
+        self.total_amount = subtotal_items + (self.tip_amount or 0)
+        if self.payment_method == 'cash' and self.payment_amount >= self.total_amount:
+            self.change_due = self.payment_amount - self.total_amount
         else:
             self.change_due = 0
         self.save(update_fields=['total_amount', 'change_due'])
@@ -849,9 +958,14 @@ class Order(models.Model):
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
     product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
+    promotion = models.ForeignKey(Promotion, on_delete=models.SET_NULL, null=True, blank=True)
     product_name = models.CharField(max_length=140)
+    description = models.TextField(blank=True)
     unit_price = models.PositiveIntegerField(default=0)
     quantity = models.PositiveSmallIntegerField(default=1)
+    is_delivered = models.BooleanField(default=False, verbose_name='Entregado en mesa')
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = 'Ítem de Pedido'
@@ -882,6 +996,8 @@ class AdBanner(models.Model):
     cta_text = models.CharField(max_length=40, default='Conocer más', verbose_name='Texto del Botón')
     slot = models.CharField(max_length=30, choices=SLOT_CHOICES, default='any', verbose_name='Espacio en Interfaz')
     is_dual_split = models.BooleanField(default=False, verbose_name='Formato Dual 50% / 50% Horizontal')
+    is_national = models.BooleanField(default=False, verbose_name='Alcance Nacional / Venta Online')
+    target_region = models.CharField(max_length=80, blank=True, verbose_name='Región Objetivo (opcional)')
     target_commune = models.CharField(max_length=80, blank=True, verbose_name='Comuna Objetivo (vacío = todas)')
     target_categories = models.ManyToManyField(
         BusinessCategory, blank=True, related_name='targeted_ads',
@@ -946,7 +1062,7 @@ class SystemModuleVersion(models.Model):
 
     code = models.SlugField(max_length=50, unique=True, verbose_name='Código Interno')
     name = models.CharField(max_length=120, verbose_name='Nombre del Módulo')
-    active_version = models.CharField(max_length=25, default='v3.4', verbose_name='Versión Activa')
+    active_version = models.CharField(max_length=25, default='v3.5', verbose_name='Versión Activa')
     stage = models.CharField(max_length=20, choices=STAGE_CHOICES, default='production', verbose_name='Estado del Ciclo')
     is_enabled_globally = models.BooleanField(default=True, verbose_name='Habilitado en el Sistema')
     notes = models.TextField(blank=True, verbose_name='Notas de Versión / Alcance')
@@ -959,3 +1075,63 @@ class SystemModuleVersion(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.active_version} · {self.get_stage_display()})"
+
+
+# ==============================================================================
+# 7. IDENTIDAD GLOBAL DE LA PLATAFORMA (LOGO, NOMBRE Y FOOTER)
+# ==============================================================================
+
+class PlatformSettings(models.Model):
+    site_name = models.CharField(max_length=100, default='Market City App', verbose_name='Nombre de la Plataforma')
+    site_tagline = models.CharField(
+        max_length=160,
+        default='Directorio Hiperlocal en Vivo',
+        verbose_name='Subtítulo / Bajada'
+    )
+    logo = models.ImageField(upload_to='platform/', blank=True, null=True, verbose_name='Logo de la Plataforma')
+    footer_description = models.TextField(
+        blank=True,
+        default='Conectamos comercios locales, cartas digitales y ofertas en tiempo real con vecinos de tu comuna.',
+        verbose_name='Descripción en Footer'
+    )
+    support_email = models.EmailField(blank=True, default='contacto@marketcityapp.cl', verbose_name='Correo de Contacto')
+    support_whatsapp = models.CharField(max_length=25, blank=True, verbose_name='WhatsApp de Soporte (ej: 569...)')
+    instagram_url = models.URLField(blank=True, verbose_name='URL Instagram')
+    facebook_url = models.URLField(blank=True, verbose_name='URL Facebook')
+    copyright_text = models.CharField(
+        max_length=160,
+        blank=True,
+        default='© 2026 Market City App · Todos los derechos reservados.',
+        verbose_name='Texto de Copyright'
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Configuración de Plataforma'
+        verbose_name_plural = 'Configuración de Plataforma'
+
+    def __str__(self):
+        return self.site_name
+
+    def save(self, *args, **kwargs):
+        if self.logo and hasattr(self.logo, 'file') and not str(self.logo.name).endswith('.webp'):
+            compressed = compress_to_webp(self.logo, max_width=500, quality=88)
+            if compressed:
+                self.logo.save(compressed.name, compressed, save=False)
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def get_solo(cls):
+        obj = cls.objects.first()
+        if obj is None:
+            obj = cls.objects.create()
+        return obj
+
+    @property
+    def logo_url(self):
+        if self.logo:
+            try:
+                return self.logo.url
+            except Exception:
+                pass
+        return ''

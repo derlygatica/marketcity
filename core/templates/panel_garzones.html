@@ -4,140 +4,645 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Panel de Garzones · {{ business.name }} · MarketCity</title>
+  <title>Panel de Garzones · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-14">
-  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
-    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black uppercase">Garzones</span>
-        <h1 class="font-extrabold text-sm truncate">{{ business.name }}</h1>
+<body class="bg-slate-100 text-slate-900 min-h-screen pb-28" x-data="waiterPosApp()">
+  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        {% if platform_settings and platform_settings.logo_url %}
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+               class="h-8 w-auto object-contain rounded bg-white/95 p-0.5 shrink-0">
+        {% else %}
+          <span class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black uppercase shrink-0">Garzón</span>
+        {% endif %}
+        <div class="min-w-0">
+          <h1 class="font-black text-sm sm:text-base truncate">
+            {{ request.user.first_name|default:request.user.username }} · <span class="text-cyan-400">{{ business.name }}</span>
+          </h1>
+          <p class="text-[11px] text-emerald-300 font-bold flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            <span>Turno Activo{% if shift_started_at %} desde {{ shift_started_at|time:"H:i" }}{% endif %}</span>
+            <span class="text-slate-400">·</span>
+            <span id="waiter-live-clock" class="text-slate-200 font-mono"></span>
+          </p>
+        </div>
       </div>
-      <div class="flex items-center gap-2 shrink-0 text-xs">
-        <span class="text-slate-400 hidden sm:inline">{{ request.user.first_name|default:request.user.username }}</span>
+      <div class="flex items-center gap-2 shrink-0">
+        {% if request.user.is_superuser or business.owner_id == request.user.id %}
+          <a href="{% url 'owner_dashboard' %}" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-extrabold">Panel Local</a>
+        {% endif %}
         <form method="post" action="{% url 'user_logout' %}">
           {% csrf_token %}
-          <button type="submit" class="px-2.5 py-1 rounded-lg bg-slate-800 text-rose-300 font-bold">Salir</button>
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">Cerrar Turno / Salir</button>
         </form>
       </div>
     </div>
   </header>
 
-  <main class="max-w-3xl mx-auto px-4 pt-4 space-y-5">
+  <div class="max-w-5xl mx-auto px-4 flex flex-wrap items-center justify-end gap-2 pt-3">
+    <a href="{% url 'waiter_shift_report' %}" target="_blank"
+       class="px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
+      📄 Generar Reporte de Turno
+    </a>
+    <form method="post" action="{% url 'waiter_close_shift_with_report' %}"
+          onsubmit="return confirm('¿Cerrar tu turno y generar el reporte final de ventas y propinas?');">
+      {% csrf_token %}
+      <button type="submit" class="px-4 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-sm">
+        🔒 Cerrar Turno y Generar Reporte
+      </button>
+    </form>
+  </div>
+
+  <main class="max-w-5xl mx-auto px-4 pt-4 space-y-5">
     {% if messages %}
       <div class="space-y-1.5">
         {% for message in messages %}
-          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+          <div class="p-3.5 rounded-2xl {% if message.tags == 'error' %}bg-rose-50 border border-rose-200 text-rose-900{% else %}bg-emerald-50 border border-emerald-200 text-emerald-900{% endif %} text-xs font-bold">
             {{ message }}
           </div>
         {% endfor %}
       </div>
     {% endif %}
 
-    <!-- Toma Rápida de Comanda en Mesa -->
-    <section class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-      <h2 class="text-xs font-extrabold uppercase tracking-wider text-sky-700">🍽️ Nueva Comanda de Mesa</h2>
-      <form method="post" action="{% url 'waiter_create_order' %}" class="space-y-3">
-        {% csrf_token %}
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Número de Mesa</label>
-            <select name="table_number" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-extrabold">
-              <option value="">-- Seleccionar Mesa --</option>
-              {% for num in table_range %}
-                <option value="{{ num }}">Mesa {{ num }}</option>
-              {% endfor %}
-            </select>
+    <!-- Navegación Táctil Principal -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <button type="button" @click="exitAppendMode(); viewMode = 'mesas'"
+              :class="viewMode === 'mesas' ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
+              class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
+        <span class="text-xl">🪑</span>
+        <span>Mesas ({{ all_tables|length }})</span>
+      </button>
+      <button type="button" @click="exitAppendMode(); viewMode = 'carta'"
+              :class="viewMode === 'carta' && !appendOrderId ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
+              class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
+        <span class="text-xl">🍽️</span>
+        <span>Carta y Pedido</span>
+      </button>
+      <button type="button" @click="exitAppendMode(); viewMode = 'mis_pedidos'"
+              :class="viewMode === 'mis_pedidos' ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
+              class="col-span-2 sm:col-span-1 py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
+        <span class="text-xl">🧾</span>
+        <span>Mis Mesas ({{ my_orders|length }})</span>
+      </button>
+    </div>
+
+    <!-- VISTA 1: MESAS (SOLO NÚMEROS + ESTADO OCUPADA) -->
+    <section x-show="viewMode === 'mesas'" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-black uppercase text-slate-700">🪑 Selecciona o Agrega una Mesa</h2>
+          <p class="text-xs text-slate-500">Mesa libre → abre la carta. Mesa ocupada → abre directo su detalle en Mis Mesas.</p>
+        </div>
+        <div class="flex gap-2">
+          <input type="text" x-model="customTableInput" placeholder="Nueva mesa (ej: Terraza 2)"
+                 class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+          <button type="button" @click="selectCustomTable()"
+                  class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
+            + Agregar Mesa
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+        {% for tbl in all_tables %}
+          <button type="button"
+                  @click="handleTableClick('{{ tbl|escapejs }}')"
+                  :class="isOccupied('{{ tbl|escapejs }}')
+                    ? 'bg-rose-50 text-rose-900 border-rose-300 hover:bg-rose-100'
+                    : (selectedTable === '{{ tbl|escapejs }}' ? 'bg-sky-600 text-white border-sky-600 shadow' : 'bg-slate-50 hover:bg-sky-50 text-slate-900 border-slate-200')"
+                  class="py-4 px-3 rounded-2xl border-2 font-black text-sm text-center transition flex flex-col items-center gap-0.5">
+            <span>Mesa {{ tbl }}</span>
+            <span x-show="isOccupied('{{ tbl|escapejs }}')" class="text-[10px] font-extrabold text-rose-700">Ocupada · Ver</span>
+          </button>
+        {% endfor %}
+        <template x-for="extraTbl in extraTables" :key="extraTbl">
+          <button type="button"
+                  @click="handleTableClick(extraTbl)"
+                  :class="isOccupied(extraTbl)
+                    ? 'bg-rose-50 text-rose-900 border-rose-300 hover:bg-rose-100'
+                    : (selectedTable === extraTbl ? 'bg-sky-600 text-white border-sky-600 shadow' : 'bg-emerald-50 text-emerald-950 border-emerald-300')"
+                  class="py-4 px-3 rounded-2xl border-2 font-black text-sm text-center transition flex flex-col items-center gap-0.5">
+            <span>Mesa <span x-text="extraTbl"></span></span>
+            <span x-show="isOccupied(extraTbl)" class="text-[10px] font-extrabold text-rose-700">Ocupada · Ver</span>
+          </button>
+        </template>
+      </div>
+    </section>
+
+    <!-- VISTA 2: CARTA Y PEDIDO (SIRVE TANTO PARA NUEVA ORDEN COMO PARA ANEXAR A UNA MESA OCUPADA) -->
+    <section x-show="viewMode === 'carta'" x-cloak class="space-y-4">
+      <div class="rounded-3xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-2 border-2"
+           :class="appendOrderId ? 'bg-amber-50 border-amber-400' : 'bg-white border-slate-200'">
+        <div class="flex items-center gap-2 flex-wrap">
+          <template x-if="appendOrderId">
+            <span class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black">
+              ➕ Agregando a Mesa <span x-text="appendTableNumber"></span> (<span x-text="appendShortCode"></span>)
+            </span>
+          </template>
+          <template x-if="!appendOrderId">
+            <span class="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-black"
+                  x-text="selectedTable ? '🪑 Mesa ' + selectedTable : '⚠️ Sin mesa seleccionada'"></span>
+          </template>
+          <button type="button"
+                  @click="appendOrderId ? openOrderDetail(appendOrderId) : (viewMode = 'mesas')"
+                  class="text-xs font-extrabold text-slate-800 underline">
+            <span x-text="appendOrderId ? 'Volver al detalle de la mesa' : 'Cambiar mesa'"></span>
+          </button>
+        </div>
+        <div class="text-xs font-extrabold text-slate-700 flex items-center gap-3">
+          <span>Ítems: <span class="text-sky-700" x-text="totalSelectedItems()"></span></span>
+          <span>Subtotal: <span class="text-emerald-700">$<span x-text="formatCLP(totalSelectedAmount())"></span></span></span>
+        </div>
+      </div>
+
+      <!-- Buscador Tolerante + Menú de Categorías -->
+      <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+          <div class="relative flex-1">
+            <input type="text" x-model="searchQuery"
+                   placeholder="🔍 Buscar producto (ej. empanada, capuchino, completto...)"
+                   class="w-full pl-3.5 pr-20 py-3 rounded-2xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-sky-600 focus:outline-none text-sm font-semibold">
+            <button type="button" x-show="searchQuery.trim().length > 0" @click="searchQuery = ''"
+                    class="absolute right-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 text-xs font-extrabold">
+              Limpiar
+            </button>
           </div>
-          <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Nota para cocina (opcional)</label>
-            <input type="text" name="notes" placeholder="Ej: Sin mayo, término medio..."
-                   class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
-          </div>
+          <span class="text-[11px] font-bold text-slate-500 shrink-0">Tolerante a tildes y typos</span>
         </div>
 
-        <div class="divide-y divide-slate-100 max-h-96 overflow-y-auto border border-slate-200 rounded-xl px-3">
-          {% for prod in products %}
-            <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
-              <div class="min-w-0">
-                <p class="font-bold text-slate-900 truncate">{{ prod.name }}</p>
-                <p class="text-[11px] font-extrabold text-sky-600">
-                  ${% if prod.active_promo %}{{ prod.active_promo.promo_price }}{% else %}{{ prod.base_price }}{% endif %}
-                </p>
+        <div class="space-y-2">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" @click="selectedCategory = 'all'; selectedSubcategory = 'all'"
+                    :class="selectedCategory === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-800'"
+                    class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold">
+              Todas las Categorías
+            </button>
+            {% for cat in categories %}
+              {% if not cat.parent_id %}
+                <button type="button" @click="selectCategory('{{ cat.id }}')"
+                        :class="selectedCategory === '{{ cat.id }}' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-800 border border-slate-200'"
+                        class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold">
+                  {{ cat.name }}
+                </button>
+              {% endif %}
+            {% endfor %}
+          </div>
+
+          {% for cat in categories %}
+            {% if cat.subcategories.all %}
+              <div x-show="selectedCategory === '{{ cat.id }}'" x-cloak
+                   class="flex flex-wrap items-center gap-1.5 pl-2 pt-1 border-l-2 border-sky-300">
+                <button type="button" @click="selectedSubcategory = 'all'"
+                        :class="selectedSubcategory === 'all' ? 'bg-sky-100 text-sky-900 border-sky-400' : 'bg-white text-slate-600 border-slate-200'"
+                        class="px-3 py-1 rounded-xl border text-xs font-bold">
+                  Todo en {{ cat.name }}
+                </button>
+                {% for sub in cat.subcategories.all %}
+                  <button type="button" @click="selectedSubcategory = '{{ sub.id }}'"
+                          :class="selectedSubcategory === '{{ sub.id }}' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-200'"
+                          class="px-3 py-1 rounded-xl border text-xs font-bold">
+                    {{ sub.name }}
+                  </button>
+                {% endfor %}
               </div>
-              <input type="number" name="qty_{{ prod.id }}" value="0" min="0" max="50"
-                     class="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-center font-extrabold">
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+
+      <form method="post"
+            :action="appendOrderId ? appendActionUrl : '{% url 'waiter_create_order' %}'"
+            @submit="return validateBeforeSubmit($event)"
+            class="space-y-5">
+        {% csrf_token %}
+        <input type="hidden" name="table_number" :value="selectedTable">
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {% for prod in products %}
+            {% with unit_price=prod.active_promo.promo_price|default:prod.base_price %}
+            <div x-show="matchesProduct({{ prod.id }})"
+                 class="bg-white border border-slate-200 rounded-3xl p-4 shadow-sm flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0 flex-1">
+                <img src="{{ prod.image_url_or_default }}" alt="{{ prod.name }}"
+                     class="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0 bg-slate-50">
+                <div class="min-w-0">
+                  <h3 class="font-black text-sm text-slate-900 leading-snug">{{ prod.name }}</h3>
+                  {% if prod.description %}
+                    <p class="text-[11px] text-slate-500 line-clamp-2 mt-0.5">{{ prod.description }}</p>
+                  {% endif %}
+                  <p class="text-sm font-black text-sky-700 mt-1">${{ unit_price }}</p>
+                </div>
+              </div>
+
+              <div class="shrink-0 flex flex-col items-end gap-1.5">
+                <input type="hidden" :name="(appendOrderId ? 'add_qty_' : 'qty_') + '{{ prod.id }}'" :value="getQty({{ prod.id }})">
+                <div class="grid grid-cols-3 gap-1">
+                  {% for n in "123456" %}
+                    <button type="button"
+                            @click="toggleCircleQty({{ prod.id }}, {{ n }})"
+                            :class="getQty({{ prod.id }}) === {{ n }} ? 'bg-sky-600 text-white border-sky-600 scale-105' : 'bg-slate-100 hover:bg-sky-100 text-slate-800 border-slate-300'"
+                            class="w-8 h-8 rounded-full border font-black text-xs flex items-center justify-center transition">
+                      {{ n }}
+                    </button>
+                  {% endfor %}
+                </div>
+                <div class="flex items-center gap-1.5 pt-0.5">
+                  <button type="button" @click="stepQty({{ prod.id }}, -1)" class="w-8 h-8 rounded-xl bg-slate-200 font-black">−</button>
+                  <span class="min-w-[2.2rem] text-center px-2 py-1 rounded-xl bg-slate-50 border border-slate-300 font-mono font-black text-xs" x-text="getQty({{ prod.id }})"></span>
+                  <button type="button" @click="stepQty({{ prod.id }}, 1)" class="w-8 h-8 rounded-xl bg-sky-600 text-white font-black">+</button>
+                </div>
+              </div>
             </div>
-          {% empty %}
-            <p class="py-6 text-center text-xs text-slate-500">No hay productos disponibles en carta.</p>
+            {% endwith %}
           {% endfor %}
         </div>
 
-        <button type="submit" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm">
-          Enviar Comanda a Cocina
-        </button>
+        <!-- Lista de Verificación -->
+        <div class="bg-white border-2 border-slate-900 rounded-3xl p-4 sm:p-5 shadow-md space-y-3">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <h2 class="text-sm font-black uppercase text-slate-900">
+              📋 <span x-text="appendOrderId ? 'Ítems Nuevos a Anexar' : 'Verificación del Pedido'"></span>
+            </h2>
+            <button type="button" x-show="selectedEntries().length > 0" @click="clearOrder()" class="text-xs font-extrabold text-rose-600 hover:underline">
+              Limpiar todo
+            </button>
+          </div>
+
+          <div x-show="selectedEntries().length > 0" class="divide-y divide-slate-100 bg-slate-50 rounded-2xl border border-slate-200 px-3.5">
+            <template x-for="entry in selectedEntries()" :key="entry.id">
+              <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+                <div class="min-w-0">
+                  <p class="font-black text-slate-900 truncate" x-text="entry.name"></p>
+                  <p class="text-[11px] text-slate-500">$<span x-text="formatCLP(entry.price)"></span> c/u</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" @click="stepQty(entry.id, -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-black">−</button>
+                  <span class="font-mono font-black w-6 text-center" x-text="entry.qty"></span>
+                  <button type="button" @click="stepQty(entry.id, 1)" class="w-7 h-7 rounded-lg bg-sky-600 text-white font-black">+</button>
+                  <span class="font-extrabold text-slate-900 w-20 text-right">$<span x-text="formatCLP(entry.qty * entry.price)"></span></span>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="flex items-center justify-between text-sm font-black text-slate-900">
+            <span>Total a enviar:</span>
+            <span class="text-lg text-emerald-700">$<span x-text="formatCLP(totalSelectedAmount())"></span></span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input type="text" name="notes" placeholder="Nota para cocina (opcional)..." class="px-4 py-3 rounded-2xl border border-slate-300 text-xs font-semibold">
+            <select x-show="!appendOrderId" name="payment_method" class="px-4 py-3 rounded-2xl border border-slate-300 bg-white text-xs font-bold">
+              <option value="">Medio de pago (opcional · definir al cierre)</option>
+              <option value="cash">💵 Efectivo</option>
+              <option value="card">💳 Tarjeta / Redcompra</option>
+              <option value="transfer">🏦 Transferencia</option>
+            </select>
+          </div>
+
+          <button type="submit"
+                  class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm sm:text-base shadow-md transition">
+            <span x-text="appendOrderId ? '➕ Anexar a Mesa ' + appendTableNumber : '🚀 Registrar y Enviar Comanda'"></span>
+          </button>
+        </div>
       </form>
     </section>
 
-    <!-- Comandas Activas en Salón -->
-    <section class="space-y-2.5">
-      <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🧾 Pedidos en Curso Hoy ({{ active_orders|length }})</h2>
-      {% for order in active_orders %}
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <span class="font-extrabold text-sm text-slate-900">{{ order.short_code }}</span>
-              {% if order.table_number %}
-                <span class="ml-1.5 px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-extrabold">
-                  Mesa {{ order.table_number }}
-                </span>
-              {% endif %}
-              <p class="text-[11px] text-slate-500 mt-0.5">{{ order.created_at|time:"H:i" }} · Total: ${{ order.total_amount }}</p>
-            </div>
-            <span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-amber-100 text-amber-800">
-              {{ order.get_status_display }}
-            </span>
-          </div>
-
-          <ul class="text-xs bg-slate-50 p-2.5 rounded-xl space-y-1">
-            {% for it in order.items.all %}
-              <li class="flex justify-between">
-                <span><strong>{{ it.quantity }}x</strong> {{ it.product_name }}</span>
-                <span>${{ it.subtotal }}</span>
-              </li>
-            {% endfor %}
-            {% if order.notes %}
-              <li class="pt-1 border-t border-slate-200 text-slate-500 italic">Nota: {{ order.notes }}</li>
-            {% endif %}
-          </ul>
-
-          <div class="flex gap-2 pt-1">
-            {% if order.status == 'pending' %}
-              <form method="post" action="{% url 'waiter_update_order_status' order.id %}" class="flex-1">
-                {% csrf_token %}
-                <input type="hidden" name="status" value="preparing">
-                <button type="submit" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">
-                  Pasar a Preparación
-                </button>
-              </form>
-            {% endif %}
-            <form method="post" action="{% url 'waiter_update_order_status' order.id %}" class="flex-1">
-              {% csrf_token %}
-              <input type="hidden" name="status" value="ready">
-              <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 text-white font-extrabold text-xs">
-                ✓ Marcar Entregado
-              </button>
-            </form>
-          </div>
+    <!-- VISTA 3: MIS MESAS (LISTA COMPACTA POR NÚMERO; DESPLIEGA SOLO LA SELECCIONADA) -->
+    <section x-show="viewMode === 'mis_pedidos'" x-cloak class="space-y-4">
+      <div class="bg-slate-900 text-white rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <span class="font-black uppercase tracking-wider text-cyan-400">📊 Acumulado del Día</span>
+        <div class="flex flex-wrap gap-4 font-extrabold">
+          <span>Cuentas cerradas: <strong class="text-white">{{ waiter_day_summary.orders_count }}</strong></span>
+          <span>Ventas: <strong class="text-emerald-400">${{ waiter_day_summary.sales_total }}</strong></span>
+          <span>Propinas: <strong class="text-amber-300">${{ waiter_day_summary.tips_total }}</strong></span>
         </div>
-      {% empty %}
-        <div class="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
-          No hay pedidos pendientes o en preparación en este turno.
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        {% for order in my_orders %}
+          <button type="button"
+                  @click="expandedOrderId = (expandedOrderId === '{{ order.id }}' ? '' : '{{ order.id }}')"
+                  :class="expandedOrderId === '{{ order.id }}' ? 'bg-sky-600 text-white border-sky-600 shadow' : 'bg-white hover:bg-sky-50 text-slate-900 border-slate-200'"
+                  class="p-3.5 rounded-2xl border-2 text-left transition">
+            <div class="flex items-center justify-between">
+              <span class="font-black text-sm">Mesa {{ order.table_number }}</span>
+              <span class="text-[10px] font-extrabold opacity-80">{{ order.short_code }}</span>
+            </div>
+            <div class="text-xs font-extrabold mt-1">${{ order.items_subtotal }} · {{ order.get_status_display }}</div>
+          </button>
+        {% endfor %}
+      </div>
+
+      {% for order in my_orders %}
+        <div x-show="expandedOrderId === '{{ order.id }}'" x-cloak
+             class="bg-white border-2 border-sky-500 rounded-3xl p-4 sm:p-5 shadow-md space-y-3"
+             x-data="{
+               subtotal: {{ order.items_subtotal }},
+               suggestedTip: {{ order.tip_10_suggested }},
+               useSuggested: true,
+               customTip: '',
+               paymentMethod: '{{ order.payment_method|default:"cash" }}',
+               cashReceived: '',
+               get tipAmount() {
+                 const c = parseInt(this.customTip, 10);
+                 if (!isNaN(c) && c > 0) return c;
+                 return this.useSuggested ? this.suggestedTip : 0;
+               },
+               get grandTotal() { return this.subtotal + this.tipAmount; },
+               get changeDue() {
+                 if (this.paymentMethod !== 'cash') return 0;
+                 const paid = parseInt(this.cashReceived, 10);
+                 return (!isNaN(paid) && paid >= this.grandTotal) ? (paid - this.grandTotal) : 0;
+               }
+             }">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="font-black text-base">{{ order.short_code }} · Mesa {{ order.table_number }}</span>
+              {% if order.status == 'preparing' %}
+                <span class="ml-2 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-extrabold"
+                      data-prep-timer="{{ order.preparing_started_at|default:order.created_at|date:'c' }}">⏱️ En preparación...</span>
+              {% endif %}
+            </div>
+            <button type="button" @click="expandedOrderId = ''" class="text-xs font-bold text-slate-400 hover:text-slate-700">Cerrar ✕</button>
+          </div>
+
+          <form method="post" action="{% url 'waiter_edit_order' order.id %}" class="space-y-2">
+            {% csrf_token %}
+            <ul class="text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-1.5">
+              {% for it in order.items.all %}
+                <li class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    {% if it.is_delivered %}
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black">✓ Entregado</span>
+                    {% else %}
+                      <label class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded cursor-pointer">
+                        <input type="checkbox" name="deliver_{{ it.id }}">
+                        <span>Entregar</span>
+                      </label>
+                    {% endif %}
+                    <span><strong>{{ it.quantity }}x</strong> {{ it.product_name }}</span>
+                  </div>
+                  <span class="font-bold">${{ it.subtotal }}</span>
+                </li>
+              {% endfor %}
+            </ul>
+
+            <div class="flex flex-wrap gap-2">
+              <button type="button"
+                      @click="startAppendToOrder('{{ order.id }}', '{{ order.table_number|escapejs }}', '{{ order.short_code|escapejs }}', '{% url 'waiter_edit_order' order.id %}')"
+                      class="flex-1 py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs">
+                ➕ Agregar Ítems desde la Carta
+              </button>
+              <button type="submit"
+                      class="py-2.5 px-4 rounded-xl bg-slate-900 text-white font-extrabold text-xs">
+                Guardar Entregas
+              </button>
+            </div>
+          </form>
+
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-1">
+            <div class="flex justify-between text-slate-600"><span>Neto (sin IVA):</span><span>${{ order.net_amount }}</span></div>
+            <div class="flex justify-between text-slate-600"><span>IVA (19%):</span><span>${{ order.iva_amount }}</span></div>
+            <div class="flex justify-between font-bold text-slate-800"><span>Subtotal ítems:</span><span>${{ order.items_subtotal }}</span></div>
+            <div class="flex justify-between font-extrabold text-emerald-700"><span>Propina calculada:</span><span>$<span x-text="tipAmount.toLocaleString('es-CL')"></span></span></div>
+            <div class="flex justify-between font-black text-sm text-slate-900 pt-1 border-t border-slate-200"><span>Total general:</span><span>$<span x-text="grandTotal.toLocaleString('es-CL')"></span></span></div>
+          </div>
+
+          <form method="post" action="{% url 'waiter_checkout_order' order.id %}" class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5 text-xs">
+            {% csrf_token %}
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="inline-flex items-center gap-2 font-extrabold text-emerald-950">
+                <input type="checkbox" name="use_suggested_tip" x-model="useSuggested" @change="if (useSuggested) customTip = ''">
+                <span>Propina sugerida 10% (${{ order.tip_10_suggested }})</span>
+              </label>
+              <input type="number" min="0" name="custom_tip_amount" x-model="customTip"
+                     @input="if (customTip) useSuggested = false"
+                     placeholder="Otro monto propina ($)"
+                     class="w-40 px-3 py-1.5 rounded-xl border border-emerald-300 bg-white font-bold">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select name="payment_method" x-model="paymentMethod" required class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                <option value="cash">💵 Efectivo</option>
+                <option value="card">💳 Tarjeta / Redcompra</option>
+                <option value="transfer">🏦 Transferencia</option>
+              </select>
+              <input x-show="paymentMethod === 'cash'" type="number" min="0" name="payment_amount" x-model="cashReceived"
+                     placeholder="Monto recibido en efectivo ($)"
+                     class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+            </div>
+
+            <p x-show="paymentMethod === 'cash'" class="text-xs font-black text-slate-900">
+              Vuelto / cambio: $<span x-text="changeDue.toLocaleString('es-CL')"></span>
+            </p>
+
+            <div class="flex items-center justify-between gap-2">
+              <label class="inline-flex items-center gap-2 font-extrabold text-slate-800">
+                <input type="checkbox" name="release_table" checked>
+                <span>Liberar mesa al cobrar</span>
+              </label>
+              <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black">
+                Confirmar Pago y Cerrar
+              </button>
+            </div>
+          </form>
         </div>
       {% endfor %}
     </section>
+
+    {% include 'partials/site_footer.html' %}
   </main>
+
+  <script>
+    const WAITER_PRODUCTS = {
+      {% for prod in products %}
+        {{ prod.id }}: {
+          id: {{ prod.id }},
+          name: "{{ prod.name|escapejs }}",
+          description: "{{ prod.description|escapejs }}",
+          categoryId: "{{ prod.category_id|default:'' }}",
+          parentCategoryId: "{{ prod.category.parent_id|default:'' }}",
+          categoryName: "{{ prod.category.name|default:''|escapejs }}",
+          price: {{ prod.active_promo.promo_price|default:prod.base_price }}
+        }{% if not forloop.last %},{% endif %}
+      {% endfor %}
+    };
+
+    function normalizeSearchText(str) {
+      return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function levenshteinDistance(a, b) {
+      const m = a.length, n = b.length;
+      if (!m) return n; if (!n) return m;
+      const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
+      for (let j = 1; j <= n; j++) dp[0][j] = j;
+      for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+        const c = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + c);
+      }
+      return dp[m][n];
+    }
+    function bigramSimilarity(a, b) {
+      if (a.length < 2 || b.length < 2) return 0;
+      const bg = s => { const set = new Set(); for (let i = 0; i < s.length - 1; i++) set.add(s.slice(i, i + 2)); return set; };
+      const sa = bg(a), sb = bg(b); let inter = 0;
+      sa.forEach(g => { if (sb.has(g)) inter++; });
+      return (2 * inter) / (sa.size + sb.size);
+    }
+    function fuzzyTokenMatches(token, words, fullNorm) {
+      if (fullNorm.includes(token)) return true;
+      const maxEdits = token.length >= 7 ? 2 : (token.length >= 4 ? 1 : 0);
+      for (const w of words) {
+        if (w.includes(token) || token.includes(w)) return true;
+        if (maxEdits > 0 && Math.abs(w.length - token.length) <= maxEdits && levenshteinDistance(token, w) <= maxEdits) return true;
+        if (token.length >= 4 && w.length >= 4 && bigramSimilarity(token, w) >= 0.55) return true;
+      }
+      return false;
+    }
+
+    function waiterPosApp() {
+      const params = new URLSearchParams(window.location.search);
+      const focusOrder = params.get('focus_order') || '';
+      return {
+        viewMode: focusOrder ? 'mis_pedidos' : 'mesas',
+        expandedOrderId: focusOrder,
+        selectedTable: '',
+        customTableInput: '',
+        extraTables: [],
+        occupiedTables: {{ occupied_tables_json|default:'{}'|safe }},
+        selectedCategory: 'all',
+        selectedSubcategory: 'all',
+        searchQuery: '',
+        quantities: {},
+        appendOrderId: '',
+        appendTableNumber: '',
+        appendShortCode: '',
+        appendActionUrl: '',
+        isOccupied(tbl) {
+          return Object.prototype.hasOwnProperty.call(this.occupiedTables, String(tbl));
+        },
+        handleTableClick(tbl) {
+          const key = String(tbl);
+          if (this.isOccupied(key)) {
+            const info = this.occupiedTables[key];
+            this.exitAppendMode();
+            this.expandedOrderId = info.order_id;
+            this.viewMode = 'mis_pedidos';
+            return;
+          }
+          this.exitAppendMode();
+          this.selectedTable = key;
+          this.viewMode = 'carta';
+        },
+        openOrderDetail(orderId) {
+          this.exitAppendMode();
+          this.expandedOrderId = String(orderId);
+          this.viewMode = 'mis_pedidos';
+        },
+        startAppendToOrder(orderId, tableNum, shortCode, actionUrl) {
+          this.quantities = {};
+          this.appendOrderId = String(orderId);
+          this.appendTableNumber = String(tableNum);
+          this.appendShortCode = String(shortCode);
+          this.appendActionUrl = actionUrl;
+          this.viewMode = 'carta';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        exitAppendMode() {
+          this.appendOrderId = '';
+          this.appendTableNumber = '';
+          this.appendShortCode = '';
+          this.appendActionUrl = '';
+        },
+        selectCategory(catId) {
+          this.selectedCategory = catId;
+          this.selectedSubcategory = 'all';
+        },
+        matchesProduct(prodId) {
+          const prod = WAITER_PRODUCTS[prodId];
+          if (!prod) return true;
+          if (this.selectedCategory !== 'all') {
+            if (this.selectedSubcategory !== 'all') {
+              if (prod.categoryId !== this.selectedSubcategory) return false;
+            } else if (prod.categoryId !== this.selectedCategory && prod.parentCategoryId !== this.selectedCategory) {
+              return false;
+            }
+          }
+          const normQuery = normalizeSearchText(this.searchQuery);
+          if (!normQuery) return true;
+          const tokens = normQuery.split(' ').filter(Boolean);
+          const fullNorm = normalizeSearchText(`${prod.name} ${prod.categoryName} ${prod.description}`);
+          const words = fullNorm.split(' ').filter(Boolean);
+          return tokens.every(tok => fuzzyTokenMatches(tok, words, fullNorm));
+        },
+        getQty(prodId) { return Number(this.quantities[prodId] || 0); },
+        selectCustomTable() {
+          const val = (this.customTableInput || '').trim();
+          if (!val) return;
+          if (!this.extraTables.includes(val)) this.extraTables.push(val);
+          this.handleTableClick(val);
+          this.customTableInput = '';
+        },
+        toggleCircleQty(prodId, num) { this.quantities[prodId] = this.getQty(prodId) === num ? 0 : num; },
+        stepQty(prodId, delta) { this.quantities[prodId] = Math.max(0, Math.min(50, this.getQty(prodId) + delta)); },
+        clearOrder() { this.quantities = {}; },
+        selectedEntries() {
+          return Object.entries(this.quantities)
+            .filter(([, q]) => Number(q) > 0)
+            .map(([id, q]) => {
+              const p = WAITER_PRODUCTS[id] || { id: Number(id), name: 'Producto', price: 0 };
+              return { id: p.id, name: p.name, price: Number(p.price || 0), qty: Number(q) };
+            });
+        },
+        totalSelectedItems() { return this.selectedEntries().reduce((a, e) => a + e.qty, 0); },
+        totalSelectedAmount() { return this.selectedEntries().reduce((a, e) => a + e.qty * e.price, 0); },
+        formatCLP(val) { return Number(val || 0).toLocaleString('es-CL'); },
+        validateBeforeSubmit(event) {
+          if (!this.appendOrderId) {
+            if (!this.selectedTable) {
+              event.preventDefault();
+              alert('Selecciona o agrega una mesa antes de registrar el pedido.');
+              this.viewMode = 'mesas';
+              return false;
+            }
+            if (this.isOccupied(this.selectedTable)) {
+              event.preventDefault();
+              this.expandedOrderId = this.occupiedTables[String(this.selectedTable)].order_id;
+              this.viewMode = 'mis_pedidos';
+              return false;
+            }
+          }
+          if (this.totalSelectedItems() <= 0) {
+            event.preventDefault();
+            alert('Agrega al menos un producto antes de enviar.');
+            return false;
+          }
+          return true;
+        }
+      };
+    }
+
+    function updateWaiterTimers() {
+      const clockEl = document.getElementById('waiter-live-clock');
+      if (clockEl) {
+        const now = new Date();
+        clockEl.textContent = now.toLocaleDateString('es-CL') + ' ' + now.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+      document.querySelectorAll('[data-prep-timer]').forEach(el => {
+        const startedMs = Date.parse(el.getAttribute('data-prep-timer'));
+        if (!isNaN(startedMs)) {
+          const diffSec = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+          el.textContent = `⏱️ Prep: ${Math.floor(diffSec / 60)}m ${String(diffSec % 60).padStart(2, '0')}s`;
+        }
+      });
+    }
+    updateWaiterTimers();
+    setInterval(updateWaiterTimers, 1000);
+  </script>
 </body>
 </html>

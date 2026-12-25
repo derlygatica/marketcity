@@ -4,24 +4,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ofertas Flash y Rescate | MarketCity</title>
+  <title>Ofertas Flash y Rescate | {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-24">
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-28">
   <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
     {% include 'partials/session_bar.html' with bar_max_width='max-w-5xl' %}
     <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-400 hover:text-white">
+      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-400 hover:text-white shrink-0">
         <span>←</span>
         <span>Volver al Directorio</span>
       </a>
-      <a href="{% url 'explore_directory' %}" class="flex items-center gap-2">
-        <span class="bg-white p-1 rounded-lg inline-flex">
-          <img src="{% static 'img/marketcity_icon.svg' %}" alt="MarketCity" class="w-4 h-4 object-contain">
-        </span>
-        <span class="text-sm font-black tracking-tight text-white">MARKET<span class="text-cyan-400">CITY</span></span>
-      </a>
+      {% include 'partials/site_brand.html' %}
     </div>
   </header>
 
@@ -44,7 +39,7 @@
         <option value="all" {% if channel_filter == 'all' %}selected{% endif %}>Todos los canales</option>
         <option value="local_only" {% if channel_filter == 'local_only' %}selected{% endif %}>Exclusiva en Local</option>
         <option value="web_only" {% if channel_filter == 'web_only' %}selected{% endif %}>Solo Web</option>
-        <option value="marketcity_only" {% if channel_filter == 'marketcity_only' %}selected{% endif %}>Exclusiva MarketCity</option>
+        <option value="marketcity_only" {% if channel_filter == 'marketcity_only' %}selected{% endif %}>Exclusiva {{ platform_settings.site_name|default:'Market City App' }}</option>
       </select>
       <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
         Filtrar
@@ -117,12 +112,12 @@
             <!-- Conversión Directa: Pedir en Carta / WhatsApp o Ver Perfil -->
             <div class="grid grid-cols-2 gap-2">
               {% if promo.business.has_active_catalog and promo.channel != 'local_only' %}
-                <a href="{% url 'public_menu' promo.business.slug %}?src=web"
+                <a href="{% url 'public_menu' promo.business.slug %}?src=web&add_promo={{ promo.id }}"
                    class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-center text-xs font-extrabold shadow-sm">
                   🛒 Hacer Pedido
                 </a>
               {% elif promo.business.phone_whatsapp %}
-                <a href="https://wa.me/{{ promo.business.phone_whatsapp }}?text=Hola%20{{ promo.business.name|urlencode }}%2C%20vi%20la%20oferta%20%C2%AB{{ promo.title|urlencode }}%C2%BB%20en%20MarketCity%20y%20quiero%20consultar%20stock."
+                <a href="https://wa.me/{{ promo.business.phone_whatsapp }}?text=Hola%20{{ promo.business.name|urlencode }}%2C%20vi%20la%20oferta%20%C2%AB{{ promo.title|urlencode }}%C2%BB%20en%20{{ platform_settings.site_name|default:'Market City App'|urlencode }}%20y%20quiero%20consultar%20stock."
                    target="_blank" rel="noopener"
                    class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-center text-xs font-extrabold shadow-sm">
                   💬 Pedir / Contactar
@@ -151,6 +146,8 @@
         </div>
       {% endfor %}
     </section>
+
+    {% include 'partials/site_footer.html' %}
   </main>
 
   <!-- Barra Fija Publicitaria Dual (50% / 50% Horizontal) si existe -->

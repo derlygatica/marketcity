@@ -1,6 +1,6 @@
 """
-Configuración central de MarketCity (Estructura Plana).
-Compatible con PythonAnywhere, SQLite local y PostgreSQL en producción.
+Configuración central de Market City App (Estructura Plana).
+Compatible con SQLite local, Open Cloud / VPS y PostgreSQL en producción.
 """
 import os
 from pathlib import Path
@@ -18,9 +18,18 @@ ALLOWED_HOSTS = [
     h.strip()
     for h in os.environ.get(
         'DJANGO_ALLOWED_HOSTS',
-        'gaticaderly.pythonanywhere.com,localhost,127.0.0.1,*'
+        'localhost,127.0.0.1'
     ).split(',')
     if h.strip()
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        'DJANGO_CSRF_TRUSTED_ORIGINS',
+        'http://localhost:8000,http://127.0.0.1:8000'
+    ).split(',')
+    if origin.strip()
 ]
 
 INSTALLED_APPS = [
@@ -53,9 +62,11 @@ TEMPLATES = [
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
+                'django.template.context_processors.debug',
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.platform_settings',
             ],
         },
     },

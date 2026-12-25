@@ -17,7 +17,7 @@
             <a href="{% url 'superadmin_dashboard' %}" class="text-amber-300 hover:text-amber-200 font-bold">SuperAdmin</a>
             <a href="/admin/" class="text-slate-400 hover:text-slate-200 font-semibold">Admin BD</a>
             {% endif %}
-            <form method="POST" action="{% url 'user_logout' %}">
+            <form method="POST" action="{% url 'user_logout' %}" class="shrink-0">
                 {% csrf_token %}
                 <button type="submit" class="text-rose-400 hover:text-rose-300 font-extrabold">
                     Salir ⎋

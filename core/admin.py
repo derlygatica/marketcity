@@ -1,18 +1,51 @@
 from django.contrib import admin
 from .models import (
-    UserProfile, BusinessCategory, OperationType, MembershipPlan,
-    Business, BusinessStaff, BusinessSchedule, SpecialClosure, OperatingLog,
-    BusinessLink, ProductCategory, Product, ProductComponent, Promotion,
-    PromotionItem, CustomerProfile, Order, OrderItem, AdBanner, AnalyticsEvent,
-    SystemModuleVersion
+    AdBanner,
+    AnalyticsEvent,
+    Business,
+    BusinessApplication,
+    BusinessCategory,
+    BusinessLink,
+    BusinessSchedule,
+    BusinessStaff,
+    CustomerProfile,
+    MembershipPlan,
+    OperatingLog,
+    OperationType,
+    Order,
+    OrderItem,
+    PlatformSettings,
+    Product,
+    ProductCategory,
+    ProductComponent,
+    Promotion,
+    PromotionItem,
+    SpecialClosure,
+    SystemModuleVersion,
+    TurnLoginToken,
+    UserProfile,
 )
 
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ('user', 'rut', 'phone', 'role')
-    list_filter = ('role',)
+    list_display = ('user', 'rut', 'phone', 'role', 'email_verified')
+    list_filter = ('role', 'email_verified')
     search_fields = ('user__username', 'user__email', 'rut', 'phone')
+
+
+@admin.register(TurnLoginToken)
+class TurnLoginTokenAdmin(admin.ModelAdmin):
+    list_display = ('user', 'code', 'is_active', 'verified_at', 'revoked_at', 'expires_at', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('user__username', 'user__email', 'code')
+
+
+@admin.register(BusinessApplication)
+class BusinessApplicationAdmin(admin.ModelAdmin):
+    list_display = ('business_name', 'owner_rut', 'email', 'phone', 'commune', 'status', 'email_verified', 'created_at')
+    list_filter = ('status', 'email_verified', 'region', 'commune')
+    search_fields = ('business_name', 'owner_rut', 'email', 'phone', 'username')
 
 
 @admin.register(BusinessCategory)
@@ -72,11 +105,11 @@ class ProductInline(admin.TabularInline):
 class BusinessAdmin(admin.ModelAdmin):
     list_display = (
         'name', 'owner', 'category', 'operation_type', 'membership_plan',
-        'commune', 'current_status', 'is_approved', 'is_featured', 'is_active'
+        'region', 'commune', 'current_status', 'is_approved', 'is_featured', 'is_active'
     )
     list_filter = (
         'is_approved', 'is_featured', 'is_active', 'category',
-        'operation_type', 'membership_plan', 'commune'
+        'operation_type', 'membership_plan', 'region', 'commune'
     )
     search_fields = ('name', 'slug', 'owner__username', 'commune', 'search_tags')
     list_editable = ('membership_plan', 'is_approved', 'is_featured', 'is_active')
@@ -112,8 +145,8 @@ class OrderItemInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = (
-        'short_code', 'business', 'customer_name', 'delivery_type',
-        'table_number', 'payment_method', 'total_amount', 'is_paid',
+        'short_code', 'business', 'waiter', 'customer_name', 'delivery_type',
+        'table_number', 'payment_method', 'tip_amount', 'total_amount', 'is_paid',
         'status', 'created_at'
     )
     list_filter = ('status', 'is_paid', 'delivery_type', 'payment_method', 'created_at')
@@ -124,8 +157,8 @@ class OrderAdmin(admin.ModelAdmin):
 
 @admin.register(AdBanner)
 class AdBannerAdmin(admin.ModelAdmin):
-    list_display = ('title', 'slot', 'is_dual_split', 'target_commune', 'valid_until', 'is_active')
-    list_filter = ('slot', 'is_dual_split', 'is_active', 'target_commune')
+    list_display = ('title', 'slot', 'is_dual_split', 'is_national', 'target_region', 'target_commune', 'valid_until', 'is_active')
+    list_filter = ('slot', 'is_dual_split', 'is_national', 'is_active', 'target_region', 'target_commune')
     filter_horizontal = ('target_categories', 'excluded_categories')
 
 
@@ -142,6 +175,12 @@ class SystemModuleVersionAdmin(admin.ModelAdmin):
     list_filter = ('stage', 'is_enabled_globally')
     list_editable = ('active_version', 'stage', 'is_enabled_globally')
     search_fields = ('name', 'code', 'notes')
+
+
+@admin.register(PlatformSettings)
+class PlatformSettingsAdmin(admin.ModelAdmin):
+    list_display = ('site_name', 'site_tagline', 'support_email', 'updated_at')
+    readonly_fields = ('updated_at',)
 
 
 admin.site.register(OperatingLog)

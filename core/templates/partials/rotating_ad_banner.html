@@ -1,53 +1,59 @@
 {% if ad_banners %}
-<div id="mc-rotating-ad-bar" class="fixed {{ ad_bottom_class|default:'bottom-3' }} inset-x-0 z-40 px-3 pointer-events-none">
-  <div class="max-w-xl mx-auto pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl px-3.5 py-2.5 shadow-xl border border-slate-700/80 flex items-center justify-between gap-2.5">
-    <div class="min-w-0 flex-1">
+  <div id="mc-rotating-ad-widget"
+       class="fixed {{ ad_bottom_class|default:'bottom-3' }} inset-x-0 z-30 px-3 sm:px-6 pointer-events-none">
+    <div class="max-w-4xl mx-auto pointer-events-auto">
       {% for ad in ad_banners %}
-      <a href="{{ ad.target_url }}" target="_blank" rel="noopener"
-         data-ad-slide
-         class="{% if not forloop.first %}hidden {% endif %}flex items-center gap-2.5 min-w-0">
-        {% if ad.image %}
-          <img src="{{ ad.image.url }}" alt="{{ ad.title }}" class="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-700">
-        {% else %}
-          <span class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center text-xs font-black shrink-0">✨</span>
-        {% endif %}
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5">
-            <span class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 shrink-0">Destacado</span>
-            <p class="text-xs font-extrabold text-white truncate">{{ ad.title }}</p>
+        <a href="{{ ad.target_url }}" target="_blank" rel="noopener"
+           data-ad-slide
+           class="{% if not forloop.first %}hidden{% endif %} bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 hover:brightness-110 backdrop-blur-md border-2 border-cyan-400/60 text-white rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 shadow-2xl flex items-center justify-between gap-3 sm:gap-4 transition">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            {% if ad.image %}
+              <img src="{{ ad.image.url }}" alt="{{ ad.title }}"
+                   class="w-11 h-11 sm:w-14 sm:h-14 rounded-xl object-cover border border-cyan-400/40 shrink-0 bg-slate-800">
+            {% else %}
+              <div class="w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-tr from-sky-500 to-cyan-400 text-slate-950 font-black text-base flex items-center justify-center shrink-0">
+                ⚡
+              </div>
+            {% endif %}
+
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-black uppercase tracking-wider text-cyan-300">
+                  {% if ad.is_national %}🌎 Destacado Nacional · {{ platform_settings.site_name|default:'Market City App' }}{% else %}📍 Comercio Destacado · {{ platform_settings.site_name|default:'Market City App' }}{% endif %}
+                </span>
+                <span class="text-[10px] text-slate-400 hidden sm:inline">({{ forloop.counter }}/{{ ad_banners|length }})</span>
+              </div>
+              <p class="text-xs sm:text-base font-black text-white truncate mt-0.5">{{ ad.title }}</p>
+              {% if ad.subtitle %}
+                <p class="text-[11px] sm:text-xs text-slate-200 truncate">{{ ad.subtitle }}</p>
+              {% endif %}
+            </div>
           </div>
-          {% if ad.subtitle %}
-            <p class="text-[11px] text-slate-300 truncate">{{ ad.subtitle }}</p>
-          {% endif %}
-        </div>
-        <span class="text-cyan-400 text-xs font-bold shrink-0">{{ ad.cta_text }} ↗</span>
-      </a>
+
+          <span class="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-black shrink-0 shadow">
+            {{ ad.cta_text }} ↗
+          </span>
+        </a>
       {% endfor %}
     </div>
-
-    <div class="flex items-center gap-1.5 shrink-0">
-      {% if ad_banners|length > 1 %}
-        <span id="mc-ad-counter" class="text-[10px] font-bold text-slate-400">1/{{ ad_banners|length }}</span>
-      {% endif %}
-      <button type="button" onclick="document.getElementById('mc-rotating-ad-bar').classList.add('hidden')"
-              class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-1">✕</button>
-    </div>
   </div>
-</div>
 
-<script>
-  (function() {
-    const slides = document.querySelectorAll('#mc-rotating-ad-bar [data-ad-slide]');
-    const counter = document.getElementById('mc-ad-counter');
-    if (slides.length > 1) {
+  <script>
+    (function () {
+      const widget = document.getElementById('mc-rotating-ad-widget');
+      if (!widget) return;
+      const slides = widget.querySelectorAll('[data-ad-slide]');
+      if (slides.length <= 1) return;
       let idx = 0;
+      let paused = false;
+      widget.addEventListener('mouseenter', () => { paused = true; });
+      widget.addEventListener('mouseleave', () => { paused = false; });
       setInterval(() => {
+        if (paused) return;
         slides[idx].classList.add('hidden');
         idx = (idx + 1) % slides.length;
         slides[idx].classList.remove('hidden');
-        if (counter) counter.textContent = `${idx + 1}/${slides.length}`;
-      }, 2000);
-    }
-  })();
-</script>
+      }, 3500);
+    })();
+  </script>
 {% endif %}

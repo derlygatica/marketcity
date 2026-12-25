@@ -4,22 +4,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Carta Digital · {{ business.name }} · MarketCity</title>
+  <title>Carta Digital · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-36" x-data="menuCartApp()">
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-40" x-data="menuCartApp()">
   <!-- Barra Superior de Ecosistema -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
     <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-      <a href="{% url 'business_profile' business.slug %}?src={{ traffic_source }}"
-         class="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-300 hover:text-white">
-        <span>←</span>
-        <span>Ficha de {{ business.name }}</span>
-      </a>
-      <a href="{% url 'explore_directory' %}" class="text-[11px] font-bold text-slate-300 hover:text-white">
-        Explorar MarketCity
+      <div class="flex items-center gap-3 min-w-0">
+        {% include 'partials/site_brand.html' %}
+        <a href="{% url 'business_profile' business.slug %}?src={{ traffic_source }}"
+           class="inline-flex items-center gap-1 text-xs font-bold text-cyan-300 hover:text-white truncate">
+          <span>←</span>
+          <span class="truncate">{{ business.name }}</span>
+        </a>
+      </div>
+      <a href="{% url 'explore_directory' %}" class="text-[11px] font-bold text-slate-300 hover:text-white shrink-0">
+        Explorar
       </a>
     </div>
   </header>
@@ -194,6 +197,8 @@
         </div>
       </section>
     {% endif %}
+
+    {% include 'partials/site_footer.html' %}
   </main>
 
   <!-- Publicidad Fija Inferior Rotativa cada 2 segundos -->
@@ -350,10 +355,23 @@
   {% endif %}
 
   <script>
+    {% if preselected_promo and can_order_now %}
+      window.__PRELOADED_PROMO__ = {
+        product_id: null,
+        promotion_id: {{ preselected_promo.id }},
+        name: "Oferta: {{ preselected_promo.title|escapejs }}",
+        price: {{ preselected_promo.promo_price }},
+        quantity: 1
+      };
+    {% else %}
+      window.__PRELOADED_PROMO__ = null;
+    {% endif %}
+
     function menuCartApp() {
       return {
         searchQuery: '',
         items: [],
+        promotions: [],
         checkoutModal: false,
         submitting: false,
         deliveryType: '{{ prefill_table|yesno:"dine_in,pickup" }}',
@@ -364,6 +382,17 @@
         customerName: '',
         customerPhone: '',
         notes: '',
+        init() {
+          if (window.__PRELOADED_PROMO__) {
+            this.promotions.push(window.__PRELOADED_PROMO__);
+            this.items.push({
+              product_id: 'promo-' + window.__PRELOADED_PROMO__.promotion_id,
+              name: window.__PRELOADED_PROMO__.name,
+              price: window.__PRELOADED_PROMO__.price,
+              quantity: 1
+            });
+          }
+        },
         matchesSearch(name, desc) {
           if (!this.searchQuery.trim()) return true;
           const q = this.searchQuery.toLowerCase();
@@ -403,12 +432,14 @@
         async submitOrder() {
           if (this.items.length === 0 || this.submitting) return;
           this.submitting = true;
+          const productItems = this.items.filter(i => typeof i.product_id === 'number');
           try {
             const res = await fetch('/api/order/{{ business.id }}/', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                items: this.items,
+                items: productItems,
+                promotions: this.promotions,
                 delivery_type: this.deliveryType,
                 table_number: this.tableNumber,
                 delivery_address: this.deliveryAddress,
@@ -422,6 +453,7 @@
             const data = await res.json();
             if (data.ok) {
               this.items = [];
+              this.promotions = [];
               this.checkoutModal = false;
               if (data.is_table_order && !{{ business.has_active_orders|yesno:"true,false" }}) {
                 alert('✅ Pedido enviado a cocina con código ' + data.order_code);

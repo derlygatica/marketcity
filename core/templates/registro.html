@@ -1,192 +1,209 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="es-cl">
+<html lang="es-CL">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Registra tu Local · MarketCity</title>
+  <title>Pre-Registro de Comercio · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col justify-between">
-  <!-- Header -->
-  <header class="bg-slate-900 text-white px-4 py-3 shadow-sm">
-    <div class="max-w-4xl mx-auto flex items-center justify-between">
-      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-2.5">
-        <span class="bg-white p-1 rounded-lg inline-flex">
-          <img src="{% static 'img/marketcity_icon.svg' %}" alt="MarketCity" class="w-5 h-5 object-contain">
-        </span>
-        <span class="font-extrabold tracking-wider text-base">MARKET<span class="text-cyan-400">CITY</span></span>
-      </a>
-      <a href="{% url 'panel_login' %}" class="text-xs font-bold text-cyan-300 hover:text-white">
-        ¿Ya tienes cuenta? Inicia sesión →
-      </a>
-    </div>
-  </header>
-
-  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-8">
-    <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
-
-      <!-- Columna Izquierda: Beneficios de ser parte de MarketCity -->
-      <aside class="lg:col-span-2 bg-slate-900 text-white rounded-3xl p-6 space-y-5 shadow-md">
-        <div class="inline-flex items-center gap-3 bg-white px-3.5 py-2 rounded-2xl">
-          <img src="{% static 'img/marketcity_icon.svg' %}" alt="MarketCity" class="w-8 h-8 object-contain">
-          <span class="font-extrabold tracking-widest text-base text-slate-900">MARKET<span class="text-sky-600">CITY</span></span>
-        </div>
-
-        <div class="space-y-2">
-          <h1 class="text-2xl font-extrabold leading-tight">
-            Digitaliza tu local y conecta con tu barrio
+<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-4 gap-5">
+  <div class="w-full max-w-xl bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-5">
+    <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2">
+          {% if platform_settings and platform_settings.logo_url %}
+            <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+                 class="h-7 w-auto object-contain rounded shrink-0">
+          {% endif %}
+          <h1 class="text-xl font-black text-slate-900">
+            Pre-Registro de Local en {{ platform_settings.site_name|default:'Market City App' }}
           </h1>
-          <p class="text-xs text-slate-300 leading-relaxed">
-            Crea tu cuenta en menos de 2 minutos y comienza hoy con nuestro plan inicial sin costo fijo.
-          </p>
         </div>
-
-        <ul class="space-y-3 text-xs">
-          <li class="flex items-start gap-2.5">
-            <span class="text-cyan-400 font-extrabold">✓</span>
-            <span><strong>Semáforo en Tiempo Real:</strong> Avisa a tus vecinos cuando abres, cierras o lanzas una oferta flash.</span>
-          </li>
-          <li class="flex items-start gap-2.5">
-            <span class="text-cyan-400 font-extrabold">✓</span>
-            <span><strong>Carta Digital QR Imprimible:</strong> Genera códigos QR listos para tus mesas, mesón o vitrina.</span>
-          </li>
-          <li class="flex items-start gap-2.5">
-            <span class="text-cyan-400 font-extrabold">✓</span>
-            <span><strong>Pedidos Directos a WhatsApp:</strong> Sin comisiones por venta. El cliente arma su pedido y te llega listo.</span>
-          </li>
-          <li class="flex items-start gap-2.5">
-            <span class="text-cyan-400 font-extrabold">✓</span>
-            <span><strong>GPS Dinámico o Dirección Fija:</strong> Ideal tanto para locales establecidos como para carros food truck.</span>
-          </li>
-        </ul>
-      </aside>
-
-      <!-- Columna Derecha: Formulario de Registro -->
-      <section class="lg:col-span-3 bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm">
-        <div class="mb-5">
-          <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200 mb-2">
-            Alta de Nuevo Comercio
-          </span>
-          <h2 class="text-xl font-extrabold text-slate-900">Registra tu Negocio en MarketCity</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Completa los datos de tu local y crea tus credenciales de acceso.</p>
-        </div>
-
-        {% if error_msg %}
-          <div class="mb-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
-            ⚠️ {{ error_msg }}
-          </div>
-        {% endif %}
-
-        <form method="post" class="space-y-4 text-xs">
-          {% csrf_token %}
-
-          <!-- Bloque 1: Datos del Comercio -->
-          <div class="space-y-3">
-            <h3 class="font-extrabold uppercase tracking-wider text-slate-400 text-[11px] border-b border-slate-100 pb-1">
-              1. Información de tu Local o Carrito
-            </h3>
-
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">Nombre Comercial del Local *</label>
-              <input type="text" name="business_name" value="{{ form_data.business_name }}" required
-                     placeholder="Ej: Cafetería El Faro / Food Truck La Ruta"
-                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-600">
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Rubro Principal *</label>
-                <select name="category_id" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
-                  {% for cat in categories %}
-                    <option value="{{ cat.id }}" {% if form_data.category_id == cat.id|stringformat:"s" %}selected{% endif %}>
-                      {{ cat.icon }} {{ cat.name }}
-                    </option>
-                  {% endfor %}
-                </select>
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Modalidad Operativa *</label>
-                <select name="operation_type_id" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
-                  {% for op in operation_types %}
-                    <option value="{{ op.id }}" {% if form_data.operation_type_id == op.id|stringformat:"s" %}selected{% endif %}>
-                      {{ op.name }}
-                    </option>
-                  {% endfor %}
-                </select>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Comuna / Ciudad *</label>
-                <input type="text" name="commune" value="{{ form_data.commune }}" required
-                       placeholder="Ej: Hualpén, Concepción, Santiago"
-                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">WhatsApp para Pedidos *</label>
-                <input type="tel" name="phone_whatsapp" value="{{ form_data.phone_whatsapp }}" required
-                       placeholder="Ej: 56912345678"
-                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
-              </div>
-            </div>
-
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">Dirección Física o Sector Habitual</label>
-              <input type="text" name="address" value="{{ form_data.address }}"
-                     placeholder="Ej: Av. Colón 8950 (o referencia si es carrito móvil)"
-                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
-            </div>
-          </div>
-
-          <!-- Bloque 2: Datos del Locatario y Acceso -->
-          <div class="space-y-3 pt-2">
-            <h3 class="font-extrabold uppercase tracking-wider text-slate-400 text-[11px] border-b border-slate-100 pb-1">
-              2. Tus Datos de Acceso al Panel
-            </h3>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Tu Nombre y Apellido *</label>
-                <input type="text" name="full_name" value="{{ form_data.full_name }}" required
-                       placeholder="Ej: Camila Rojas"
-                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Correo Electrónico *</label>
-                <input type="email" name="email" value="{{ form_data.email }}" required
-                       placeholder="correo@tulocal.cl"
-                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Nombre de Usuario *</label>
-                <input type="text" name="username" value="{{ form_data.username }}" required
-                       placeholder="Sin espacios, ej: cafe_elfaro"
-                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Contraseña (mín. 6 caracteres) *</label>
-                <input type="password" name="password" required minlength="6"
-                       placeholder="••••••••"
-                       class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
-              </div>
-            </div>
-          </div>
-
-          <button type="submit"
-                  class="w-full py-3.5 px-5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm shadow-md transition mt-2">
-            Crear mi Cuenta y Abrir mi Panel →
-          </button>
-        </form>
-      </section>
+        <p class="text-xs text-slate-500">Validaremos tus datos y la existencia del comercio antes de activar tu vitrina.</p>
+      </div>
+      <a href="{% url 'explore_directory' %}" class="text-xs font-extrabold text-sky-700 hover:underline shrink-0">← Directorio</a>
     </div>
-  </main>
 
-  {% include 'partials/footer.html' %}
+    {% if messages %}
+      <div class="space-y-1.5">
+        {% for message in messages %}
+          <div class="p-3 rounded-xl {% if message.tags == 'success' %}bg-emerald-50 border border-emerald-200 text-emerald-900{% else %}bg-rose-50 border border-rose-200 text-rose-800{% endif %} text-xs font-bold">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'register_business' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
+      {% csrf_token %}
+      <input type="hidden" name="latitude" id="reg-lat" value="{{ form_data.latitude|default:'' }}">
+      <input type="hidden" name="longitude" id="reg-lng" value="{{ form_data.longitude|default:'' }}">
+      <input type="hidden" name="address_validated" id="reg-addr-validated" value="{{ form_data.address_validated|default:'0' }}">
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nombre Completo del Propietario *</label>
+          <input type="text" name="owner_full_name" value="{{ form_data.owner_full_name|default:'' }}" required placeholder="Ej: Juan Pérez González"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">RUT del Propietario * (Módulo 11)</label>
+          <input type="text" name="owner_rut" value="{{ form_data.owner_rut|default:'' }}" required placeholder="Ej: 12.345.678-5"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp *</label>
+          <input type="tel" name="phone" value="{{ form_data.phone|default:'' }}" required placeholder="Ej: +56912345678"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Correo Electrónico * (Único)</label>
+          <input type="email" name="email" value="{{ form_data.email|default:'' }}" required placeholder="contacto@tunegocio.cl"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nombre del Comercio *</label>
+          <input type="text" name="business_name" value="{{ form_data.business_name|default:'' }}" required placeholder="Ej: Café del Puerto"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Comuna *</label>
+          <input type="text" name="commune" id="reg-commune" value="{{ form_data.commune|default:'Hualpén' }}" required
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="block font-bold text-slate-700">Dirección Física del Local * (Validada en Mapa)</label>
+        <input type="text" name="address" id="reg-address" value="{{ form_data.address|default:'' }}" required autocomplete="off"
+               oninput="buscarDireccionRegistro(this.value)"
+               placeholder="Escribe calle y número (ej: Av. Colón 9000, Hualpén) y selecciona la sugerencia"
+               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <p id="reg-addr-status" class="text-[11px] font-bold {% if form_data.address_validated == '1' %}text-emerald-700{% else %}text-amber-700{% endif %}">
+          {% if form_data.address_validated == '1' %}✓ Dirección verificada en mapa{% else %}Selecciona una dirección de la lista sugerida para validarla en el mapa.{% endif %}
+        </p>
+        <div id="reg-addr-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-44 overflow-y-auto bg-white shadow-sm"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Rubro</label>
+          <select name="category_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+            <option value="">-- Seleccionar --</option>
+            {% for cat in categories %}
+              <option value="{{ cat.id }}" {% if form_data.category_id == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.icon }} {{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Modalidad Operativa</label>
+          <select name="operation_type_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+            <option value="">-- Seleccionar --</option>
+            {% for op in operation_types %}
+              <option value="{{ op.id }}" {% if form_data.operation_type_id == op.id|stringformat:'s' %}selected{% endif %}>{{ op.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">Documento de Respaldo del Local (Patente, Inicio de Actividades o Fachada, opcional)</label>
+        <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
+               class="w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold">
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Usuario de Acceso * (Único)</label>
+          <input type="text" name="username" value="{{ form_data.username|default:'' }}" required placeholder="Ej: cafepuerto"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Contraseña * (Mín. 8 caracteres)</label>
+          <input type="password" name="password" required minlength="8" placeholder="Mínimo 8 caracteres"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+      </div>
+
+      <button type="submit" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm shadow-sm transition mt-2">
+        Enviar Pre-Registro para Validación
+      </button>
+    </form>
+
+    <div class="pt-3 border-t border-slate-100 text-center text-xs text-slate-600">
+      ¿Ya tienes cuenta aprobada?
+      <a href="{% url 'panel_login' %}" class="font-extrabold text-sky-700 hover:underline">Inicia sesión aquí</a>
+    </div>
+
+    {% include 'partials/site_footer.html' %}
+  </div>
+
+  <script>
+    let regGeoTimer = null;
+    function buscarDireccionRegistro(rawVal) {
+      document.getElementById('reg-addr-validated').value = '0';
+      const statusEl = document.getElementById('reg-addr-status');
+      statusEl.textContent = 'Selecciona una dirección sugerida para validarla en el mapa.';
+      statusEl.className = 'text-[11px] font-bold text-amber-700';
+
+      clearTimeout(regGeoTimer);
+      const box = document.getElementById('reg-addr-suggestions');
+      const q = (rawVal || '').trim();
+      if (q.length < 3) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+
+      box.innerHTML = '<div class="p-2.5 text-xs text-slate-400">Validando dirección en el mapa...</div>';
+      box.classList.remove('hidden');
+
+      regGeoTimer = setTimeout(async () => {
+        try {
+          const commune = document.getElementById('reg-commune').value.trim();
+          const query = commune && !q.toLowerCase().includes(commune.toLowerCase()) ? `${q}, ${commune}` : q;
+          const res = await fetch(`{% url 'api_geocode_suggest' %}?q=${encodeURIComponent(query)}`);
+          const data = await res.json();
+          box.innerHTML = '';
+
+          if (!data.results || data.results.length === 0) {
+            box.innerHTML = '<div class="p-2.5 text-xs text-rose-600">No encontramos esa dirección. Verifica calle, número y comuna.</div>';
+            return;
+          }
+
+          data.results.forEach(item => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full text-left px-3 py-2 hover:bg-sky-50 block';
+            btn.innerHTML = `
+              <p class="text-xs font-extrabold text-slate-900">${item.address}${item.commune ? ', ' + item.commune : ''}</p>
+              <p class="text-[10px] text-slate-500 truncate">${item.display_name}</p>
+            `;
+            btn.onclick = () => {
+              document.getElementById('reg-address').value = item.address;
+              if (item.commune) document.getElementById('reg-commune').value = item.commune;
+              document.getElementById('reg-lat').value = item.latitude;
+              document.getElementById('reg-lng').value = item.longitude;
+              document.getElementById('reg-addr-validated').value = '1';
+              statusEl.textContent = `✓ Dirección validada en mapa (${item.latitude}, ${item.longitude})`;
+              statusEl.className = 'text-[11px] font-bold text-emerald-700';
+              box.classList.add('hidden');
+            };
+            box.appendChild(btn);
+          });
+        } catch (e) {
+          box.innerHTML = '<div class="p-2.5 text-xs text-rose-600">Error al consultar el servicio de mapas.</div>';
+        }
+      }, 350);
+    }
+  </script>
 </body>
 </html>

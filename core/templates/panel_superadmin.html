@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Consola SuperAdmin · MarketCity</title>
+  <title>Consola SuperAdmin · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
@@ -13,8 +13,15 @@
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
-        <span class="w-3 h-3 rounded-full bg-cyan-400"></span>
-        <span class="font-extrabold text-base tracking-tight">MarketCity · Consola SuperAdmin</span>
+        {% if platform_settings and platform_settings.logo_url %}
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+               class="h-8 w-auto object-contain rounded bg-white/95 p-0.5 shrink-0">
+        {% else %}
+          <span class="w-3 h-3 rounded-full bg-cyan-400"></span>
+        {% endif %}
+        <span class="font-extrabold text-base tracking-tight">
+          {{ platform_settings.site_name|default:'Market City App' }} · Consola SuperAdmin
+        </span>
       </div>
       <div class="flex items-center gap-2 text-xs">
         <a href="{% url 'explore_directory' %}" class="px-3 py-1.5 rounded-lg bg-slate-800 text-cyan-300 font-bold">Directorio</a>
@@ -212,7 +219,7 @@
           {% csrf_token %}
           <input type="text" name="name" required placeholder="Nombre del módulo (ej. Panel Garzones)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300">
           <input type="text" name="code" placeholder="Código (ej. waiter_panel)" class="px-3 py-2 rounded-xl border border-slate-300">
-          <input type="text" name="active_version" value="v3.4" required placeholder="Versión (ej. v3.4)" class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
+          <input type="text" name="active_version" value="v3.5" required placeholder="Versión (ej. v3.5)" class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
           <select name="stage" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
             {% for st_val, st_lbl in module_stages %}
               <option value="{{ st_val }}">{{ st_lbl }}</option>
@@ -294,10 +301,12 @@
               {% endfor %}
             </select>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
             <input type="text" name="subtitle" placeholder="Subtítulo breve" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="text" name="target_commune" placeholder="Comuna objetivo (opcional)" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="datetime-local" name="valid_until" class="px-3 py-2 rounded-xl border border-slate-300">
+            <input type="file" name="image" accept="image/*"
+                   class="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold">
           </div>
           <label class="inline-flex items-center gap-2 font-bold text-slate-700">
             <input type="checkbox" name="is_dual_split">
@@ -439,6 +448,75 @@
           </div>
         {% endfor %}
       </div>
+    </section>
+
+    <!-- SECCIÓN 5: IDENTIDAD DE LA PLATAFORMA (LOGO, NOMBRE Y FOOTER) -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-black uppercase tracking-wider text-slate-800">🎨 Identidad de la Plataforma (Logo, Nombre y Footer)</h2>
+          <p class="text-xs text-slate-500">Se refleja automáticamente en la cabecera y pie de página de todo el sitio.</p>
+        </div>
+        {% if platform_settings and platform_settings.logo_url %}
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name }}" class="h-10 w-auto rounded-lg border border-slate-200 bg-slate-50 p-1">
+        {% endif %}
+      </div>
+
+      <form method="post" action="{% url 'superadmin_platform_settings' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nombre de la Plataforma</label>
+            <input type="text" name="site_name" value="{{ platform_settings.site_name|default:'Market City App' }}" required
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Subtítulo / Bajada</label>
+            <input type="text" name="site_tagline" value="{{ platform_settings.site_tagline|default:'Directorio Hiperlocal en Vivo' }}"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Logo de Cabecera y Footer (PNG/SVG/WEBP)</label>
+            <input type="file" name="logo" accept="image/*"
+                   class="w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold">
+          </div>
+          {% if platform_settings and platform_settings.logo_url %}
+            <label class="inline-flex items-center gap-2 font-bold text-rose-700 pt-4">
+              <input type="checkbox" name="remove_logo">
+              <span>Quitar logo actual (volver al ícono "M")</span>
+            </label>
+          {% endif %}
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Descripción en Footer</label>
+          <textarea name="footer_description" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300">{{ platform_settings.footer_description|default:'' }}</textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input type="email" name="support_email" value="{{ platform_settings.support_email|default:'' }}" placeholder="Correo de soporte"
+                 class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="text" name="support_whatsapp" value="{{ platform_settings.support_whatsapp|default:'' }}" placeholder="WhatsApp soporte (ej: 56912345678)"
+                 class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="url" name="instagram_url" value="{{ platform_settings.instagram_url|default:'' }}" placeholder="URL Instagram (opcional)"
+                 class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="url" name="facebook_url" value="{{ platform_settings.facebook_url|default:'' }}" placeholder="URL Facebook (opcional)"
+                 class="px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Texto de Copyright</label>
+          <input type="text" name="copyright_text" value="{{ platform_settings.copyright_text|default:'© 2026 Market City App · Todos los derechos reservados.' }}"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold">
+          Guardar Identidad y Footer
+        </button>
+      </form>
     </section>
   </main>
 </body>

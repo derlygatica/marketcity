@@ -4,11 +4,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>QR Imprimible · {{ business.name }} · MarketCity Partners</title>
+  <title>QR Imprimible · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }} Partners</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
       .no-print { display: none !important; }
       body { background: #FFFFFF !important; padding: 0 !important; }
       .qr-sheet { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; margin-bottom: 1.5rem; }
@@ -38,14 +42,20 @@
   <div class="w-full {% if is_batch %}max-w-4xl grid grid-cols-1 sm:grid-cols-2 gap-6 place-items-center{% else %}max-w-sm{% endif %}">
     {% for card in qr_cards %}
       <div class="qr-sheet w-full max-w-sm bg-white border-4 border-slate-900 rounded-3xl overflow-hidden shadow-lg text-center">
-        <!-- Encabezado Oficial MarketCity / Partners -->
+        <!-- Encabezado Oficial Partners -->
         <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 min-w-0">
             <span class="bg-white p-1 rounded-lg inline-flex shrink-0">
-              <img src="{% static 'img/marketcity_icon.svg' %}" alt="MarketCity" class="w-5 h-5 object-contain">
+              {% if platform_settings and platform_settings.logo_url %}
+                <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}" class="w-5 h-5 object-contain">
+              {% else %}
+                <img src="{% static 'img/marketcity_icon.svg' %}" alt="{{ platform_settings.site_name|default:'Market City App' }}" class="w-5 h-5 object-contain">
+              {% endif %}
             </span>
-            <div class="text-left leading-none">
-              <span class="font-extrabold tracking-wider text-sm block">MARKET<span class="text-cyan-400">CITY</span></span>
+            <div class="text-left leading-none min-w-0">
+              <span class="font-extrabold tracking-wider text-sm block truncate">
+                {{ platform_settings.site_name|default:'Market City App' }}
+              </span>
               <span class="text-[9px] font-black uppercase tracking-widest text-amber-300">PARTNER</span>
             </div>
           </div>
@@ -95,8 +105,8 @@
         </div>
 
         <div class="bg-slate-100 border-t border-slate-200 py-2.5 px-4 flex items-center justify-between text-[10px] font-bold text-slate-600">
-          <span>MarketCity · Partners</span>
-          <span>Red Hiperlocal</span>
+          <span>{{ platform_settings.site_name|default:'Market City App' }} · Partners</span>
+          <span>{{ platform_settings.site_tagline|default:'Red Hiperlocal' }}</span>
         </div>
       </div>
     {% endfor %}

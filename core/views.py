@@ -1,3 +1,4 @@
+import csv
 import json
 import math
 import re
@@ -6,31 +7,154 @@ import urllib.request
 from datetime import datetime, timedelta
 
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q, Sum
-from django.http import JsonResponse, HttpResponseForbidden
-from django.shortcuts import render, get_object_or_404, redirect
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime, parse_date, parse_time
+from django.utils.dateparse import parse_date, parse_datetime, parse_time
 from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .models import (
-    UserProfile, Business, BusinessStaff, BusinessCategory, OperationType,
-    MembershipPlan, BusinessSchedule, SpecialClosure, OperatingLog,
-    ProductCategory, Product, Promotion, PromotionItem,
-    CustomerProfile, Order, OrderItem, AdBanner, AnalyticsEvent,
-    SystemModuleVersion, round_half_up_int
+    AdBanner,
+    AnalyticsEvent,
+    Business,
+    BusinessApplication,
+    BusinessCategory,
+    BusinessSchedule,
+    BusinessStaff,
+    CustomerProfile,
+    MembershipPlan,
+    OperatingLog,
+    OperationType,
+    Order,
+    OrderItem,
+    PlatformSettings,
+    Product,
+    ProductCategory,
+    Promotion,
+    PromotionItem,
+    SpecialClosure,
+    SystemModuleVersion,
+    TurnLoginToken,
+    UserProfile,
+    round_half_up_int,
+)
+from .validators import (
+    format_rut,
+    generate_turn_login_credentials,
+    is_turn_token_valid,
+    normalize_email,
+    normalize_rut,
+    validate_chilean_rut,
+    validate_phone_number,
+    validate_unique_email,
+    validate_unique_username,
+    validate_valid_email,
 )
 
 
 # ==============================================================================
-# UTILIDADES DE GEOLOCALIZACIÓN, PUBLICIDAD Y PERMISOS
+# UTILIDADES DE GEOLOCALIZACIÓN, PUBLICIDAD, GOBERNANZA Y PERMISOS
 # ==============================================================================
+
+def _is_module_globally_enabled(code: str, default: bool = True) -> bool:
+    mod = SystemModuleVersion.objects.filter(code=code).first()
+    if mod is None:
+        return default
+    return bool(mod.is_enabled_globally)
+
+
+def _is_email_verification_enabled() -> bool:
+    """REQ-24: Control excepcional administrable solo desde SuperAdmin."""
+    return _is_module_globally_enabled('email_verification', default=True)
+
+
+def _mask_email(raw_email: str) -> str:
+    clean = (raw_email or '').strip()
+    if '@' not in clean:
+        return clean or 'tu correo registrado'
+    local, domain = clean.split('@', 1)
+    if len(local) <= 2:
+        masked_local = local[0] + '*'
+    else:
+        masked_local = local[:2] + ('*' * max(2, len(local) - 2))
+    return f"{masked_local}@{domain}"
+
+
+def _issue_turn_login_token(request, user: User, ttl_hours: int = 16):
+    """
+    REQ-10: Genera un código de 6 dígitos y un enlace directo válido por el turno
+    y envía el correo correspondiente.
+    """
+    TurnLoginToken.objects.filter(user=user, is_active=True, revoked_at__isnull=True).update(
+        is_active=False,
+        revoked_at=timezone.now()
+    )
+    creds = generate_turn_login_credentials(ttl_hours=ttl_hours)
+    token_obj = TurnLoginToken.objects.create(
+        user=user,
+        code=creds['code'],
+        link_token=creds['link_token'],
+        expires_at=creds['expires_at'],
+        is_active=True,
+    )
+    magic_url = request.build_absolute_uri(
+        reverse('verify_turn_login_link', args=[token_obj.link_token])
+    )
+    if user.email:
+        subject = "Código y enlace de acceso a tu turno · Market City App"
+        body = (
+            f"Hola {user.first_name or user.username},\n\n"
+            f"Para iniciar tu turno en Market City App puedes ingresar este código:\n"
+            f"Código: {token_obj.code}\n\n"
+            f"O abrir directamente tu sesión desde este enlace (útil si ingresas desde otro dispositivo):\n"
+            f"{magic_url}\n\n"
+            f"Este código y enlace se mantendrán vigentes durante tu turno y se invalidarán al cerrar sesión."
+        )
+        try:
+            send_mail(
+                subject=subject,
+                message=body,
+                from_email=None,
+                recipient_list=[user.email],
+                fail_silently=True,
+            )
+        except Exception:
+            pass
+    return token_obj
+
+
+def _complete_turn_login(request, user: User, token_obj: TurnLoginToken = None):
+    login(request, user)
+    if not request.session.session_key:
+        request.session.save()
+    if token_obj is not None:
+        now = timezone.now()
+        if not token_obj.verified_at:
+            token_obj.verified_at = now
+        token_obj.session_key = request.session.session_key or ''
+        token_obj.is_active = True
+        token_obj.save(update_fields=['verified_at', 'session_key', 'is_active'])
+        request.session['active_turn_token_id'] = token_obj.id
+
+    request.session.pop('pending_turn_user_id', None)
+    request.session.pop('pending_turn_token_id', None)
+
+    if _get_waiter_business(user) and not _user_can_access_panel(user):
+        return redirect('waiter_dashboard')
+    return redirect('owner_dashboard')
+
 
 def haversine_km(lat1, lon1, lat2, lon2):
     """Calcula distancia geodésica en kilómetros entre dos coordenadas."""
@@ -49,7 +173,7 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 def format_travel_times(km_value):
     """Devuelve distancia y tiempos legibles a pie y en auto sin duplicar 'min'."""
-    real_km = km_value * 1.28  # Factor urbano real
+    real_km = km_value * 1.28
     if real_km < 1.0:
         dist_label = f"{int(round(real_km * 1000))} m"
     else:
@@ -110,7 +234,7 @@ def _query_nominatim(search_text, limit=5):
     url = f"https://nominatim.openstreetmap.org/search?{params}"
     req = urllib.request.Request(
         url,
-        headers={'User-Agent': 'MarketCityChile/2.0 (contacto@marketcity.cl)'}
+        headers={'User-Agent': 'MarketCityApp/2.0 (contacto@marketcityapp.cl)'}
     )
     with urllib.request.urlopen(req, timeout=5) as response:
         return json.loads(response.read().decode('utf-8'))
@@ -148,27 +272,67 @@ def geocode_physical_address(address, commune=''):
     return None, None
 
 
-def get_contextual_ad_banners(business=None, slot=None, commune=''):
-    """Devuelve todos los banners vigentes segmentados por rubro/comuna/espacio para rotación cada 2s."""
+def _filter_ad_for_business(ad, business):
+    if business and business.category:
+        if ad.excluded_categories.filter(pk=business.category.pk).exists():
+            return False
+        if ad.target_categories.exists() and not ad.target_categories.filter(pk=business.category.pk).exists():
+            return False
+    return True
+
+
+def get_contextual_ad_banners(business=None, slot=None, commune='', region='', limit=5):
+    """
+    REQ-19: Devuelve hasta 5 anuncios por carga de página:
+    - Hasta 3 locales/cercanos (priorizando comuna/ciudad -> región -> generales locales)
+    - Hasta 2 nacionales / venta online (is_national=True)
+    """
     if business and not business.should_show_ads:
         return []
     now = timezone.now()
-    qs = AdBanner.objects.filter(is_active=True, valid_until__gte=now).order_by('-valid_until', '-id')
+    base_qs = AdBanner.objects.filter(is_active=True, valid_until__gte=now)
     if slot:
-        qs = qs.filter(Q(slot='any') | Q(slot=slot))
-    target_commune = (business.commune if business else commune) or ''
-    if target_commune:
-        qs = qs.filter(Q(target_commune='') | Q(target_commune__iexact=target_commune))
+        base_qs = base_qs.filter(Q(slot='any') | Q(slot=slot))
 
-    matched = []
-    for ad in qs:
-        if business and business.category:
-            if ad.excluded_categories.filter(pk=business.category.pk).exists():
-                continue
-            if ad.target_categories.exists() and not ad.target_categories.filter(pk=business.category.pk).exists():
-                continue
-        matched.append(ad)
-    return matched
+    target_commune = ((business.commune if business else commune) or '').strip()
+    target_region = ((business.region if business else region) or '').strip()
+
+    local_pool = []
+    seen_ids = set()
+
+    if target_commune:
+        for ad in base_qs.filter(is_national=False, target_commune__iexact=target_commune).order_by('?'):
+            if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
+                local_pool.append(ad)
+                seen_ids.add(ad.id)
+                if len(local_pool) >= 3:
+                    break
+
+    if len(local_pool) < 3 and target_region:
+        for ad in base_qs.filter(is_national=False, target_region__iexact=target_region).order_by('?'):
+            if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
+                local_pool.append(ad)
+                seen_ids.add(ad.id)
+                if len(local_pool) >= 3:
+                    break
+
+    if len(local_pool) < 3:
+        for ad in base_qs.filter(is_national=False, target_commune='').order_by('?'):
+            if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
+                local_pool.append(ad)
+                seen_ids.add(ad.id)
+                if len(local_pool) >= 3:
+                    break
+
+    national_pool = []
+    for ad in base_qs.filter(is_national=True).order_by('?'):
+        if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
+            national_pool.append(ad)
+            seen_ids.add(ad.id)
+            if len(national_pool) >= 2:
+                break
+
+    return (local_pool[:3] + national_pool[:2])[:limit]
 
 
 def get_dual_fixed_banners(business=None, commune=''):
@@ -187,15 +351,28 @@ def get_dual_fixed_banners(business=None, commune=''):
 
     matched = []
     for ad in qs:
-        if business and business.category:
-            if ad.excluded_categories.filter(pk=business.category.pk).exists():
-                continue
-            if ad.target_categories.exists() and not ad.target_categories.filter(pk=business.category.pk).exists():
-                continue
-        matched.append(ad)
-        if len(matched) >= 2:
-            break
+        if _filter_ad_for_business(ad, business):
+            matched.append(ad)
+            if len(matched) >= 2:
+                break
     return matched
+
+
+def get_active_regions_and_communes():
+    """REQ-16: Obtiene Regiones y Comunas habilitadas en Market City App."""
+    active_qs = Business.objects.filter(is_active=True, is_approved=True)
+    region_map = {}
+    for row in active_qs.values('region', 'commune').distinct():
+        reg = (row.get('region') or 'Biobío').strip()
+        com = (row.get('commune') or '').strip()
+        if not com:
+            continue
+        region_map.setdefault(reg, set()).add(com)
+
+    regions_list = sorted(region_map.keys())
+    communes_by_region = {r: sorted(list(c_set)) for r, c_set in region_map.items()}
+    all_communes = sorted({c for c_set in region_map.values() for c in c_set})
+    return regions_list, communes_by_region, all_communes
 
 
 def _user_can_access_panel(user):
@@ -245,7 +422,7 @@ def _get_waiter_business(user):
 
 
 # ==============================================================================
-# 1. CAPA PÚBLICA: DIRECTORIO HIPERLOCAL, OFERTAS FLASH, PERFIL Y CARTA QR
+# 1. CAPA PÚBLICA: DIRECTORIO, OFERTAS FLASH, PERFIL, CARTA QR Y PRE-REGISTRO
 # ==============================================================================
 
 def explore_directory(request):
@@ -255,6 +432,8 @@ def explore_directory(request):
     radius_param = request.GET.get('radius', '10').strip()
     user_lat = request.GET.get('lat', '').strip()
     user_lng = request.GET.get('lng', '').strip()
+    selected_region = request.GET.get('region', '').strip()
+    selected_commune = request.GET.get('commune', '').strip()
 
     try:
         u_lat = float(user_lat) if user_lat else None
@@ -263,6 +442,7 @@ def explore_directory(request):
         u_lat, u_lng = None, None
 
     has_gps = u_lat is not None and u_lng is not None
+    has_manual_territory = bool(selected_region or selected_commune)
 
     try:
         max_radius_km = float(radius_param) if radius_param != 'all' else None
@@ -276,6 +456,10 @@ def explore_directory(request):
         is_approved=True
     ).select_related('category', 'operation_type', 'membership_plan')
 
+    if selected_region:
+        businesses_qs = businesses_qs.filter(region__iexact=selected_region)
+    if selected_commune:
+        businesses_qs = businesses_qs.filter(commune__iexact=selected_commune)
     if cat_slug:
         businesses_qs = businesses_qs.filter(category__slug=cat_slug)
 
@@ -284,6 +468,7 @@ def explore_directory(request):
             Q(name__icontains=q)
             | Q(description__icontains=q)
             | Q(commune__icontains=q)
+            | Q(region__icontains=q)
             | Q(category__name__icontains=q)
             | Q(search_tags__icontains=q)
             | Q(products__name__icontains=q, products__is_available=True)
@@ -309,13 +494,13 @@ def explore_directory(request):
 
         travel_info = None
         dist_sort = 999999.0
-        if has_gps and biz.latitude is not None and biz.longitude is not None:
+        if has_gps and not selected_commune and biz.latitude is not None and biz.longitude is not None:
             raw_km = haversine_km(u_lat, u_lng, biz.latitude, biz.longitude)
             travel_info = format_travel_times(raw_km)
             dist_sort = travel_info['km']
             if max_radius_km is not None and dist_sort > max_radius_km:
                 continue
-        elif max_radius_km is not None and has_gps:
+        elif has_gps and not selected_commune and max_radius_km is not None:
             continue
 
         state_priority = {
@@ -359,24 +544,48 @@ def explore_directory(request):
         business__show_promos=True,
     ).exclude(channel='local_only').select_related('business', 'product').order_by('valid_until')
 
+    if selected_region:
+        flash_promos_qs = flash_promos_qs.filter(business__region__iexact=selected_region)
+    if selected_commune:
+        flash_promos_qs = flash_promos_qs.filter(business__commune__iexact=selected_commune)
+
     flash_promos = []
-    for promo in flash_promos_qs[:12]:
-        if promo.stock_limit is not None and promo.stock_limit <= 0:
+    for promo in flash_promos_qs:
+        if not promo.is_currently_valid:
             continue
-        if has_gps and promo.business.latitude is not None and promo.business.longitude is not None:
-            t_info = format_travel_times(haversine_km(u_lat, u_lng, promo.business.latitude, promo.business.longitude))
-            promo.distance_label = t_info['distance_label']
-            promo.walk_mins = t_info['walk_label']
-            promo.drive_mins = t_info['drive_label']
+        if has_gps and not selected_commune:
+            if promo.business.latitude is None or promo.business.longitude is None:
+                if max_radius_km is not None:
+                    continue
+                promo.distance_label = ''
+                promo.walk_mins = ''
+                promo.drive_mins = ''
+            else:
+                t_info = format_travel_times(haversine_km(u_lat, u_lng, promo.business.latitude, promo.business.longitude))
+                if max_radius_km is not None and t_info['km'] > max_radius_km:
+                    continue
+                promo.distance_label = t_info['distance_label']
+                promo.walk_mins = t_info['walk_label']
+                promo.drive_mins = t_info['drive_label']
         else:
             promo.distance_label = ''
             promo.walk_mins = ''
             promo.drive_mins = ''
         flash_promos.append(promo)
+        if len(flash_promos) >= 12:
+            break
+
+    regions_list, communes_by_region, all_communes = get_active_regions_and_communes()
+    available_communes = communes_by_region.get(selected_region, all_communes) if selected_region else all_communes
 
     categories = BusinessCategory.objects.filter(is_active=True)
-    ad_banners = get_contextual_ad_banners(slot='directory_bottom')
-    dual_banners = get_dual_fixed_banners()
+    ad_banners = get_contextual_ad_banners(
+        slot='directory_bottom',
+        commune=selected_commune,
+        region=selected_region,
+        limit=5
+    )
+    dual_banners = get_dual_fixed_banners(commune=selected_commune)
 
     return render(request, 'explorar.html', {
         'items': enriched_list,
@@ -388,6 +597,12 @@ def explore_directory(request):
         'ad_banners': ad_banners,
         'ad_banner': ad_banners[0] if ad_banners else None,
         'dual_banners': dual_banners,
+        'regions_list': regions_list,
+        'communes_by_region_json': json.dumps(communes_by_region),
+        'available_communes': available_communes,
+        'selected_region': selected_region,
+        'selected_commune': selected_commune,
+        'has_manual_territory': has_manual_territory,
         'q': q,
         'selected_cat': cat_slug,
         'category_filter': cat_slug,
@@ -402,10 +617,25 @@ def explore_directory(request):
 
 
 def flash_deals_list(request):
-    """Página dedicada 'Ver todas' con todas las Ofertas Flash disponibles."""
     now = timezone.now()
     channel_filter = request.GET.get('canal', 'all').strip()
     q = request.GET.get('q', '').strip()
+    selected_region = request.GET.get('region', '').strip()
+    selected_commune = request.GET.get('commune', '').strip()
+    radius_param = request.GET.get('radius', 'all').strip()
+    user_lat = request.GET.get('lat', '').strip()
+    user_lng = request.GET.get('lng', '').strip()
+
+    try:
+        u_lat = float(user_lat) if user_lat else None
+        u_lng = float(user_lng) if user_lng else None
+    except ValueError:
+        u_lat, u_lng = None, None
+    has_gps = u_lat is not None and u_lng is not None
+    try:
+        max_radius_km = float(radius_param) if radius_param != 'all' else None
+    except ValueError:
+        max_radius_km = None
 
     promos_qs = Promotion.objects.filter(
         is_active=True,
@@ -418,7 +648,10 @@ def flash_deals_list(request):
 
     if channel_filter in ('local_only', 'web_only', 'marketcity_only'):
         promos_qs = promos_qs.filter(channel=channel_filter)
-
+    if selected_region:
+        promos_qs = promos_qs.filter(business__region__iexact=selected_region)
+    if selected_commune:
+        promos_qs = promos_qs.filter(business__commune__iexact=selected_commune)
     if q:
         promos_qs = promos_qs.filter(
             Q(title__icontains=q)
@@ -427,13 +660,20 @@ def flash_deals_list(request):
             | Q(business__commune__icontains=q)
         )
 
-    valid_promos = [
-        p for p in promos_qs
-        if p.stock_limit is None or p.stock_limit > 0
-    ]
+    valid_promos = []
+    for p in promos_qs:
+        if not p.is_currently_valid:
+            continue
+        if has_gps and not selected_commune and max_radius_km is not None:
+            if p.business.latitude is None or p.business.longitude is None:
+                continue
+            km = format_travel_times(haversine_km(u_lat, u_lng, p.business.latitude, p.business.longitude))['km']
+            if km > max_radius_km:
+                continue
+        valid_promos.append(p)
 
-    dual_banners = get_dual_fixed_banners()
-    ad_banners = get_contextual_ad_banners(slot='flash_deals')
+    dual_banners = get_dual_fixed_banners(commune=selected_commune)
+    ad_banners = get_contextual_ad_banners(slot='flash_deals', commune=selected_commune, region=selected_region, limit=5)
     return render(request, 'ofertas_flash.html', {
         'promotions': valid_promos,
         'channel_filter': channel_filter,
@@ -452,13 +692,14 @@ def business_profile(request, slug):
     now = timezone.now()
     active_promotions = []
     if business.has_active_promos:
-        active_promotions = list(
-            business.promotions.filter(
+        active_promotions = [
+            p for p in business.promotions.filter(
                 is_active=True,
                 valid_from__lte=now,
                 valid_until__gte=now
             ).select_related('product').prefetch_related('items__product')
-        )
+            if p.is_currently_valid
+        ]
 
     star_products = []
     if business.has_active_catalog:
@@ -468,7 +709,7 @@ def business_profile(request, slug):
 
     schedules = business.schedules.all().order_by('day', 'opening_time')
     links = business.links.all().order_by('order', 'id')
-    ad_banners = get_contextual_ad_banners(business, slot='profile_bar')
+    ad_banners = get_contextual_ad_banners(business, slot='profile_bar', limit=5)
     dual_banners = get_dual_fixed_banners(business=business)
     source = request.GET.get('src', 'web')
 
@@ -498,17 +739,18 @@ def public_menu(request, slug):
     now = timezone.now()
     active_promotions = []
     if business.has_active_promos:
-        active_promotions = list(
-            business.promotions.filter(
+        active_promotions = [
+            p for p in business.promotions.filter(
                 is_active=True,
                 valid_from__lte=now,
                 valid_until__gte=now
             ).select_related('product').prefetch_related('items__product')
-        )
+            if p.is_currently_valid
+        ]
 
     categories = business.product_categories.prefetch_related('products').all()
     uncategorized_products = business.products.filter(category__isnull=True).order_by('-is_star_item', 'name')
-    ad_banners = get_contextual_ad_banners(business, slot='menu_banner')
+    ad_banners = get_contextual_ad_banners(business, slot='menu_banner', limit=5)
     source = request.GET.get('src', 'qr')
 
     raw_table = request.GET.get('mesa', '').strip()
@@ -521,6 +763,18 @@ def public_menu(request, slug):
     else:
         prefill_table = raw_table
 
+    add_promo_id = request.GET.get('add_promo', '').strip()
+    preselected_promo = None
+    if add_promo_id.isdigit():
+        candidate = next((p for p in active_promotions if p.id == int(add_promo_id)), None)
+        if candidate:
+            preselected_promo = {
+                'id': candidate.id,
+                'title': candidate.title,
+                'description': candidate.description or '',
+                'promo_price': candidate.promo_price,
+            }
+
     live = business.live_status
     can_order_now = bool(
         (business.has_active_orders or (prefill_table and business.has_active_table_orders))
@@ -532,6 +786,7 @@ def public_menu(request, slug):
         'live_status': live,
         'can_order_now': can_order_now,
         'active_promotions': active_promotions,
+        'preselected_promo': preselected_promo,
         'categories': categories,
         'uncategorized_products': uncategorized_products,
         'ad_banners': ad_banners,
@@ -542,80 +797,379 @@ def public_menu(request, slug):
     })
 
 
+def _process_application_submission(request, existing_owner=None):
+    owner_full_name = request.POST.get('owner_full_name', '').strip()
+    owner_rut_raw = request.POST.get('owner_rut', '').strip()
+    phone_raw = request.POST.get('phone', request.POST.get('phone_whatsapp', '')).strip()
+    email_raw = request.POST.get('email', '').strip()
+    business_name = request.POST.get('business_name', '').strip()
+    commune = request.POST.get('commune', 'Hualpén').strip() or 'Hualpén'
+    region = request.POST.get('region', 'Biobío').strip() or 'Biobío'
+    address = request.POST.get('address', '').strip()
+    lat_str = request.POST.get('latitude', '').strip()
+    lng_str = request.POST.get('longitude', '').strip()
+    addr_validated = request.POST.get('address_validated', '0').strip() == '1'
+    category_id = request.POST.get('category_id') or None
+    operation_type_id = request.POST.get('operation_type_id') or None
+    username_raw = request.POST.get('username', '').strip()
+    password_raw = request.POST.get('password', '').strip()
+    supporting_doc = request.FILES.get('supporting_document')
+
+    form_data = {
+        'owner_full_name': owner_full_name,
+        'owner_rut': owner_rut_raw,
+        'phone': phone_raw,
+        'email': email_raw,
+        'business_name': business_name,
+        'commune': commune,
+        'region': region,
+        'address': address,
+        'latitude': lat_str,
+        'longitude': lng_str,
+        'address_validated': '1' if addr_validated else '0',
+        'category_id': str(category_id or ''),
+        'operation_type_id': str(operation_type_id or ''),
+        'username': username_raw,
+    }
+
+    errors = []
+    normalized_rut = ''
+    normalized_phone = ''
+    normalized_email = ''
+    clean_username = ''
+
+    try:
+        normalized_rut = validate_chilean_rut(owner_rut_raw)
+    except ValidationError as exc:
+        errors.append(exc.message)
+
+    try:
+        normalized_phone = validate_phone_number(phone_raw)
+    except ValidationError as exc:
+        errors.append(exc.message)
+
+    active_apps_qs = BusinessApplication.objects.exclude(status='rejected')
+    if existing_owner is None:
+        try:
+            normalized_email = validate_unique_email(email_raw, extra_querysets=[active_apps_qs])
+        except ValidationError as exc:
+            errors.append(exc.message)
+
+        try:
+            clean_username = validate_unique_username(username_raw)
+            if active_apps_qs.filter(username__iexact=clean_username).exists():
+                errors.append("Ese nombre de usuario ya tiene una postulación en curso.")
+        except ValidationError as exc:
+            errors.append(exc.message)
+
+        if len(password_raw) < 8:
+            errors.append("La contraseña debe tener al menos 8 caracteres.")
+    else:
+        try:
+            normalized_email = validate_valid_email(email_raw or existing_owner.email)
+        except ValidationError as exc:
+            errors.append(exc.message)
+
+    if not business_name:
+        errors.append("Debe ingresar el nombre del comercio.")
+
+    lat_val = None
+    lng_val = None
+    if lat_str and lng_str:
+        try:
+            lat_val = round(float(lat_str), 7)
+            lng_val = round(float(lng_str), 7)
+        except ValueError:
+            lat_val = None
+            lng_val = None
+
+    if address and (lat_val is None or lng_val is None):
+        geo_lat, geo_lng = geocode_physical_address(address, commune)
+        if geo_lat is not None and geo_lng is not None:
+            lat_val = geo_lat
+            lng_val = geo_lng
+
+    if not address or lat_val is None or lng_val is None:
+        errors.append("Debe ingresar y validar en el mapa una dirección existente del local.")
+
+    if errors:
+        return None, errors, form_data
+
+    creds = generate_turn_login_credentials(ttl_hours=48)
+    email_req = _is_email_verification_enabled()
+
+    app_obj = BusinessApplication.objects.create(
+        existing_owner=existing_owner,
+        owner_full_name=owner_full_name,
+        owner_rut=normalized_rut,
+        phone=normalized_phone,
+        email=normalized_email,
+        username=clean_username if existing_owner is None else existing_owner.username,
+        password_hash=make_password(password_raw) if existing_owner is None else '',
+        business_name=business_name,
+        category_id=int(category_id) if str(category_id).isdigit() else None,
+        operation_type_id=int(operation_type_id) if str(operation_type_id).isdigit() else None,
+        region=region,
+        commune=commune,
+        address=address,
+        latitude=lat_val,
+        longitude=lng_val,
+        supporting_document=supporting_doc,
+        email_verification_code=creds['code'],
+        email_verification_token=creds['link_token'],
+        email_verified=not email_req,
+        status='pending_review' if not email_req else 'pending_email',
+    )
+
+    if email_req and normalized_email:
+        verify_url = request.build_absolute_uri(
+            reverse('verify_application_email', args=[app_obj.email_verification_token])
+        )
+        try:
+            send_mail(
+                subject="Confirma tu correo en Market City App",
+                message=(
+                    f"Hola {owner_full_name or business_name},\n\n"
+                    f"Recibimos tu pre-registro para '{business_name}'.\n"
+                    f"Confirma tu correo haciendo clic aquí:\n{verify_url}\n\n"
+                    f"Código de confirmación: {app_obj.email_verification_code}\n\n"
+                    f"Luego nuestro equipo revisará tu solicitud antes del alta definitiva en Market City App."
+                ),
+                from_email=None,
+                recipient_list=[normalized_email],
+                fail_silently=True,
+            )
+        except Exception:
+            pass
+
+    return app_obj, [], form_data
+
+
 def register_business(request):
-    """Registro público de nuevos locatarios / comercios en MarketCity."""
     if request.user.is_authenticated:
         return redirect('owner_dashboard')
 
+    form_data = {'commune': 'Hualpén', 'region': 'Biobío', 'address_validated': '0'}
     if request.method == 'POST':
-        username = request.POST.get('username', '').strip()
-        password = request.POST.get('password', '').strip()
-        email = request.POST.get('email', '').strip()
-        business_name = request.POST.get('business_name', '').strip()
-        commune = request.POST.get('commune', 'Hualpén').strip() or 'Hualpén'
-        phone_whatsapp = request.POST.get('phone_whatsapp', '').strip()
-        category_id = request.POST.get('category_id') or None
-        operation_type_id = request.POST.get('operation_type_id') or None
-
-        if not username or not password or not business_name:
-            messages.error(request, "Completa usuario, contraseña y nombre del comercio.")
-        elif User.objects.filter(username=username).exists():
-            messages.error(request, "Ese nombre de usuario ya existe. Elige otro.")
+        app_obj, errors, form_data = _process_application_submission(request, existing_owner=None)
+        if errors:
+            for err in errors:
+                messages.error(request, err)
         else:
-            user = User.objects.create_user(username=username, password=password, email=email)
-            UserProfile.objects.get_or_create(
-                user=user,
-                defaults={'phone': phone_whatsapp, 'role': 'comerciante'}
-            )
-            default_plan = MembershipPlan.objects.filter(is_active=True).order_by('tier_level').first()
-            Business.objects.create(
-                owner=user,
-                name=business_name,
-                commune=commune,
-                phone_whatsapp=phone_whatsapp,
-                category_id=int(category_id) if str(category_id).isdigit() else None,
-                operation_type_id=int(operation_type_id) if str(operation_type_id).isdigit() else None,
-                membership_plan=default_plan,
-                is_approved=True,
-                is_active=True,
-            )
-            login(request, user)
-            messages.success(request, f"¡Bienvenido a MarketCity! Ya puedes configurar {business_name}.")
-            return redirect('owner_dashboard')
+            if app_obj.email_verified:
+                messages.success(
+                    request,
+                    f"Pre-registro enviado para '{app_obj.business_name}'. Quedó en revisión por administración antes de su alta definitiva."
+                )
+            else:
+                messages.success(
+                    request,
+                    f"Pre-registro creado para '{app_obj.business_name}'. Te enviamos un enlace a {_mask_email(app_obj.email)} para confirmar tu correo antes de la revisión."
+                )
+            return redirect('register_business')
 
     return render(request, 'registro.html', {
         'categories': BusinessCategory.objects.filter(is_active=True),
         'operation_types': OperationType.objects.filter(is_active=True),
+        'form_data': form_data,
     })
 
 
+def verify_application_email(request, token):
+    app_obj = BusinessApplication.objects.filter(email_verification_token=token).first()
+    if not app_obj:
+        messages.error(request, "El enlace de verificación no es válido o ya fue utilizado.")
+        return redirect('register_business')
+
+    app_obj.email_verified = True
+    if app_obj.status == 'pending_email':
+        app_obj.status = 'pending_review'
+    app_obj.save(update_fields=['email_verified', 'status', 'updated_at'])
+    messages.success(
+        request,
+        f"Correo verificado para '{app_obj.business_name}'. Tu pre-registro ahora está en revisión por administración."
+    )
+    return redirect('panel_login')
+
+
 # ==============================================================================
-# 2. PANEL OPERATIVO DEL LOCATARIO (MULTI-LOCAL)
+# AUTENTICACIÓN CON TOKEN DE TURNO (CÓDIGO + ENLACE DIRECTO) Y LOGOUT
 # ==============================================================================
+
+def panel_login_view(request):
+    if request.GET.get('reset') == '1':
+        request.session.pop('pending_turn_user_id', None)
+        request.session.pop('pending_turn_token_id', None)
+        return redirect('panel_login')
+
+    if request.user.is_authenticated:
+        if _get_waiter_business(request.user) and not _user_can_access_panel(request.user):
+            return redirect('waiter_dashboard')
+        return redirect('owner_dashboard')
+
+    pending_user_id = request.session.get('pending_turn_user_id')
+    if pending_user_id:
+        pending_user = User.objects.filter(pk=pending_user_id).first()
+        if pending_user:
+            return render(request, 'login.html', {
+                'pending_verification': True,
+                'masked_email': _mask_email(pending_user.email),
+            })
+
+    if request.method == 'POST':
+        identifier = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '').strip()
+
+        username_to_auth = identifier
+        if '@' in identifier:
+            matched = User.objects.filter(email__iexact=normalize_email(identifier)).first()
+            if matched:
+                username_to_auth = matched.username
+
+        user = authenticate(request, username=username_to_auth, password=password)
+        if user is None:
+            messages.error(request, "Usuario/correo o contraseña incorrectos. Intenta nuevamente.")
+            return render(request, 'login.html')
+
+        if not user.is_active:
+            messages.error(request, "Tu cuenta aún está pendiente de aprobación o inactiva en Market City App.")
+            return render(request, 'login.html')
+
+        if not _is_email_verification_enabled():
+            return _complete_turn_login(request, user, token_obj=None)
+
+        token_obj = _issue_turn_login_token(request, user)
+        request.session['pending_turn_user_id'] = user.id
+        request.session['pending_turn_token_id'] = token_obj.id
+        messages.info(
+            request,
+            f"Enviamos un código de 6 dígitos y un enlace directo a {_mask_email(user.email)} para validar tu turno."
+        )
+        return render(request, 'login.html', {
+            'pending_verification': True,
+            'masked_email': _mask_email(user.email),
+        })
+
+    return render(request, 'login.html')
+
+
+@require_POST
+def verify_turn_login_code(request):
+    code = request.POST.get('code', '').strip()
+    user_id = request.session.get('pending_turn_user_id')
+    token_id = request.session.get('pending_turn_token_id')
+
+    user = User.objects.filter(pk=user_id).first() if user_id else None
+    token_obj = TurnLoginToken.objects.filter(pk=token_id, user=user).first() if (user and token_id) else None
+
+    if not user or not token_obj:
+        messages.error(request, "Tu sesión de verificación expiró. Inicia sesión nuevamente.")
+        return redirect('panel_login')
+
+    req_verif = _is_email_verification_enabled()
+    if is_turn_token_valid(token_obj, submitted_code=code, require_verification=req_verif):
+        return _complete_turn_login(request, user, token_obj=token_obj)
+
+    token_obj.failed_attempts = (token_obj.failed_attempts or 0) + 1
+    if token_obj.failed_attempts >= 5:
+        token_obj.revoke()
+        request.session.pop('pending_turn_user_id', None)
+        request.session.pop('pending_turn_token_id', None)
+        messages.error(request, "Superaste el límite de intentos. Vuelve a iniciar sesión para generar un nuevo código.")
+        return redirect('panel_login')
+
+    token_obj.save(update_fields=['failed_attempts'])
+    messages.error(request, "El código ingresado no es válido o venció. Intenta nuevamente.")
+    return render(request, 'login.html', {
+        'pending_verification': True,
+        'masked_email': _mask_email(user.email),
+    })
+
+
+def verify_turn_login_link(request, link_token):
+    token_obj = TurnLoginToken.objects.select_related('user').filter(link_token=link_token).first()
+    req_verif = _is_email_verification_enabled()
+
+    if not token_obj or not is_turn_token_valid(token_obj, submitted_link_token=link_token, require_verification=req_verif):
+        messages.error(request, "Este enlace de acceso ya no es válido porque se cerró sesión o expiró el turno.")
+        return redirect('panel_login')
+
+    if not token_obj.user.is_active:
+        messages.error(request, "La cuenta asociada no se encuentra activa.")
+        return redirect('panel_login')
+
+    return _complete_turn_login(request, token_obj.user, token_obj=token_obj)
+
 
 @require_POST
 def user_logout(request):
+    """REQ-10: Invalida el código y el enlace directo del turno al cerrar sesión."""
+    active_token_id = request.session.get('active_turn_token_id')
+    if active_token_id:
+        tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
+        if tok:
+            tok.revoke()
+    if request.user.is_authenticated:
+        TurnLoginToken.objects.filter(user=request.user, is_active=True, revoked_at__isnull=True).update(
+            is_active=False,
+            revoked_at=timezone.now()
+        )
     logout(request)
     return redirect('explore_directory')
 
+
+# ==============================================================================
+# 2. PANEL OPERATIVO DEL LOCATARIO (MULTI-LOCAL + REQ-07B TRAZABILIDAD)
+# ==============================================================================
 
 @login_required
 def owner_dashboard(request):
     if not _user_can_access_panel(request.user):
         if _get_waiter_business(request.user):
             return redirect('waiter_dashboard')
-        return HttpResponseForbidden("No tienes permisos de locatario asignados en MarketCity.")
+        return HttpResponseForbidden("No tienes permisos de locatario asignados en Market City App.")
 
     business, user_businesses = _get_owner_business(request)
+    now_local = timezone.localtime(timezone.now())
+    show_hub = request.GET.get('vista') == 'locales' or (user_businesses.count() > 1 and not request.session.get('active_business_id'))
+
+    business_cards = []
+    global_views = 0
+    global_orders = 0
+    global_sales = 0
+    for b in user_businesses:
+        ev_today = b.analytics_events.filter(created_at__date=now_local.date())
+        ord_today = b.orders.filter(created_at__date=now_local.date()).exclude(status='cancelled')
+        v_cnt = ev_today.filter(event_type__in=['web_view', 'qr_scan']).count()
+        o_cnt = ord_today.count()
+        s_sum = ord_today.aggregate(total=Sum('total_amount'))['total'] or 0
+        global_views += v_cnt
+        global_orders += o_cnt
+        global_sales += s_sum
+        business_cards.append({
+            'business': b,
+            'live': b.live_status,
+            'views_today': v_cnt,
+            'orders_today': o_cnt,
+            'sales_today': s_sum,
+        })
+
     if not business:
         return render(request, 'panel_locatario.html', {
             'business': None,
             'user_businesses': user_businesses,
+            'business_cards': business_cards,
+            'show_hub': True,
+            'global_owner_metrics': {
+                'total_views': global_views,
+                'total_orders': global_orders,
+                'total_sales': global_sales,
+            },
+            'all_categories': BusinessCategory.objects.filter(is_active=True),
+            'all_operation_types': OperationType.objects.filter(is_active=True),
         })
 
     active_tab = request.GET.get('tab', 'operacion')
-    now_local = timezone.localtime(timezone.now())
-
     prod_q = request.GET.get('prod_q', '').strip()
     prod_cat = request.GET.get('prod_cat', '').strip()
     products_qs = business.products.select_related('category').all().order_by('-is_star_item', 'name')
@@ -634,12 +1188,14 @@ def owner_dashboard(request):
     if reactivate_id.isdigit():
         reactivate_promo = promotions.filter(pk=int(reactivate_id)).first()
 
+    # REQ-07B: Filtros de Pedidos con Trazabilidad por Garzón y Autoservicio
     order_status = request.GET.get('order_status', 'all')
     order_day = request.GET.get('order_day', 'today')
     order_shift = request.GET.get('order_shift', 'all')
     order_channel = request.GET.get('order_channel', 'all')
+    order_waiter = request.GET.get('order_waiter', 'all').strip()
 
-    orders_qs = business.orders.prefetch_related('items').all()
+    orders_qs = business.orders.select_related('waiter').prefetch_related('items').all()
     if order_status != 'all':
         orders_qs = orders_qs.filter(status=order_status)
 
@@ -647,6 +1203,11 @@ def owner_dashboard(request):
         orders_qs = orders_qs.filter(delivery_type='dine_in')
     elif order_channel == 'web_wa':
         orders_qs = orders_qs.exclude(delivery_type='dine_in')
+
+    if order_waiter == 'none':
+        orders_qs = orders_qs.filter(waiter__isnull=True)
+    elif order_waiter.isdigit():
+        orders_qs = orders_qs.filter(waiter_id=int(order_waiter))
 
     if order_day == 'today':
         orders_qs = orders_qs.filter(created_at__date=now_local.date())
@@ -695,10 +1256,19 @@ def owner_dashboard(request):
 
     default_close_dt = now_local + timedelta(hours=4)
     staff_members = business.staff_members.select_related('user').all()
+    can_use_live_gps = bool(business.operation_type and business.operation_type.is_dynamic_gps)
 
     return render(request, 'panel_locatario.html', {
         'business': business,
         'user_businesses': user_businesses,
+        'business_cards': business_cards,
+        'show_hub': show_hub,
+        'global_owner_metrics': {
+            'total_views': global_views,
+            'total_orders': global_orders,
+            'total_sales': global_sales,
+        },
+        'can_use_live_gps': can_use_live_gps,
         'active_tab': active_tab,
         'live_status': business.live_status,
         'default_close_time': default_close_dt.strftime('%H:%M'),
@@ -718,12 +1288,30 @@ def owner_dashboard(request):
         'order_day': order_day,
         'order_shift': order_shift,
         'order_channel': order_channel,
+        'order_waiter': order_waiter,
         'stats_period': stats_period,
         'metrics': metrics,
         'staff_members': staff_members,
         'all_categories': BusinessCategory.objects.filter(is_active=True),
         'all_operation_types': OperationType.objects.filter(is_active=True),
     })
+
+
+@login_required
+@require_POST
+def register_additional_business(request):
+    if not _user_can_access_panel(request.user):
+        return HttpResponseForbidden("Acceso no autorizado.")
+    app_obj, errors, _ = _process_application_submission(request, existing_owner=request.user)
+    if errors:
+        for err in errors:
+            messages.error(request, err)
+    else:
+        messages.success(
+            request,
+            f"Solicitud para el nuevo local '{app_obj.business_name}' registrada para validación previa antes del alta."
+        )
+    return redirect('/panel/?vista=locales')
 
 
 @login_required
@@ -1253,8 +1841,16 @@ def update_order_status(request, order_id):
         order = get_object_or_404(Order, pk=order_id, business=business)
         new_status = request.POST.get('status')
         if new_status in dict(Order.STATUS_CHOICES):
+            now = timezone.now()
+            update_fields = ['status']
+            if new_status == 'preparing' and not order.preparing_started_at:
+                order.preparing_started_at = now
+                update_fields.append('preparing_started_at')
+            if new_status == 'ready':
+                order.delivered_at = now
+                update_fields.append('delivered_at')
             order.status = new_status
-            order.save(update_fields=['status'])
+            order.save(update_fields=update_fields)
     return redirect('/panel/?tab=pedidos')
 
 
@@ -1407,7 +2003,6 @@ def delete_business_staff(request, staff_id):
 
 @login_required
 def waiter_dashboard(request):
-    """Panel móvil independiente para toma de pedidos en mesa por garzones."""
     business = _get_waiter_business(request.user)
     if not business:
         return HttpResponseForbidden("No tienes un local asignado para tomar pedidos en salón.")
@@ -1416,21 +2011,77 @@ def waiter_dashboard(request):
         return HttpResponseForbidden("El módulo de garzones no está activo para este local.")
 
     now_local = timezone.localtime(timezone.now())
-    categories = business.product_categories.prefetch_related('products').all()
-    products = business.products.filter(is_available=True).order_by('category__order', 'name')
-    active_orders = business.orders.filter(
-        created_at__date=now_local.date(),
-        status__in=['pending', 'preparing']
-    ).prefetch_related('items').order_by('-created_at')[:30]
+    categories = business.product_categories.prefetch_related('products', 'subcategories__products').all()
+    products = business.products.filter(is_available=True).select_related('category', 'category__parent').order_by('category__order', 'name')
 
-    table_range = list(range(1, (business.table_count or 12) + 1))
+    active_orders_qs = business.orders.filter(
+        created_at__date=now_local.date(),
+        table_closed=False,
+        is_paid=False,
+    ).exclude(status='cancelled').select_related('waiter').prefetch_related('items')
+
+    occupied_tables = {}
+    for ord_obj in active_orders_qs:
+        t_key = (ord_obj.table_number or '').strip()
+        if t_key and t_key not in occupied_tables:
+            occupied_tables[t_key] = {
+                'order_id': str(ord_obj.id),
+                'short_code': ord_obj.short_code,
+                'waiter_id': ord_obj.waiter_id,
+                'waiter_name': (
+                    ord_obj.waiter.first_name or ord_obj.waiter.username
+                    if ord_obj.waiter else 'Autoservicio'
+                ),
+                'total': ord_obj.total_amount,
+            }
+
+    my_orders = list(
+        active_orders_qs.filter(waiter=request.user).order_by('-created_at')
+    )
+    for ord_obj in my_orders:
+        subtotal = sum(i.subtotal for i in ord_obj.items.all())
+        net_amount = round_half_up_int(subtotal * 100, 119)
+        iva_amount = max(0, subtotal - net_amount)
+        tip_10 = round_half_up_int(subtotal * 10, 100)
+        ord_obj.items_subtotal = subtotal
+        ord_obj.net_amount = net_amount
+        ord_obj.iva_amount = iva_amount
+        ord_obj.tip_10_suggested = tip_10
+
+    paid_today_qs = business.orders.filter(
+        created_at__date=now_local.date(),
+        waiter=request.user,
+        is_paid=True,
+    ).exclude(status='cancelled')
+    waiter_day_summary = {
+        'orders_count': paid_today_qs.count(),
+        'sales_total': paid_today_qs.aggregate(s=Sum('total_amount'))['s'] or 0,
+        'tips_total': paid_today_qs.aggregate(s=Sum('tip_amount'))['s'] or 0,
+    }
+
+    registered_tables = [str(n) for n in range(1, (business.table_count or 12) + 1)]
+    all_tables = list(dict.fromkeys(registered_tables + list(occupied_tables.keys())))
+
+    staff_link = BusinessStaff.objects.filter(business=business, user=request.user, is_active=True).first()
+    shift_started_at = None
+    active_token_id = request.session.get('active_turn_token_id')
+    if active_token_id:
+        tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
+        if tok and tok.verified_at:
+            shift_started_at = timezone.localtime(tok.verified_at)
 
     return render(request, 'panel_garzones.html', {
         'business': business,
         'categories': categories,
         'products': products,
-        'active_orders': active_orders,
-        'table_range': table_range,
+        'my_orders': my_orders,
+        'occupied_tables': occupied_tables,
+        'occupied_tables_json': json.dumps(occupied_tables),
+        'waiter_day_summary': waiter_day_summary,
+        'all_tables': all_tables,
+        'staff_link': staff_link,
+        'shift_started_at': shift_started_at,
+        'now_local': now_local,
     })
 
 
@@ -1443,16 +2094,35 @@ def waiter_create_order(request):
 
     table_number = request.POST.get('table_number', '').strip()
     notes = request.POST.get('notes', '').strip()
+    payment_method = request.POST.get('payment_method', '').strip()
+    if payment_method not in ('cash', 'transfer', 'card'):
+        payment_method = ''
+
     if not table_number:
         messages.error(request, "Selecciona o indica el número de mesa.")
         return redirect('waiter_dashboard')
 
+    now_local = timezone.localtime(timezone.now())
+    existing_open = business.orders.filter(
+        created_at__date=now_local.date(),
+        table_number__iexact=table_number,
+        table_closed=False,
+        is_paid=False,
+    ).exclude(status='cancelled').first()
+    if existing_open:
+        messages.error(
+            request,
+            f"La Mesa {table_number} ya está ocupada (pedido {existing_open.short_code}). Abre 'Mis Mesas' para agregar ítems de forma incremental."
+        )
+        return redirect('waiter_dashboard')
+
     order = Order.objects.create(
         business=business,
+        waiter=request.user,
         customer_name=f"Mesa {table_number} (Garzón: {request.user.first_name or request.user.username})",
         delivery_type='dine_in',
         table_number=table_number,
-        payment_method='cash',
+        payment_method=payment_method,
         notes=notes,
         status='pending',
     )
@@ -1485,6 +2155,49 @@ def waiter_create_order(request):
 
 @login_required
 @require_POST
+def waiter_edit_order(request, order_id):
+    business = _get_waiter_business(request.user)
+    if not business:
+        return HttpResponseForbidden("Acceso no autorizado.")
+    order = get_object_or_404(Order, pk=order_id, business=business)
+
+    for item in order.items.all():
+        if request.POST.get(f"deliver_{item.id}") == 'on' and not item.is_delivered:
+            item.is_delivered = True
+            item.delivered_at = timezone.now()
+            item.save(update_fields=['is_delivered', 'delivered_at'])
+
+    added_count = 0
+    for prod in business.products.filter(is_available=True):
+        qty_raw = (request.POST.get(f"add_qty_{prod.id}") or request.POST.get(f"qty_{prod.id}") or '0').strip()
+        if qty_raw.isdigit() and int(qty_raw) > 0:
+            qty = min(50, int(qty_raw))
+            price = prod.active_promo.promo_price if prod.active_promo else prod.base_price
+            OrderItem.objects.create(
+                order=order,
+                product=prod,
+                product_name=prod.name,
+                unit_price=price,
+                quantity=qty,
+                is_delivered=False,
+            )
+            added_count += qty
+
+    extra_notes = request.POST.get('notes', '').strip()
+    if extra_notes:
+        order.notes = f"{order.notes} | {extra_notes}".strip(' |')
+        order.save(update_fields=['notes'])
+
+    order.recalculate_totals()
+    if added_count > 0:
+        messages.success(request, f"Se agregaron {added_count} ítem(s) nuevos a {order.short_code} (Mesa {order.table_number}).")
+    else:
+        messages.success(request, f"Pedido {order.short_code} actualizado.")
+    return redirect(f"{reverse('waiter_dashboard')}?focus_order={order.id}")
+
+
+@login_required
+@require_POST
 def waiter_update_order_status(request, order_id):
     business = _get_waiter_business(request.user)
     if not business:
@@ -1492,8 +2205,70 @@ def waiter_update_order_status(request, order_id):
     order = get_object_or_404(Order, pk=order_id, business=business)
     new_status = request.POST.get('status')
     if new_status in ('preparing', 'ready'):
+        now = timezone.now()
+        update_fields = ['status']
+        if new_status == 'preparing' and not order.preparing_started_at:
+            order.preparing_started_at = now
+            update_fields.append('preparing_started_at')
+        if new_status == 'ready':
+            order.delivered_at = now
+            update_fields.append('delivered_at')
         order.status = new_status
-        order.save(update_fields=['status'])
+        order.save(update_fields=update_fields)
+    return redirect('waiter_dashboard')
+
+
+@login_required
+@require_POST
+def waiter_checkout_order(request, order_id):
+    business = _get_waiter_business(request.user)
+    if not business:
+        return HttpResponseForbidden("Acceso no autorizado.")
+    order = get_object_or_404(Order, pk=order_id, business=business)
+    subtotal_items = sum(item.subtotal for item in order.items.all())
+
+    use_suggested_tip = request.POST.get('use_suggested_tip') == 'on'
+    custom_tip_raw = request.POST.get('custom_tip_amount', '').strip()
+    if custom_tip_raw.isdigit() and int(custom_tip_raw) > 0:
+        order.tip_amount = int(custom_tip_raw)
+    elif use_suggested_tip:
+        order.tip_amount = round_half_up_int(subtotal_items * 10, 100)
+    else:
+        order.tip_amount = 0
+
+    payment_method = request.POST.get('payment_method', '').strip()
+    if payment_method not in ('cash', 'transfer', 'card'):
+        messages.error(request, "Selecciona el medio de pago para cerrar la cuenta.")
+        return redirect('waiter_dashboard')
+    order.payment_method = payment_method
+
+    total_general = subtotal_items + order.tip_amount
+    paid_raw = request.POST.get('payment_amount', '').strip()
+    paid_amount = int(paid_raw) if paid_raw.isdigit() else 0
+    if payment_method == 'cash':
+        if paid_amount < total_general:
+            messages.error(request, "El monto recibido en efectivo debe ser mayor o igual al total general.")
+            return redirect('waiter_dashboard')
+        order.payment_amount = paid_amount
+        order.change_due = paid_amount - total_general
+    else:
+        order.payment_amount = total_general
+        order.change_due = 0
+
+    order.total_amount = total_general
+    order.is_paid = True
+    order.status = 'ready'
+    order.table_closed = request.POST.get('release_table') == 'on'
+    if not order.delivered_at:
+        order.delivered_at = timezone.now()
+    order.save(update_fields=[
+        'tip_amount', 'payment_method', 'payment_amount', 'change_due',
+        'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
+    ])
+    messages.success(
+        request,
+        f"Cobro registrado para {order.short_code} · Total: ${total_general:,} (Propina: ${order.tip_amount:,})".replace(',', '.')
+    )
     return redirect('waiter_dashboard')
 
 
@@ -1529,6 +2304,9 @@ def superadmin_dashboard(request):
     events_qs = AnalyticsEvent.objects.filter(created_at__gte=since_dt)
     orders_qs = Order.objects.filter(created_at__gte=since_dt)
 
+    applications_qs = BusinessApplication.objects.select_related('existing_owner', 'category', 'operation_type').all()
+    pending_applications_count = applications_qs.filter(status__in=['pending_email', 'pending_review', 'needs_info']).count()
+
     kpis = {
         'total_businesses': Business.objects.count(),
         'approved_businesses': Business.objects.filter(is_approved=True, is_active=True).count(),
@@ -1543,6 +2321,8 @@ def superadmin_dashboard(request):
         'period': period,
         'q': q,
         'kpis': kpis,
+        'applications': applications_qs[:60],
+        'pending_applications_count': pending_applications_count,
         'businesses': businesses_qs.order_by('-created_at'),
         'plans': MembershipPlan.objects.all().order_by('tier_level'),
         'categories': BusinessCategory.objects.all().order_by('name'),
@@ -1553,7 +2333,79 @@ def superadmin_dashboard(request):
         'banner_slots': AdBanner.SLOT_CHOICES,
         'system_modules': SystemModuleVersion.objects.all(),
         'module_stages': SystemModuleVersion.STAGE_CHOICES,
+        'platform_settings': PlatformSettings.get_solo(),
     })
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
+def superadmin_application_action(request, app_id):
+    app_obj = get_object_or_404(BusinessApplication, pk=app_id)
+    action = request.POST.get('action', '').strip()
+    admin_notes = request.POST.get('admin_notes', '').strip()
+    app_obj.admin_notes = admin_notes
+    app_obj.reviewed_by = request.user
+    app_obj.reviewed_at = timezone.now()
+
+    if action == 'request_info':
+        app_obj.status = 'needs_info'
+        app_obj.save(update_fields=['status', 'admin_notes', 'reviewed_by', 'reviewed_at', 'updated_at'])
+        messages.info(request, f"Se marcó '{app_obj.business_name}' como documentación solicitada.")
+    elif action == 'reject':
+        app_obj.status = 'rejected'
+        app_obj.save(update_fields=['status', 'admin_notes', 'reviewed_by', 'reviewed_at', 'updated_at'])
+        messages.warning(request, f"Postulación '{app_obj.business_name}' rechazada.")
+    elif action == 'approve':
+        with transaction.atomic():
+            owner_user = app_obj.existing_owner
+            if owner_user is None:
+                base_username = app_obj.username or f"locatario_{str(app_obj.id)[:8]}"
+                final_username = base_username
+                idx = 1
+                while User.objects.filter(username__iexact=final_username).exists():
+                    final_username = f"{base_username}_{idx}"
+                    idx += 1
+                owner_user = User.objects.create(
+                    username=final_username,
+                    email=normalize_email(app_obj.email),
+                    first_name=app_obj.owner_full_name[:150],
+                    password=app_obj.password_hash or User.objects.make_random_password(),
+                    is_active=True,
+                )
+            UserProfile.objects.get_or_create(
+                user=owner_user,
+                defaults={
+                    'rut': format_rut(app_obj.owner_rut),
+                    'phone': app_obj.phone,
+                    'role': 'comerciante',
+                    'email_verified': True,
+                }
+            )
+            default_plan = MembershipPlan.objects.filter(is_active=True).order_by('tier_level').first()
+            biz = Business.objects.create(
+                owner=owner_user,
+                name=app_obj.business_name,
+                rut=normalize_rut(app_obj.business_rut),
+                legal_name=app_obj.legal_name,
+                category=app_obj.category,
+                operation_type=app_obj.operation_type,
+                membership_plan=default_plan,
+                region=app_obj.region,
+                commune=app_obj.commune,
+                address=app_obj.address,
+                latitude=app_obj.latitude,
+                longitude=app_obj.longitude,
+                phone_whatsapp=app_obj.phone,
+                is_approved=True,
+                is_active=True,
+            )
+            app_obj.created_business = biz
+            app_obj.email_verified = True
+            app_obj.status = 'approved'
+            app_obj.save()
+        messages.success(request, f"Local '{app_obj.business_name}' aprobado y dado de alta en Market City App.")
+
+    return redirect('/superadmin/')
 
 
 @user_passes_test(_is_superadmin, login_url='panel_login')
@@ -1618,6 +2470,8 @@ def superadmin_banner_action(request, banner_id):
         if slot not in dict(AdBanner.SLOT_CHOICES):
             slot = 'any'
         is_dual_split = (request.POST.get('is_dual_split') == 'on') or (slot == 'dual_fixed')
+        is_national = request.POST.get('is_national') == 'on'
+        target_region = request.POST.get('target_region', '').strip()
         valid_until_str = request.POST.get('valid_until', '').strip()
         dt_until = parse_datetime(valid_until_str) if valid_until_str else (timezone.now() + timedelta(days=30))
         if dt_until and timezone.is_naive(dt_until):
@@ -1630,6 +2484,8 @@ def superadmin_banner_action(request, banner_id):
                 cta_text=request.POST.get('cta_text', 'Conocer más').strip() or 'Conocer más',
                 slot=slot,
                 is_dual_split=is_dual_split,
+                is_national=is_national,
+                target_region=target_region,
                 target_commune=request.POST.get('target_commune', '').strip(),
                 valid_until=dt_until,
                 image=request.FILES.get('image'),
@@ -1698,7 +2554,7 @@ def superadmin_module_action(request, module_id):
     if module_id == 0:
         name = request.POST.get('name', '').strip()
         code = request.POST.get('code', '').strip() or slugify(name)
-        active_version = request.POST.get('active_version', 'v3.4').strip() or 'v3.4'
+        active_version = request.POST.get('active_version', 'v3.5').strip() or 'v3.5'
         stage = request.POST.get('stage', 'development').strip()
         if stage not in dict(SystemModuleVersion.STAGE_CHOICES):
             stage = 'development'
@@ -1835,10 +2691,6 @@ def api_telemetry(request, business_id):
 @csrf_exempt
 @require_POST
 def api_create_order(request, business_id):
-    """
-    Intercepta el pedido antes de abrir WhatsApp o envía directamente a cocina si
-    proviene de una mesa auto-identificada por QR y el submódulo de mesas está activo.
-    """
     business = get_object_or_404(Business, pk=business_id, is_active=True)
 
     try:
@@ -1847,7 +2699,8 @@ def api_create_order(request, business_id):
         return JsonResponse({'ok': False, 'error': 'JSON inválido.'}, status=400)
 
     raw_items = data.get('items', [])
-    if not raw_items:
+    raw_promos = data.get('promotions', [])
+    if not raw_items and not raw_promos:
         return JsonResponse({'ok': False, 'error': 'El carrito está vacío.'}, status=400)
 
     delivery_type = data.get('delivery_type', 'pickup')
@@ -1914,16 +2767,41 @@ def api_create_order(request, business_id):
         OrderItem.objects.create(
             order=order,
             product=product,
+            promotion=promo,
             product_name=product.name,
+            description=product.description or '',
             unit_price=unit_price,
             quantity=qty
         )
         promo_tag = " (Oferta)" if promo else ""
         lines_for_wa.append(f"• {qty}x {product.name}{promo_tag}: ${subtotal:,}".replace(',', '.'))
 
+    now = timezone.now()
+    for p_entry in raw_promos:
+        promo_id = p_entry.get('promotion_id')
+        qty = max(1, min(20, int(p_entry.get('quantity', 1) or 1)))
+        promo = business.promotions.filter(
+            pk=promo_id, is_active=True, valid_from__lte=now, valid_until__gte=now
+        ).first()
+        if not promo or not promo.is_currently_valid:
+            continue
+        subtotal = promo.promo_price * qty
+        total_calculated += subtotal
+        OrderItem.objects.create(
+            order=order,
+            product=promo.product,
+            promotion=promo,
+            product_name=f"Oferta: {promo.title}",
+            description=promo.description or '',
+            unit_price=promo.promo_price,
+            quantity=qty
+        )
+        desc_txt = f" — {promo.description}" if promo.description else ""
+        lines_for_wa.append(f"• {qty}x Oferta *{promo.title}*{desc_txt}: ${subtotal:,}".replace(',', '.'))
+
     if total_calculated == 0 and not order.items.exists():
         order.delete()
-        return JsonResponse({'ok': False, 'error': 'No hay productos válidos disponibles.'}, status=400)
+        return JsonResponse({'ok': False, 'error': 'No hay productos u ofertas válidas disponibles.'}, status=400)
 
     order.total_amount = total_calculated
     if payment_method == 'cash' and payment_amount >= total_calculated:
@@ -1951,7 +2829,7 @@ def api_create_order(request, business_id):
         payment_label += " (Quedo atento a confirmación de stock para transferir)"
 
     wa_lines = [
-        f"Hola *{business.name}*, hice este pedido desde *MarketCity*:",
+        f"Hola *{business.name}*, hice este pedido desde *Market City App*:",
         f"🧾 *Ref:* {order.short_code}",
     ]
     if customer_name:
@@ -1977,3 +2855,136 @@ def api_create_order(request, business_id):
         'whatsapp_url': wa_url,
         'is_table_order': is_table_flow,
     })
+
+
+def _build_waiter_shift_report(request, business, user):
+    now_local = timezone.localtime(timezone.now())
+    shift_started_at = None
+    active_token_id = request.session.get('active_turn_token_id')
+    if active_token_id:
+        tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
+        if tok and tok.verified_at:
+            shift_started_at = tok.verified_at
+
+    orders_qs = business.orders.filter(
+        waiter=user,
+        is_paid=True,
+    ).exclude(status='cancelled')
+
+    if shift_started_at:
+        orders_qs = orders_qs.filter(created_at__gte=shift_started_at)
+    else:
+        orders_qs = orders_qs.filter(created_at__date=now_local.date())
+
+    payment_labels = dict(Order.PAYMENT_CHOICES)
+    breakdown = {
+        'cash': {'label': payment_labels.get('cash', 'Efectivo'), 'count': 0, 'sales': 0, 'tips': 0},
+        'card': {'label': payment_labels.get('card', 'Tarjeta / Redcompra'), 'count': 0, 'sales': 0, 'tips': 0},
+        'transfer': {'label': payment_labels.get('transfer', 'Transferencia Bancaria'), 'count': 0, 'sales': 0, 'tips': 0},
+    }
+
+    total_orders = 0
+    total_sales = 0
+    total_tips = 0
+
+    for order in orders_qs.order_by('-created_at'):
+        method = order.payment_method or 'other'
+        if method not in breakdown:
+            breakdown[method] = {
+                'label': payment_labels.get(method, method or 'Otro medio'),
+                'count': 0,
+                'sales': 0,
+                'tips': 0,
+            }
+        amount = int(order.total_amount or 0)
+        tip = int(order.tip_amount or 0)
+        breakdown[method]['count'] += 1
+        breakdown[method]['sales'] += amount
+        breakdown[method]['tips'] += tip
+        total_orders += 1
+        total_sales += amount
+        total_tips += tip
+
+    return {
+        'generated_at': now_local,
+        'shift_started_at': timezone.localtime(shift_started_at) if shift_started_at else None,
+        'orders_count': total_orders,
+        'sales_total': total_sales,
+        'tips_total': total_tips,
+        'net_sales_without_tips': max(0, total_sales - total_tips),
+        'payment_breakdown': list(breakdown.values()),
+        'orders': list(orders_qs.order_by('-created_at')[:100]),
+    }
+
+
+@login_required
+def waiter_shift_report(request):
+    business = _get_waiter_business(request.user)
+    if not business or (not business.has_active_waiter_panel and not request.user.is_superuser):
+        return HttpResponseForbidden("Acceso no autorizado.")
+
+    report = _build_waiter_shift_report(request, business, request.user)
+    if request.GET.get('format') == 'csv':
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = f'attachment; filename="reporte_turno_{request.user.username}.csv"'
+        writer = csv.writer(response)
+        writer.writerow(['Medio de Pago', 'Pedidos', 'Ventas', 'Propinas'])
+        for row in report['payment_breakdown']:
+            writer.writerow([row['label'], row['count'], row['sales'], row['tips']])
+        writer.writerow(['TOTAL', report['orders_count'], report['sales_total'], report['tips_total']])
+        return response
+
+    return render(request, 'reporte_turno_garzon.html', {
+        'business': business,
+        'report': report,
+    })
+
+
+@login_required
+@require_POST
+def waiter_close_shift_with_report(request):
+    business = _get_waiter_business(request.user)
+    if not business or (not business.has_active_waiter_panel and not request.user.is_superuser):
+        return HttpResponseForbidden("Acceso no autorizado.")
+
+    report = _build_waiter_shift_report(request, business, request.user)
+
+    active_token_id = request.session.get('active_turn_token_id')
+    if active_token_id:
+        tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
+        if tok:
+            tok.revoke()
+    TurnLoginToken.objects.filter(user=request.user, is_active=True, revoked_at__isnull=True).update(
+        is_active=False,
+        revoked_at=timezone.now()
+    )
+    logout(request)
+
+    return render(request, 'reporte_turno_garzon.html', {
+        'business': business,
+        'report': report,
+        'shift_closed': True,
+    })
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
+def superadmin_platform_settings(request):
+    cfg = PlatformSettings.get_solo()
+    cfg.site_name = request.POST.get('site_name', cfg.site_name).strip() or 'Market City App'
+    cfg.site_tagline = request.POST.get('site_tagline', '').strip()
+    cfg.footer_description = request.POST.get('footer_description', '').strip()
+    cfg.support_email = request.POST.get('support_email', '').strip()
+    cfg.support_whatsapp = request.POST.get('support_whatsapp', '').strip()
+    cfg.instagram_url = request.POST.get('instagram_url', '').strip()
+    cfg.facebook_url = request.POST.get('facebook_url', '').strip()
+    cfg.copyright_text = request.POST.get('copyright_text', '').strip()
+
+    if request.POST.get('remove_logo') == 'on':
+        cfg.logo = None
+    elif request.FILES.get('logo'):
+        cfg.logo = request.FILES['logo']
+
+    cfg.save()
+    messages.success(request, "✅ Identidad, logo y footer de la plataforma actualizados.")
+    return redirect('/superadmin/')
