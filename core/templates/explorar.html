@@ -19,21 +19,22 @@
     <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
         {% include 'partials/session_bar.html' with bar_max_width='max-w-5xl' %}
 
-        <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
             {% include 'partials/site_brand.html' %}
 
-            <div class="flex items-center gap-1.5 min-w-0">
-                <button type="button" onclick="openLocationModal()" id="btn-radar-gps"
-                        class="text-[11px] font-extrabold px-2.5 sm:px-3 py-1.5 rounded-full border transition flex items-center gap-1 max-w-[175px] sm:max-w-[260px]
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="toggleLocationPanel()" id="btn-radar-gps"
+                        class="text-[11px] font-extrabold px-2 sm:px-3 py-1.5 rounded-full border transition flex items-center gap-1 max-w-[130px] sm:max-w-[230px] min-w-0
                         {% if selected_commune %}bg-sky-500/20 text-cyan-200 border-sky-400/40{% elif has_gps %}bg-emerald-500/20 text-emerald-300 border-emerald-500/40{% else %}bg-slate-800 hover:bg-slate-700 text-cyan-400 border-slate-700{% endif %}">
                     <span class="shrink-0">📍</span>
                     <span id="gps-btn-label" class="truncate">
-                        {% if selected_commune %}{{ selected_commune }}{% elif selected_region %}{{ selected_region }}{% elif has_gps %}Ubicación Activa{% else %}Tu ubicación / Comuna{% endif %}
+                        {% if selected_commune %}{{ selected_commune }}{% elif selected_region %}{{ selected_region }}{% elif has_gps %}GPS Activo{% else %}Ubicación{% endif %}
                     </span>
                     <span class="text-[9px] opacity-75 shrink-0">▾</span>
                 </button>
                 {% if not request.user.is_authenticated %}
-                <a href="{% url 'panel_login' %}" class="text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 sm:px-3 py-1.5 rounded-full border border-slate-700 shrink-0">
+                <a href="{% url 'panel_login' %}"
+                   class="text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 sm:px-3 py-1.5 rounded-full border border-slate-700 shrink-0">
                     Ingresar
                 </a>
                 {% endif %}
@@ -49,6 +50,24 @@
                 <input type="hidden" name="category" id="input-category" value="{{ category_filter }}">
                 <input type="hidden" name="open" id="input-open" value="{% if only_open %}1{% endif %}">
                 <input type="hidden" name="radius" id="input-radius" value="{{ radius_km }}">
+
+                <div id="location-status-bar" class="flex items-center justify-between gap-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                    <span id="location-status-text" class="truncate font-semibold">
+                        {% if selected_commune %}
+                            📍 Tu ubicación actual es: <strong class="text-slate-900">{{ selected_commune }}</strong>
+                        {% elif selected_region %}
+                            📍 Explorando región: <strong class="text-slate-900">{{ selected_region }}</strong>
+                        {% elif has_gps %}
+                            📍 Tu ubicación actual es: <strong class="text-emerald-700">GPS activo</strong>
+                        {% else %}
+                            📍 Detectando tu ubicación actual...
+                        {% endif %}
+                    </span>
+                    <button type="button" onclick="toggleLocationPanel()"
+                            class="text-sky-700 hover:text-sky-600 font-extrabold shrink-0">
+                        Cambiar comuna
+                    </button>
+                </div>
 
                 <div class="flex flex-col md:flex-row gap-2.5">
                     <div class="relative flex-1 flex gap-2">
@@ -81,38 +100,43 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-                    <div>
-                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">Región Activa</label>
-                        <select name="region" id="select-region" onchange="onRegionChange()"
-                                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
-                            <option value="">Todas las regiones activas</option>
-                            {% for reg in regions_list %}
-                                <option value="{{ reg }}" {% if selected_region == reg %}selected{% endif %}>{{ reg }}</option>
-                            {% endfor %}
-                        </select>
+                <div id="manual-location-panel"
+                     class="{% if not selected_region or selected_commune %}hidden {% endif %}bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <p id="gps-fallback-msg" class="text-[11px] font-bold text-slate-700">
+                            Selecciona manualmente una región, comuna o ciudad:
+                        </p>
+                        <button type="button" onclick="toggleLocationPanel(false)"
+                                class="text-xs font-extrabold text-slate-400 hover:text-slate-700 shrink-0 px-1"
+                                aria-label="Cerrar selector de ubicación">✕</button>
                     </div>
-                    <div>
-                        <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">Comuna / Ciudad</label>
-                        <select name="commune" id="select-commune" onchange="form.submit()"
-                                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
-                            <option value="">Todas las comunas activas</option>
-                            {% for com in available_communes %}
-                                <option value="{{ com }}" {% if selected_commune == com %}selected{% endif %}>{{ com }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="flex items-end">
-                        {% if selected_region or selected_commune %}
-                            <a href="{% url 'explore_directory' %}"
-                               class="w-full text-center py-1.5 px-3 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-extrabold">
-                                Volver a mi ubicación GPS
-                            </a>
-                        {% else %}
-                            <span class="text-[11px] text-slate-500 py-1.5">
-                                Explora comunas operativas o planifica un viaje.
-                            </span>
-                        {% endif %}
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                            <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">Región Activa</label>
+                            <select name="region" id="select-region" onchange="onRegionChange()"
+                                    class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+                                <option value="">Todas las regiones activas</option>
+                                {% for reg in regions_list %}
+                                    <option value="{{ reg }}" {% if selected_region == reg %}selected{% endif %}>{{ reg }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">Comuna / Ciudad</label>
+                            <select name="commune" id="select-commune" onchange="onCommuneChange()"
+                                    class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+                                <option value="">Todas las comunas activas</option>
+                                {% for com in available_communes %}
+                                    <option value="{{ com }}" {% if selected_commune == com %}selected{% endif %}>{{ com }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="flex items-end">
+                            <button type="button" onclick="activarUbicacionGPS(true)"
+                                    class="w-full text-center py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition">
+                                📍 Usar mi ubicación GPS
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -274,6 +298,68 @@
     <script>
         const form = document.getElementById('directory-filter-form');
         const COMMUNES_BY_REGION = {{ communes_by_region_json|safe }};
+        const HAS_GPS = {% if has_gps %}true{% else %}false{% endif %};
+        const HAS_MANUAL_TERRITORY = {% if has_manual_territory %}true{% else %}false{% endif %};
+
+        function toggleLocationPanel(forceState) {
+            const panel = document.getElementById('manual-location-panel');
+            if (!panel) return;
+            const shouldOpen = (typeof forceState === 'boolean') ? forceState : panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !shouldOpen);
+            if (shouldOpen) {
+                panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        function mostrarSelectorManual(mensaje) {
+            const msgEl = document.getElementById('gps-fallback-msg');
+            const statusEl = document.getElementById('location-status-text');
+            const btnLbl = document.getElementById('gps-btn-label');
+            if (msgEl && mensaje) {
+                msgEl.textContent = mensaje;
+                msgEl.classList.add('text-amber-800');
+            }
+            if (statusEl && !HAS_GPS && !HAS_MANUAL_TERRITORY) {
+                statusEl.innerHTML = '📍 <strong class="text-amber-700">Selecciona tu región o comuna</strong> para ver locales.';
+            }
+            if (btnLbl && !HAS_GPS && !HAS_MANUAL_TERRITORY) {
+                btnLbl.textContent = 'Elegir comuna';
+            }
+            toggleLocationPanel(true);
+        }
+
+        function activarUbicacionGPS(isManualTrigger) {
+            const statusEl = document.getElementById('location-status-text');
+            const btnLbl = document.getElementById('gps-btn-label');
+
+            if (!navigator.geolocation) {
+                mostrarSelectorManual('Tu navegador no soporta GPS automático. Selecciona tu región o comuna:');
+                return;
+            }
+
+            if (statusEl) {
+                statusEl.textContent = '📍 Detectando tu ubicación actual...';
+            }
+            if (btnLbl && isManualTrigger) {
+                btnLbl.textContent = 'Buscando GPS...';
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    document.getElementById('input-user-lat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('input-user-lng').value = pos.coords.longitude.toFixed(6);
+                    const regSel = document.getElementById('select-region');
+                    const comSel = document.getElementById('select-commune');
+                    if (regSel) regSel.value = '';
+                    if (comSel) comSel.value = '';
+                    form.submit();
+                },
+                function () {
+                    mostrarSelectorManual('No pudimos obtener tu ubicación por GPS. Selecciona tu región o comuna:');
+                },
+                { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+            );
+        }
 
         function onRegionChange() {
             const reg = document.getElementById('select-region').value;
@@ -286,6 +372,13 @@
                 opt.textContent = c;
                 comSel.appendChild(opt);
             });
+            document.getElementById('input-user-lat').value = '';
+            document.getElementById('input-user-lng').value = '';
+            form.submit();
+        }
+        function onCommuneChange() {
+            document.getElementById('input-user-lat').value = '';
+            document.getElementById('input-user-lng').value = '';
             form.submit();
         }
         function toggleFiltroAbiertos() {
@@ -307,6 +400,12 @@
             document.getElementById('input-radius').value = (intVal > 50) ? 'all' : String(intVal);
             form.submit();
         }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            if (!HAS_GPS && !HAS_MANUAL_TERRITORY) {
+                activarUbicacionGPS(false);
+            }
+        });
     </script>
     <script src="{% static 'js/semaforo.js' %}" defer></script>
 </body>
