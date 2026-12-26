@@ -428,7 +428,8 @@ def _get_waiter_business(user):
 def explore_directory(request):
     q = request.GET.get('q', '').strip()
     cat_slug = (request.GET.get('category') or request.GET.get('cat') or '').strip()
-    only_open = request.GET.get('open', '') == '1'
+    open_param = request.GET.get('open', '').strip()
+    only_open = open_param != '0'
     radius_param = request.GET.get('radius', '10').strip()
     user_lat = request.GET.get('lat', '').strip()
     user_lng = request.GET.get('lng', '').strip()
