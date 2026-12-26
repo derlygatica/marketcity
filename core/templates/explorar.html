@@ -28,7 +28,7 @@
                         {% if selected_commune %}bg-sky-500/20 text-cyan-200 border-sky-400/40{% elif has_gps %}bg-emerald-500/20 text-emerald-300 border-emerald-500/40{% else %}bg-slate-800 hover:bg-slate-700 text-cyan-400 border-slate-700{% endif %}">
                     <span class="shrink-0">📍</span>
                     <span id="gps-btn-label" class="truncate">
-                        {% if selected_commune %}{{ selected_commune }}{% elif selected_region %}{{ selected_region }}{% elif has_gps %}GPS Activo{% else %}Ubicación{% endif %}
+                        {% if selected_commune %}{{ selected_commune }}{% elif selected_region %}{{ selected_region }}{% elif has_gps %}Tu ubicación{% else %}Ubicación{% endif %}
                     </span>
                     <span class="text-[9px] opacity-75 shrink-0">▾</span>
                 </button>
@@ -58,7 +58,7 @@
                         {% elif selected_region %}
                             📍 Explorando región: <strong class="text-slate-900">{{ selected_region }}</strong>
                         {% elif has_gps %}
-                            📍 Tu ubicación actual es: <strong class="text-emerald-700">GPS activo</strong>
+                            📍 Tu ubicación actual es: <strong id="gps-address-label" class="text-emerald-700">Obteniendo dirección...</strong>
                         {% else %}
                             📍 Detectando tu ubicación actual...
                         {% endif %}
@@ -300,6 +300,53 @@
         const COMMUNES_BY_REGION = {{ communes_by_region_json|safe }};
         const HAS_GPS = {% if has_gps %}true{% else %}false{% endif %};
         const HAS_MANUAL_TERRITORY = {% if has_manual_territory %}true{% else %}false{% endif %};
+        const USER_LAT = "{{ user_lat|escapejs }}";
+        const USER_LNG = "{{ user_lng|escapejs }}";
+        const REVERSE_GEOCODE_URL = "{% url 'api_geocode_reverse' %}";
+
+        function aplicarNombreUbicacionGPS(label, shortLabel) {
+            const addrEl = document.getElementById('gps-address-label');
+            const btnLbl = document.getElementById('gps-btn-label');
+            if (addrEl) {
+                addrEl.textContent = label || 'Ubicación detectada';
+            }
+            if (btnLbl && (shortLabel || label)) {
+                btnLbl.textContent = shortLabel || label;
+            }
+        }
+
+        async function resolverDireccionGPS() {
+            if (!HAS_GPS || HAS_MANUAL_TERRITORY || !USER_LAT || !USER_LNG) return;
+            const latNum = parseFloat(USER_LAT);
+            const lngNum = parseFloat(USER_LNG);
+            if (Number.isNaN(latNum) || Number.isNaN(lngNum)) return;
+
+            const cacheKey = `mc_revgeo_${latNum.toFixed(4)}_${lngNum.toFixed(4)}`;
+            try {
+                const cached = sessionStorage.getItem(cacheKey);
+                if (cached) {
+                    const parsed = JSON.parse(cached);
+                    aplicarNombreUbicacionGPS(parsed.label, parsed.short_label);
+                    return;
+                }
+            } catch (_) {}
+
+            try {
+                const res = await fetch(`${REVERSE_GEOCODE_URL}?lat=${encodeURIComponent(USER_LAT)}&lng=${encodeURIComponent(USER_LNG)}`, {
+                    headers: { 'Accept': 'application/json' }
+                });
+                if (!res.ok) throw new Error('reverse_error');
+                const data = await res.json();
+                const label = (data && data.label) ? data.label : 'Ubicación detectada';
+                const shortLabel = (data && data.short_label) ? data.short_label : '';
+                try {
+                    sessionStorage.setItem(cacheKey, JSON.stringify({ label, short_label: shortLabel }));
+                } catch (_) {}
+                aplicarNombreUbicacionGPS(label, shortLabel);
+            } catch (_) {
+                aplicarNombreUbicacionGPS('Ubicación detectada', '');
+            }
+        }
 
         function toggleLocationPanel(forceState) {
             const panel = document.getElementById('manual-location-panel');
@@ -404,6 +451,8 @@
         document.addEventListener('DOMContentLoaded', function () {
             if (!HAS_GPS && !HAS_MANUAL_TERRITORY) {
                 activarUbicacionGPS(false);
+            } else if (HAS_GPS && !HAS_MANUAL_TERRITORY) {
+                resolverDireccionGPS();
             }
         });
     </script>

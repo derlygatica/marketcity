@@ -2652,6 +2652,64 @@ def api_geocode_suggest(request):
         return JsonResponse({'results': []})
 
 
+def api_geocode_reverse(request):
+    """Traduce coordenadas GPS (lat, lng) a calle y ciudad/comuna vía Nominatim."""
+    lat_raw = (request.GET.get('lat') or '').strip()
+    lng_raw = (request.GET.get('lng') or '').strip()
+    try:
+        lat_val = float(lat_raw)
+        lng_val = float(lng_raw)
+    except ValueError:
+        return JsonResponse({'label': '', 'short_label': ''}, status=400)
+
+    try:
+        params = urllib.parse.urlencode({
+            'lat': f"{lat_val:.6f}",
+            'lon': f"{lng_val:.6f}",
+            'format': 'json',
+            'addressdetails': 1,
+            'zoom': 18,
+            'accept-language': 'es',
+        })
+        url = f"https://nominatim.openstreetmap.org/reverse?{params}"
+        req = urllib.request.Request(
+            url,
+            headers={'User-Agent': 'MarketCityApp/2.0 (contacto@marketcityapp.cl)'}
+        )
+        with urllib.request.urlopen(req, timeout=4) as response:
+            data = json.loads(response.read().decode('utf-8'))
+
+        addr = data.get('address') or {}
+        road = (
+            addr.get('road')
+            or addr.get('pedestrian')
+            or addr.get('neighbourhood')
+            or addr.get('suburb')
+            or ''
+        )
+        city = (
+            addr.get('city')
+            or addr.get('town')
+            or addr.get('municipality')
+            or addr.get('village')
+            or addr.get('county')
+            or addr.get('state')
+            or ''
+        )
+
+        parts = [p for p in (road, city) if p]
+        label = ', '.join(parts)
+        short_label = city or road
+        return JsonResponse({
+            'street': road,
+            'city': city,
+            'label': label,
+            'short_label': short_label,
+        })
+    except Exception:
+        return JsonResponse({'label': '', 'short_label': ''})
+
+
 def api_check_status(request, business_id):
     business = get_object_or_404(Business, pk=business_id, is_active=True)
     status_data = business.live_status

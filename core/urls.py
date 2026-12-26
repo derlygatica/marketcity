@@ -64,6 +64,7 @@ urlpatterns = [
 
     # APIs JSON, Geocodificación & Telemetría Silenciosa
     path('api/geocode/suggest/', views.api_geocode_suggest, name='api_geocode_suggest'),
+    path('api/geocode/reverse/', views.api_geocode_reverse, name='api_geocode_reverse'),
     path('api/status/<uuid:business_id>/', views.api_check_status, name='api_check_status'),
     path('api/telemetry/<uuid:business_id>/', views.api_telemetry, name='api_telemetry'),
     path('api/order/<uuid:business_id>/', views.api_create_order, name='api_create_order'),
