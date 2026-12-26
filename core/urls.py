@@ -1,5 +1,4 @@
 from django.urls import path
-from django.contrib.auth import views as auth_views
 from . import views
 
 urlpatterns = [
@@ -13,14 +12,7 @@ urlpatterns = [
     # Autenticación y Registro de Locatarios
     path('registro/', views.register_business, name='register_business'),
     path('registro/verificar-correo/<str:token>/', views.verify_application_email, name='verify_application_email'),
-    path(
-        'panel/login/',
-        auth_views.LoginView.as_view(
-            template_name='login.html',
-            redirect_authenticated_user=True
-        ),
-        name='panel_login'
-    ),
+    path('panel/login/', views.RoleBasedLoginView.as_view(), name='panel_login'),
     path('panel/login/verificar-codigo/', views.verify_turn_login_code, name='verify_turn_login_code'),
     path('panel/login/verificar-enlace/<str:link_token>/', views.verify_turn_login_link, name='verify_turn_login_link'),
     path('panel/logout/', views.user_logout, name='user_logout'),
