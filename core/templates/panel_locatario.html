@@ -9,7 +9,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-28"
+<body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip"
       x-data="{
         tab: '{{ active_tab|default:"operacion" }}',
         openConfirm: false,
@@ -81,7 +81,7 @@
     </div>
   </header>
 
-  <main class="max-w-4xl mx-auto px-4 pt-4 space-y-4">
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 pb-8 space-y-4">
     {% if messages %}
       <div class="space-y-1.5">
         {% for message in messages %}
@@ -1140,8 +1140,9 @@
         </div>
       </section>
 
-      {% include 'partials/site_footer.html' %}
     </main>
+
+    {% include 'partials/site_footer.html' with footer_extra_class='pb-24' %}
 
     <!-- Navegación Inferior Fluida -->
     <nav class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-lg">

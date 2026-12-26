@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-40">
+<body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
   <!-- Barra Superior de Ecosistema -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800">
     {% include 'partials/session_bar.html' with bar_max_width='max-w-2xl' %}
@@ -21,7 +21,7 @@
     </div>
   </header>
 
-  <main class="max-w-2xl mx-auto">
+  <main class="flex-1 w-full max-w-2xl mx-auto pb-8">
     <!-- Portada y Cabecera Comercial -->
     <div class="relative h-44 sm:h-52 bg-slate-900 overflow-hidden">
       <img src="{{ business.cover_url_or_default }}" alt="Portada {{ business.name }}"
@@ -256,9 +256,10 @@
         </section>
       {% endif %}
 
-      {% include 'partials/site_footer.html' %}
     </div>
   </main>
+
+  {% include 'partials/site_footer.html' with footer_extra_class='pb-36' %}
 
   <!-- Publicidad Fija Inferior Rotativa cada 2 segundos (ubicada sobre la barra flotante) -->
   {% include 'partials/rotating_ad_banner.html' with ad_bottom_class='bottom-16' %}

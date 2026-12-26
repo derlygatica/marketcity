@@ -9,7 +9,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-40" x-data="menuCartApp()">
+<body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="menuCartApp()">
   <!-- Barra Superior de Ecosistema -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
     <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
@@ -27,7 +27,7 @@
     </div>
   </header>
 
-  <main class="max-w-2xl mx-auto px-4 pt-4 space-y-5">
+  <main class="flex-1 w-full max-w-2xl mx-auto px-4 pt-4 pb-8 space-y-5">
     <!-- Encabezado Compacto del Comercio -->
     <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center gap-3">
       <img src="{{ business.logo_url_or_default }}" alt="{{ business.name }}"
@@ -198,8 +198,9 @@
       </section>
     {% endif %}
 
-    {% include 'partials/site_footer.html' %}
   </main>
+
+  {% include 'partials/site_footer.html' with footer_extra_class='pb-36' %}
 
   <!-- Publicidad Fija Inferior Rotativa cada 2 segundos -->
   {% include 'partials/rotating_ad_banner.html' with ad_bottom_class='bottom-16' %}

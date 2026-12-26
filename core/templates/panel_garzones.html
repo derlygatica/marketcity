@@ -9,7 +9,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-screen pb-28" x-data="waiterPosApp()">
+<body class="bg-slate-100 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="waiterPosApp()">
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
     <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -57,7 +57,7 @@
     </form>
   </div>
 
-  <main class="max-w-5xl mx-auto px-4 pt-4 space-y-5">
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-5">
     {% if messages %}
       <div class="space-y-1.5">
         {% for message in messages %}
@@ -455,8 +455,9 @@
       {% endfor %}
     </section>
 
-    {% include 'partials/site_footer.html' %}
   </main>
+
+  {% include 'partials/site_footer.html' %}
 
   <script>
     const WAITER_PRODUCTS = {
