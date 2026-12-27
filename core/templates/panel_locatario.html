@@ -56,7 +56,7 @@
 
       <div class="flex items-center gap-2 shrink-0">
         {% if business and business.has_active_waiter_panel %}
-          <a href="{% url 'waiter_dashboard' %}"
+          <a href="{% url 'waiter_dashboard' business.slug %}"
              class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">
             🍽️ Garzones
           </a>
@@ -742,7 +742,7 @@
                 <p class="font-extrabold">🍽️ Módulo de Garzones Activo</p>
                 <p class="text-[11px]">Tus garzones pueden tomar comandas en mesa desde su interfaz móvil aislada.</p>
               </div>
-              <a href="{% url 'waiter_dashboard' %}" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shrink-0">
+              <a href="{% url 'waiter_dashboard' business.slug %}" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shrink-0">
                 Abrir Panel Garzones ↗
               </a>
             </div>
@@ -761,8 +761,8 @@
               <option value="all" {% if order_waiter == 'all' %}selected{% endif %}>Todos los garzones</option>
               <option value="none" {% if order_waiter == 'none' %}selected{% endif %}>Sin garzón (Autoservicio / Web)</option>
               {% for st in staff_members %}
-                <option value="{{ st.user.id }}" {% if order_waiter == st.user.id|stringformat:'s' %}selected{% endif %}>
-                  🍽️ {{ st.user.first_name|default:st.user.username }} (@{{ st.user.username }})
+                <option value="{{ st.id }}" {% if order_waiter == st.id|stringformat:'s' %}selected{% endif %}>
+                  🍽️ {{ st.first_name|default:st.username }} (@{{ st.username }})
                 </option>
               {% endfor %}
             </select>
@@ -954,14 +954,23 @@
 
         {% if business.can_use_waiter_panel %}
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">👤 Registro de Personal / Garzones</h2>
-              <a href="{% url 'waiter_dashboard' %}" class="text-xs font-extrabold text-sky-600 hover:underline">Ir al Panel Garzones →</a>
+              <div class="flex items-center gap-3">
+                <a href="{% url 'staff_login' business.slug %}" target="_blank" class="text-xs font-bold text-slate-500 hover:text-slate-800 underline">
+                  Enlace Login Personal ↗
+                </a>
+                <a href="{% url 'waiter_dashboard' business.slug %}" class="text-xs font-extrabold text-sky-600 hover:underline">Ir al Panel Garzones →</a>
+              </div>
             </div>
-            <form method="post" action="{% url 'save_business_staff' %}" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+            <p class="text-[11px] text-slate-500">
+              Acceso aislado solo para <strong>{{ business.name }}</strong>. El correo se usa únicamente para enviar el código/enlace de turno.
+            </p>
+            <form method="post" action="{% url 'save_business_staff' %}" class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
               {% csrf_token %}
               <input type="text" name="first_name" placeholder="Nombre garzón" class="px-3 py-2 rounded-xl border border-slate-300">
-              <input type="text" name="username" required placeholder="Usuario acceso" class="px-3 py-2 rounded-xl border border-slate-300">
+              <input type="text" name="username" required placeholder="Usuario (único en local)" class="px-3 py-2 rounded-xl border border-slate-300">
+              <input type="email" name="email" required placeholder="Correo (token de turno)" class="px-3 py-2 rounded-xl border border-slate-300">
               <input type="password" name="password" placeholder="Contraseña (mín 4)" class="px-3 py-2 rounded-xl border border-slate-300">
               <button type="submit" class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold">
                 + Registrar Personal
@@ -972,11 +981,11 @@
               <div class="divide-y divide-slate-100 text-xs pt-1">
                 {% for st in staff_members %}
                   <div class="py-2 flex items-center justify-between gap-2">
-                    <div>
-                      <span class="font-bold text-slate-900">{{ st.user.first_name|default:st.user.username }}</span>
-                      <span class="text-slate-500">(@{{ st.user.username }} · {{ st.get_staff_role_display }})</span>
+                    <div class="min-w-0">
+                      <span class="font-bold text-slate-900">{{ st.first_name|default:st.username }}</span>
+                      <span class="text-slate-500">(@{{ st.username }} · {{ st.get_staff_role_display }}{% if st.email %} · {{ st.email }}{% endif %})</span>
                     </div>
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1.5 shrink-0">
                       <form method="post" action="{% url 'toggle_business_staff' st.id %}">
                         {% csrf_token %}
                         <button type="submit" class="px-2.5 py-1 rounded-lg text-[11px] font-bold {% if st.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-100 text-slate-600{% endif %}">
@@ -984,7 +993,7 @@
                         </button>
                       </form>
                       <form method="post" action="{% url 'delete_business_staff' st.id %}"
-                            onsubmit="return confirm('¿Quitar acceso a {{ st.user.username|escapejs }}?');">
+                            onsubmit="return confirm('¿Quitar acceso a {{ st.username|escapejs }}?');">
                         {% csrf_token %}
                         <button type="submit" class="px-2 py-1 text-rose-600 font-bold">✕</button>
                       </form>

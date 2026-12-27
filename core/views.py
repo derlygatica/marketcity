@@ -6,13 +6,14 @@ import secrets
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
+from functools import wraps
 
 import requests
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import ValidationError
@@ -96,11 +97,51 @@ def _mask_email(raw_email: str) -> str:
     return f"{masked_local}@{domain}"
 
 
-def _issue_turn_login_token(request, user: User, ttl_hours: int = 16):
+def _issue_turn_login_token(request, user: User = None, ttl_hours: int = 16, staff: BusinessStaff = None):
     """
     REQ-10: Genera un código de 6 dígitos y un enlace directo válido por el turno
-    y envía el correo correspondiente.
+    y envía el correo correspondiente. Soporta tanto usuarios globales (User)
+    como personal aislado por comercio (BusinessStaff).
     """
+    if staff is not None:
+        TurnLoginToken.objects.filter(staff=staff, is_active=True, revoked_at__isnull=True).update(
+            is_active=False,
+            revoked_at=timezone.now()
+        )
+        creds = generate_turn_login_credentials(ttl_hours=ttl_hours)
+        token_obj = TurnLoginToken.objects.create(
+            user=None,
+            staff=staff,
+            code=creds['code'],
+            link_token=creds['link_token'],
+            expires_at=creds['expires_at'],
+            is_active=True,
+        )
+        magic_url = request.build_absolute_uri(
+            reverse('staff_verify_link', kwargs={'slug': staff.business.slug, 'link_token': token_obj.link_token})
+        )
+        if staff.email:
+            subject = f"Código y enlace de acceso a tu turno · {staff.business.name}"
+            body = (
+                f"Hola {staff.first_name or staff.username},\n\n"
+                f"Para iniciar tu turno en {staff.business.name} (Market City App) puedes ingresar este código:\n"
+                f"Código: {token_obj.code}\n\n"
+                f"O abrir directamente tu sesión desde este enlace (útil si ingresas desde otro dispositivo):\n"
+                f"{magic_url}\n\n"
+                f"Este código y enlace se mantendrán vigentes durante tu turno y se invalidarán al cerrar turno."
+            )
+            try:
+                send_mail(
+                    subject=subject,
+                    message=body,
+                    from_email=None,
+                    recipient_list=[staff.email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+        return token_obj
+
     TurnLoginToken.objects.filter(user=user, is_active=True, revoked_at__isnull=True).update(
         is_active=False,
         revoked_at=timezone.now()
@@ -116,7 +157,7 @@ def _issue_turn_login_token(request, user: User, ttl_hours: int = 16):
     magic_url = request.build_absolute_uri(
         reverse('verify_turn_login_link', args=[token_obj.link_token])
     )
-    if user.email:
+    if user and user.email:
         subject = "Código y enlace de acceso a tu turno · Market City App"
         body = (
             f"Hola {user.first_name or user.username},\n\n"
@@ -150,15 +191,16 @@ def _is_client_only_user(user):
     return hasattr(user, 'profile') and user.profile.role == 'cliente'
 
 
-def _get_post_login_redirect_name(user):
-    """Define el panel de entrada según el rol del usuario autenticado."""
+def _get_post_login_redirect_url(user):
+    """Define la URL de entrada según el rol del usuario autenticado."""
     if user.is_superuser or user.is_staff:
-        return 'superadmin_dashboard'
-    if _get_waiter_business(user) and not _user_can_access_panel(user):
-        return 'waiter_dashboard'
+        return reverse('superadmin_dashboard')
+    waiter_biz = _get_waiter_business(user)
+    if waiter_biz and not _user_can_access_panel(user):
+        return reverse('waiter_dashboard', kwargs={'slug': waiter_biz.slug})
     if _is_client_only_user(user):
-        return 'explore_directory'
-    return 'owner_dashboard'
+        return reverse('explore_directory')
+    return reverse('owner_dashboard')
 
 
 class RoleBasedLoginView(LoginView):
@@ -173,7 +215,7 @@ class RoleBasedLoginView(LoginView):
                 "Tu cuenta es de cliente y aún no tiene un comercio ni rol de personal asociado. Te redirigimos al directorio."
             )
             return reverse('explore_directory')
-        return reverse(_get_post_login_redirect_name(self.request.user))
+        return _get_post_login_redirect_url(self.request.user)
 
 
 def _complete_turn_login(request, user: User, token_obj: TurnLoginToken = None):
@@ -199,7 +241,7 @@ def _complete_turn_login(request, user: User, token_obj: TurnLoginToken = None):
         )
         return redirect('explore_directory')
 
-    return redirect(_get_post_login_redirect_name(user))
+    return redirect(_get_post_login_redirect_url(user))
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
@@ -1178,7 +1220,7 @@ def panel_login_view(request):
                 "Tu cuenta es de cliente y aún no tiene un comercio ni rol de personal asociado. Te redirigimos al directorio."
             )
             return redirect('explore_directory')
-        return redirect(_get_post_login_redirect_name(request.user))
+        return redirect(_get_post_login_redirect_url(request.user))
 
     pending_user_id = request.session.get('pending_turn_user_id')
     if pending_user_id:
@@ -1306,8 +1348,9 @@ def user_logout(request):
 @login_required
 def owner_dashboard(request):
     if not _user_can_access_panel(request.user):
-        if _get_waiter_business(request.user):
-            return redirect('waiter_dashboard')
+        waiter_biz = _get_waiter_business(request.user)
+        if waiter_biz:
+            return redirect('waiter_dashboard', slug=waiter_biz.slug)
         return HttpResponseForbidden("No tienes permisos de locatario asignados en Market City App.")
 
     business, user_businesses = _get_owner_business(request)
@@ -1376,7 +1419,7 @@ def owner_dashboard(request):
     order_channel = request.GET.get('order_channel', 'all')
     order_waiter = request.GET.get('order_waiter', 'all').strip()
 
-    orders_qs = business.orders.select_related('waiter').prefetch_related('items').all()
+    orders_qs = business.orders.select_related('waiter', 'waiter_staff').prefetch_related('items').all()
     if order_status != 'all':
         orders_qs = orders_qs.filter(status=order_status)
 
@@ -1386,9 +1429,9 @@ def owner_dashboard(request):
         orders_qs = orders_qs.exclude(delivery_type='dine_in')
 
     if order_waiter == 'none':
-        orders_qs = orders_qs.filter(waiter__isnull=True)
+        orders_qs = orders_qs.filter(waiter__isnull=True, waiter_staff__isnull=True)
     elif order_waiter.isdigit():
-        orders_qs = orders_qs.filter(waiter_id=int(order_waiter))
+        orders_qs = orders_qs.filter(Q(waiter_staff_id=int(order_waiter)) | Q(waiter_id=int(order_waiter)))
 
     if order_day == 'today':
         orders_qs = orders_qs.filter(created_at__date=now_local.date())
@@ -2125,39 +2168,49 @@ def save_business_staff(request):
     username = request.POST.get('username', '').strip()
     password = request.POST.get('password', '').strip()
     first_name = request.POST.get('first_name', '').strip()
+    email_raw = request.POST.get('email', '').strip()
     staff_role = request.POST.get('staff_role', 'waiter').strip()
     if staff_role not in dict(BusinessStaff.STAFF_ROLE_CHOICES):
         staff_role = 'waiter'
 
     if not username:
-        messages.error(request, "Debes ingresar un nombre de usuario para el garzón.")
+        messages.error(request, "Debes ingresar un nombre de usuario para el personal.")
         return redirect('/panel/?tab=mas')
 
-    user_obj = User.objects.filter(username=username).first()
-    if not user_obj:
-        if len(password) < 4:
-            messages.error(request, "Ingresa una contraseña de al menos 4 caracteres para el nuevo usuario.")
-            return redirect('/panel/?tab=mas')
-        user_obj = User.objects.create_user(
-            username=username,
-            password=password,
-            first_name=first_name
-        )
-        UserProfile.objects.get_or_create(user=user_obj, defaults={'role': 'garzon'})
-    else:
-        if first_name:
-            user_obj.first_name = first_name
-            user_obj.save(update_fields=['first_name'])
-        if password:
-            user_obj.set_password(password)
-            user_obj.save(update_fields=['password'])
+    try:
+        normalized_email = validate_valid_email(email_raw)
+    except ValidationError as exc:
+        messages.error(request, exc.message)
+        return redirect('/panel/?tab=mas')
 
-    BusinessStaff.objects.update_or_create(
-        business=business,
-        user=user_obj,
-        defaults={'staff_role': staff_role, 'is_active': True}
-    )
-    messages.success(request, f"👤 Personal '{username}' vinculado a {business.name}.")
+    existing_staff = BusinessStaff.objects.filter(business=business, username__iexact=username).first()
+    if existing_staff is None:
+        if len(password) < 4:
+            messages.error(request, "Ingresa una contraseña de al menos 4 caracteres para el nuevo integrante.")
+            return redirect('/panel/?tab=mas')
+        BusinessStaff.objects.create(
+            business=business,
+            username=username,
+            password_hash=make_password(password),
+            first_name=first_name,
+            email=normalized_email,
+            staff_role=staff_role,
+            is_active=True,
+        )
+        messages.success(request, f"👤 Personal '{username}' creado de forma aislada en {business.name}.")
+    else:
+        existing_staff.first_name = first_name or existing_staff.first_name
+        existing_staff.email = normalized_email
+        existing_staff.staff_role = staff_role
+        existing_staff.is_active = True
+        if password:
+            if len(password) < 4:
+                messages.error(request, "Si cambias la contraseña, debe tener al menos 4 caracteres.")
+                return redirect('/panel/?tab=mas')
+            existing_staff.password_hash = make_password(password)
+        existing_staff.save()
+        messages.success(request, f"👤 Datos de personal '{existing_staff.username}' actualizados en {business.name}.")
+
     return redirect('/panel/?tab=mas')
 
 
@@ -2182,14 +2235,252 @@ def delete_business_staff(request, staff_id):
     return redirect('/panel/?tab=mas')
 
 
-@login_required
-def waiter_dashboard(request):
-    business = _get_waiter_business(request.user)
-    if not business:
-        return HttpResponseForbidden("No tienes un local asignado para tomar pedidos en salón.")
+# ==============================================================================
+# SESIÓN AISLADA DE PERSONAL / GARZONES POR COMERCIO (SIN TOCAR request.user)
+# ==============================================================================
 
-    if not business.has_active_waiter_panel and not request.user.is_superuser:
-        return HttpResponseForbidden("El módulo de garzones no está activo para este local.")
+def _get_active_staff_for_business(request, business):
+    staff_sessions = request.session.get('staff_sessions') or {}
+    staff_id = staff_sessions.get(str(business.id))
+    if not staff_id:
+        return None
+    return BusinessStaff.objects.filter(
+        pk=staff_id,
+        business=business,
+        is_active=True,
+    ).first()
+
+
+def _complete_staff_login(request, business, staff, token_obj=None):
+    if not request.session.session_key:
+        request.session.save()
+
+    staff_sessions = dict(request.session.get('staff_sessions') or {})
+    staff_sessions[str(business.id)] = staff.id
+    request.session['staff_sessions'] = staff_sessions
+
+    if token_obj is not None:
+        now = timezone.now()
+        if not token_obj.verified_at:
+            token_obj.verified_at = now
+        token_obj.session_key = request.session.session_key or ''
+        token_obj.is_active = True
+        token_obj.save(update_fields=['verified_at', 'session_key', 'is_active'])
+
+        staff_tokens = dict(request.session.get('staff_turn_tokens') or {})
+        staff_tokens[str(business.id)] = token_obj.id
+        request.session['staff_turn_tokens'] = staff_tokens
+
+    pending_map = dict(request.session.get('pending_staff_login') or {})
+    pending_map.pop(str(business.id), None)
+    request.session['pending_staff_login'] = pending_map
+    request.session.modified = True
+
+    return redirect('waiter_dashboard', slug=business.slug)
+
+
+def _clear_staff_session(request, business, staff=None):
+    biz_key = str(business.id)
+    staff_tokens = dict(request.session.get('staff_turn_tokens') or {})
+    active_token_id = staff_tokens.pop(biz_key, None)
+    if active_token_id:
+        tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
+        if tok:
+            tok.revoke()
+    if staff is not None:
+        TurnLoginToken.objects.filter(staff=staff, is_active=True, revoked_at__isnull=True).update(
+            is_active=False,
+            revoked_at=timezone.now(),
+        )
+
+    staff_sessions = dict(request.session.get('staff_sessions') or {})
+    staff_sessions.pop(biz_key, None)
+    request.session['staff_sessions'] = staff_sessions
+    request.session['staff_turn_tokens'] = staff_tokens
+    request.session.modified = True
+
+
+def staff_or_owner_required(view_func):
+    """
+    Decorador propio para vistas aisladas de garzones (/t/<slug>/garzones/...).
+    Valida sesión independiente de BusinessStaff para ese comercio, o permite al
+    dueño del comercio / superuser entrar para pruebas, sin pisar request.user.
+    """
+    @wraps(view_func)
+    def _wrapped(request, slug, *args, **kwargs):
+        business = get_object_or_404(Business, slug=slug, is_active=True)
+        staff = _get_active_staff_for_business(request, business)
+        is_owner_or_admin = (
+            request.user.is_authenticated
+            and (request.user.is_superuser or business.owner_id == request.user.id)
+        )
+
+        if not staff and not is_owner_or_admin:
+            return redirect('staff_login', slug=business.slug)
+
+        if not business.has_active_waiter_panel and not (request.user.is_authenticated and request.user.is_superuser):
+            return HttpResponseForbidden("El módulo de garzones no está activo para este local.")
+
+        request.staff_business = business
+        request.active_staff = staff
+        return view_func(request, slug, *args, **kwargs)
+    return _wrapped
+
+
+def staff_login_view(request, slug):
+    business = get_object_or_404(Business, slug=slug, is_active=True)
+    biz_key = str(business.id)
+
+    if request.GET.get('reset') == '1':
+        pending_map = dict(request.session.get('pending_staff_login') or {})
+        pending_map.pop(biz_key, None)
+        request.session['pending_staff_login'] = pending_map
+        request.session.modified = True
+        return redirect('staff_login', slug=business.slug)
+
+    if _get_active_staff_for_business(request, business):
+        return redirect('waiter_dashboard', slug=business.slug)
+
+    pending_info = (request.session.get('pending_staff_login') or {}).get(biz_key)
+    if pending_info and pending_info.get('staff_id'):
+        pending_staff = BusinessStaff.objects.filter(
+            pk=pending_info['staff_id'], business=business, is_active=True
+        ).first()
+        if pending_staff:
+            return render(request, 'login_garzones.html', {
+                'business': business,
+                'pending_verification': True,
+                'masked_email': _mask_email(pending_staff.email),
+            })
+
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '').strip()
+
+        staff = BusinessStaff.objects.filter(
+            business=business,
+            username__iexact=username,
+            is_active=True,
+        ).first()
+
+        if not staff or not staff.password_hash or not check_password(password, staff.password_hash):
+            messages.error(request, "Usuario o contraseña incorrectos para este comercio.")
+            return render(request, 'login_garzones.html', {'business': business})
+
+        if not _is_email_verification_enabled():
+            return _complete_staff_login(request, business, staff, token_obj=None)
+
+        token_obj = _issue_turn_login_token(request, staff=staff)
+        pending_map = dict(request.session.get('pending_staff_login') or {})
+        pending_map[biz_key] = {'staff_id': staff.id, 'token_id': token_obj.id}
+        request.session['pending_staff_login'] = pending_map
+        request.session.modified = True
+
+        messages.info(
+            request,
+            f"Enviamos un código de 6 dígitos y un enlace directo a {_mask_email(staff.email)} para validar tu turno."
+        )
+        return render(request, 'login_garzones.html', {
+            'business': business,
+            'pending_verification': True,
+            'masked_email': _mask_email(staff.email),
+        })
+
+    return render(request, 'login_garzones.html', {'business': business})
+
+
+@require_POST
+def staff_verify_code(request, slug):
+    business = get_object_or_404(Business, slug=slug, is_active=True)
+    biz_key = str(business.id)
+    code = request.POST.get('code', '').strip()
+
+    pending_info = (request.session.get('pending_staff_login') or {}).get(biz_key) or {}
+    staff_id = pending_info.get('staff_id')
+    token_id = pending_info.get('token_id')
+
+    staff = BusinessStaff.objects.filter(pk=staff_id, business=business, is_active=True).first() if staff_id else None
+    token_obj = TurnLoginToken.objects.filter(pk=token_id, staff=staff).first() if (staff and token_id) else None
+
+    if not staff or not token_obj:
+        messages.error(request, "Tu sesión de verificación expiró. Inicia sesión nuevamente.")
+        return redirect('staff_login', slug=business.slug)
+
+    req_verif = _is_email_verification_enabled()
+    if is_turn_token_valid(token_obj, submitted_code=code, require_verification=req_verif):
+        return _complete_staff_login(request, business, staff, token_obj=token_obj)
+
+    token_obj.failed_attempts = (token_obj.failed_attempts or 0) + 1
+    if token_obj.failed_attempts >= 5:
+        token_obj.revoke()
+        pending_map = dict(request.session.get('pending_staff_login') or {})
+        pending_map.pop(biz_key, None)
+        request.session['pending_staff_login'] = pending_map
+        request.session.modified = True
+        messages.error(request, "Superaste el límite de intentos. Vuelve a iniciar sesión para generar un nuevo código.")
+        return redirect('staff_login', slug=business.slug)
+
+    token_obj.save(update_fields=['failed_attempts'])
+    messages.error(request, "El código ingresado no es válido o venció. Intenta nuevamente.")
+    return render(request, 'login_garzones.html', {
+        'business': business,
+        'pending_verification': True,
+        'masked_email': _mask_email(staff.email),
+    })
+
+
+def staff_verify_link(request, slug, link_token):
+    business = get_object_or_404(Business, slug=slug, is_active=True)
+    token_obj = TurnLoginToken.objects.select_related('staff').filter(
+        link_token=link_token,
+        staff__business=business,
+    ).first()
+    req_verif = _is_email_verification_enabled()
+
+    if not token_obj or not token_obj.staff or not is_turn_token_valid(
+        token_obj, submitted_link_token=link_token, require_verification=req_verif
+    ):
+        messages.error(request, "Este enlace de acceso ya no es válido porque se cerró el turno o expiró.")
+        return redirect('staff_login', slug=business.slug)
+
+    if not token_obj.staff.is_active:
+        messages.error(request, "Tu cuenta de personal no se encuentra activa en este comercio.")
+        return redirect('staff_login', slug=business.slug)
+
+    return _complete_staff_login(request, business, token_obj.staff, token_obj=token_obj)
+
+
+@require_POST
+def staff_logout(request, slug):
+    business = get_object_or_404(Business, slug=slug, is_active=True)
+    staff = _get_active_staff_for_business(request, business)
+    _clear_staff_session(request, business, staff=staff)
+    messages.info(request, f"Turno cerrado en {business.name}.")
+    return redirect('staff_login', slug=business.slug)
+
+
+def _get_waiter_display_name(request, staff):
+    if staff is not None:
+        return staff.first_name or staff.username
+    if request.user.is_authenticated:
+        return request.user.first_name or request.user.username
+    return 'Personal'
+
+
+def _filter_orders_for_actor(qs, request, staff):
+    if staff is not None:
+        if staff.user_id:
+            return qs.filter(Q(waiter_staff=staff) | Q(waiter_id=staff.user_id))
+        return qs.filter(waiter_staff=staff)
+    if request.user.is_authenticated:
+        return qs.filter(waiter=request.user, waiter_staff__isnull=True)
+    return qs.none()
+
+
+@staff_or_owner_required
+def waiter_dashboard(request, slug):
+    business = request.staff_business
+    staff = request.active_staff
 
     now_local = timezone.localtime(timezone.now())
     categories = business.product_categories.prefetch_related('products', 'subcategories__products').all()
@@ -2199,25 +2490,28 @@ def waiter_dashboard(request):
         created_at__date=now_local.date(),
         table_closed=False,
         is_paid=False,
-    ).exclude(status='cancelled').select_related('waiter').prefetch_related('items')
+    ).exclude(status='cancelled').select_related('waiter', 'waiter_staff').prefetch_related('items')
 
     occupied_tables = {}
     for ord_obj in active_orders_qs:
         t_key = (ord_obj.table_number or '').strip()
         if t_key and t_key not in occupied_tables:
+            if ord_obj.waiter_staff:
+                w_name = ord_obj.waiter_staff.first_name or ord_obj.waiter_staff.username
+            elif ord_obj.waiter:
+                w_name = ord_obj.waiter.first_name or ord_obj.waiter.username
+            else:
+                w_name = 'Autoservicio'
             occupied_tables[t_key] = {
                 'order_id': str(ord_obj.id),
                 'short_code': ord_obj.short_code,
-                'waiter_id': ord_obj.waiter_id,
-                'waiter_name': (
-                    ord_obj.waiter.first_name or ord_obj.waiter.username
-                    if ord_obj.waiter else 'Autoservicio'
-                ),
+                'waiter_id': ord_obj.waiter_staff_id or ord_obj.waiter_id,
+                'waiter_name': w_name,
                 'total': ord_obj.total_amount,
             }
 
     my_orders = list(
-        active_orders_qs.filter(waiter=request.user).order_by('-created_at')
+        _filter_orders_for_actor(active_orders_qs, request, staff).order_by('-created_at')
     )
     for ord_obj in my_orders:
         subtotal = sum(i.subtotal for i in ord_obj.items.all())
@@ -2229,11 +2523,14 @@ def waiter_dashboard(request):
         ord_obj.iva_amount = iva_amount
         ord_obj.tip_10_suggested = tip_10
 
-    paid_today_qs = business.orders.filter(
-        created_at__date=now_local.date(),
-        waiter=request.user,
-        is_paid=True,
-    ).exclude(status='cancelled')
+    paid_today_qs = _filter_orders_for_actor(
+        business.orders.filter(
+            created_at__date=now_local.date(),
+            is_paid=True,
+        ).exclude(status='cancelled'),
+        request,
+        staff,
+    )
     waiter_day_summary = {
         'orders_count': paid_today_qs.count(),
         'sales_total': paid_today_qs.aggregate(s=Sum('total_amount'))['s'] or 0,
@@ -2243,9 +2540,9 @@ def waiter_dashboard(request):
     registered_tables = [str(n) for n in range(1, (business.table_count or 12) + 1)]
     all_tables = list(dict.fromkeys(registered_tables + list(occupied_tables.keys())))
 
-    staff_link = BusinessStaff.objects.filter(business=business, user=request.user, is_active=True).first()
     shift_started_at = None
-    active_token_id = request.session.get('active_turn_token_id')
+    staff_tokens = request.session.get('staff_turn_tokens') or {}
+    active_token_id = staff_tokens.get(str(business.id)) or request.session.get('active_turn_token_id')
     if active_token_id:
         tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
         if tok and tok.verified_at:
@@ -2260,18 +2557,18 @@ def waiter_dashboard(request):
         'occupied_tables_json': json.dumps(occupied_tables),
         'waiter_day_summary': waiter_day_summary,
         'all_tables': all_tables,
-        'staff_link': staff_link,
+        'staff_link': staff,
+        'waiter_display_name': _get_waiter_display_name(request, staff),
         'shift_started_at': shift_started_at,
         'now_local': now_local,
     })
 
 
-@login_required
+@staff_or_owner_required
 @require_POST
-def waiter_create_order(request):
-    business = _get_waiter_business(request.user)
-    if not business or (not business.has_active_waiter_panel and not request.user.is_superuser):
-        return HttpResponseForbidden("Acceso no autorizado.")
+def waiter_create_order(request, slug):
+    business = request.staff_business
+    staff = request.active_staff
 
     table_number = request.POST.get('table_number', '').strip()
     notes = request.POST.get('notes', '').strip()
@@ -2281,7 +2578,7 @@ def waiter_create_order(request):
 
     if not table_number:
         messages.error(request, "Selecciona o indica el número de mesa.")
-        return redirect('waiter_dashboard')
+        return redirect('waiter_dashboard', slug=business.slug)
 
     now_local = timezone.localtime(timezone.now())
     existing_open = business.orders.filter(
@@ -2295,12 +2592,14 @@ def waiter_create_order(request):
             request,
             f"La Mesa {table_number} ya está ocupada (pedido {existing_open.short_code}). Abre 'Mis Mesas' para agregar ítems de forma incremental."
         )
-        return redirect('waiter_dashboard')
+        return redirect('waiter_dashboard', slug=business.slug)
 
+    waiter_label = _get_waiter_display_name(request, staff)
     order = Order.objects.create(
         business=business,
-        waiter=request.user,
-        customer_name=f"Mesa {table_number} (Garzón: {request.user.first_name or request.user.username})",
+        waiter=request.user if (staff is None and request.user.is_authenticated) else None,
+        waiter_staff=staff,
+        customer_name=f"Mesa {table_number} (Garzón: {waiter_label})",
         delivery_type='dine_in',
         table_number=table_number,
         payment_method=payment_method,
@@ -2326,20 +2625,18 @@ def waiter_create_order(request):
     if total == 0 and not order.items.exists():
         order.delete()
         messages.error(request, "Agrega al menos un producto a la comanda.")
-        return redirect('waiter_dashboard')
+        return redirect('waiter_dashboard', slug=business.slug)
 
     order.total_amount = total
     order.save(update_fields=['total_amount'])
     messages.success(request, f"🧾 Comanda {order.short_code} enviada para Mesa {table_number}.")
-    return redirect('waiter_dashboard')
+    return redirect('waiter_dashboard', slug=business.slug)
 
 
-@login_required
+@staff_or_owner_required
 @require_POST
-def waiter_edit_order(request, order_id):
-    business = _get_waiter_business(request.user)
-    if not business:
-        return HttpResponseForbidden("Acceso no autorizado.")
+def waiter_edit_order(request, slug, order_id):
+    business = request.staff_business
     order = get_object_or_404(Order, pk=order_id, business=business)
 
     for item in order.items.all():
@@ -2374,15 +2671,13 @@ def waiter_edit_order(request, order_id):
         messages.success(request, f"Se agregaron {added_count} ítem(s) nuevos a {order.short_code} (Mesa {order.table_number}).")
     else:
         messages.success(request, f"Pedido {order.short_code} actualizado.")
-    return redirect(f"{reverse('waiter_dashboard')}?focus_order={order.id}")
+    return redirect(f"{reverse('waiter_dashboard', kwargs={'slug': business.slug})}?focus_order={order.id}")
 
 
-@login_required
+@staff_or_owner_required
 @require_POST
-def waiter_update_order_status(request, order_id):
-    business = _get_waiter_business(request.user)
-    if not business:
-        return HttpResponseForbidden("Acceso no autorizado.")
+def waiter_update_order_status(request, slug, order_id):
+    business = request.staff_business
     order = get_object_or_404(Order, pk=order_id, business=business)
     new_status = request.POST.get('status')
     if new_status in ('preparing', 'ready'):
@@ -2396,15 +2691,13 @@ def waiter_update_order_status(request, order_id):
             update_fields.append('delivered_at')
         order.status = new_status
         order.save(update_fields=update_fields)
-    return redirect('waiter_dashboard')
+    return redirect('waiter_dashboard', slug=business.slug)
 
 
-@login_required
+@staff_or_owner_required
 @require_POST
-def waiter_checkout_order(request, order_id):
-    business = _get_waiter_business(request.user)
-    if not business:
-        return HttpResponseForbidden("Acceso no autorizado.")
+def waiter_checkout_order(request, slug, order_id):
+    business = request.staff_business
     order = get_object_or_404(Order, pk=order_id, business=business)
     subtotal_items = sum(item.subtotal for item in order.items.all())
 
@@ -2420,7 +2713,7 @@ def waiter_checkout_order(request, order_id):
     payment_method = request.POST.get('payment_method', '').strip()
     if payment_method not in ('cash', 'transfer', 'card'):
         messages.error(request, "Selecciona el medio de pago para cerrar la cuenta.")
-        return redirect('waiter_dashboard')
+        return redirect('waiter_dashboard', slug=business.slug)
     order.payment_method = payment_method
 
     total_general = subtotal_items + order.tip_amount
@@ -2429,7 +2722,7 @@ def waiter_checkout_order(request, order_id):
     if payment_method == 'cash':
         if paid_amount < total_general:
             messages.error(request, "El monto recibido en efectivo debe ser mayor o igual al total general.")
-            return redirect('waiter_dashboard')
+            return redirect('waiter_dashboard', slug=business.slug)
         order.payment_amount = paid_amount
         order.change_due = paid_amount - total_general
     else:
@@ -2450,7 +2743,7 @@ def waiter_checkout_order(request, order_id):
         request,
         f"Cobro registrado para {order.short_code} · Total: ${total_general:,} (Propina: ${order.tip_amount:,})".replace(',', '.')
     )
-    return redirect('waiter_dashboard')
+    return redirect('waiter_dashboard', slug=business.slug)
 
 
 # ==============================================================================
@@ -3104,19 +3397,21 @@ def api_create_order(request, business_id):
     })
 
 
-def _build_waiter_shift_report(request, business, user):
+def _build_waiter_shift_report(request, business, staff=None):
     now_local = timezone.localtime(timezone.now())
     shift_started_at = None
-    active_token_id = request.session.get('active_turn_token_id')
+    staff_tokens = request.session.get('staff_turn_tokens') or {}
+    active_token_id = staff_tokens.get(str(business.id)) or request.session.get('active_turn_token_id')
     if active_token_id:
         tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
         if tok and tok.verified_at:
             shift_started_at = tok.verified_at
 
-    orders_qs = business.orders.filter(
-        waiter=user,
-        is_paid=True,
-    ).exclude(status='cancelled')
+    orders_qs = _filter_orders_for_actor(
+        business.orders.filter(is_paid=True).exclude(status='cancelled'),
+        request,
+        staff,
+    )
 
     if shift_started_at:
         orders_qs = orders_qs.filter(created_at__gte=shift_started_at)
@@ -3164,16 +3459,17 @@ def _build_waiter_shift_report(request, business, user):
     }
 
 
-@login_required
-def waiter_shift_report(request):
-    business = _get_waiter_business(request.user)
-    if not business or (not business.has_active_waiter_panel and not request.user.is_superuser):
-        return HttpResponseForbidden("Acceso no autorizado.")
+@staff_or_owner_required
+def waiter_shift_report(request, slug):
+    business = request.staff_business
+    staff = request.active_staff
+    waiter_label = _get_waiter_display_name(request, staff)
+    filename_slug = staff.username if staff else (request.user.username if request.user.is_authenticated else 'turno')
 
-    report = _build_waiter_shift_report(request, business, request.user)
+    report = _build_waiter_shift_report(request, business, staff=staff)
     if request.GET.get('format') == 'csv':
         response = HttpResponse(content_type='text/csv; charset=utf-8')
-        response['Content-Disposition'] = f'attachment; filename="reporte_turno_{request.user.username}.csv"'
+        response['Content-Disposition'] = f'attachment; filename="reporte_turno_{filename_slug}.csv"'
         writer = csv.writer(response)
         writer.writerow(['Medio de Pago', 'Pedidos', 'Ventas', 'Propinas'])
         for row in report['payment_breakdown']:
@@ -3184,32 +3480,24 @@ def waiter_shift_report(request):
     return render(request, 'reporte_turno_garzon.html', {
         'business': business,
         'report': report,
+        'waiter_display_name': waiter_label,
     })
 
 
-@login_required
+@staff_or_owner_required
 @require_POST
-def waiter_close_shift_with_report(request):
-    business = _get_waiter_business(request.user)
-    if not business or (not business.has_active_waiter_panel and not request.user.is_superuser):
-        return HttpResponseForbidden("Acceso no autorizado.")
+def waiter_close_shift_with_report(request, slug):
+    business = request.staff_business
+    staff = request.active_staff
+    waiter_label = _get_waiter_display_name(request, staff)
 
-    report = _build_waiter_shift_report(request, business, request.user)
-
-    active_token_id = request.session.get('active_turn_token_id')
-    if active_token_id:
-        tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
-        if tok:
-            tok.revoke()
-    TurnLoginToken.objects.filter(user=request.user, is_active=True, revoked_at__isnull=True).update(
-        is_active=False,
-        revoked_at=timezone.now()
-    )
-    logout(request)
+    report = _build_waiter_shift_report(request, business, staff=staff)
+    _clear_staff_session(request, business, staff=staff)
 
     return render(request, 'reporte_turno_garzon.html', {
         'business': business,
         'report': report,
+        'waiter_display_name': waiter_label,
         'shift_closed': True,
     })
 

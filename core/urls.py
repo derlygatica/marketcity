@@ -47,14 +47,18 @@ urlpatterns = [
     path('panel/staff/<int:staff_id>/toggle/', views.toggle_business_staff, name='toggle_business_staff'),
     path('panel/staff/<int:staff_id>/delete/', views.delete_business_staff, name='delete_business_staff'),
 
-    # Panel Aislado de Garzones (Toma de Pedidos en Salón / Mesas)
-    path('garzones/', views.waiter_dashboard, name='waiter_dashboard'),
-    path('garzones/pedido/crear/', views.waiter_create_order, name='waiter_create_order'),
-    path('garzones/pedido/<uuid:order_id>/editar/', views.waiter_edit_order, name='waiter_edit_order'),
-    path('garzones/pedido/<uuid:order_id>/estado/', views.waiter_update_order_status, name='waiter_update_order_status'),
-    path('garzones/pedido/<uuid:order_id>/cerrar/', views.waiter_checkout_order, name='waiter_checkout_order'),
-    path('garzones/reporte-turno/', views.waiter_shift_report, name='waiter_shift_report'),
-    path('garzones/cerrar-turno/', views.waiter_close_shift_with_report, name='waiter_close_shift_with_report'),
+    # Panel Aislado de Garzones por Comercio (usando slug del local)
+    path('t/<slug:slug>/garzones/login/', views.staff_login_view, name='staff_login'),
+    path('t/<slug:slug>/garzones/login/verificar/', views.staff_verify_code, name='staff_verify_code'),
+    path('t/<slug:slug>/garzones/login/enlace/<str:link_token>/', views.staff_verify_link, name='staff_verify_link'),
+    path('t/<slug:slug>/garzones/logout/', views.staff_logout, name='staff_logout'),
+    path('t/<slug:slug>/garzones/', views.waiter_dashboard, name='waiter_dashboard'),
+    path('t/<slug:slug>/garzones/pedido/crear/', views.waiter_create_order, name='waiter_create_order'),
+    path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/editar/', views.waiter_edit_order, name='waiter_edit_order'),
+    path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/estado/', views.waiter_update_order_status, name='waiter_update_order_status'),
+    path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/cobrar/', views.waiter_checkout_order, name='waiter_checkout_order'),
+    path('t/<slug:slug>/garzones/reporte/', views.waiter_shift_report, name='waiter_shift_report'),
+    path('t/<slug:slug>/garzones/cerrar-turno/', views.waiter_close_shift_with_report, name='waiter_close_shift_with_report'),
 
     # Consola Visual SuperAdmin MarketCity
     path('superadmin/', views.superadmin_dashboard, name='superadmin_dashboard'),

@@ -22,13 +22,13 @@
           </span>
           <h1 class="text-xl font-black text-slate-900 mt-0.5">{{ business.name }}</h1>
           <p class="text-xs text-slate-500">
-            Garzón: <strong>{{ request.user.first_name|default:request.user.username }}</strong> ·
+            Garzón: <strong>{{ waiter_display_name|default:request.user.username }}</strong> ·
             Generado: {{ report.generated_at|date:"d/m/Y H:i" }}
           </p>
         </div>
       </div>
       <div class="flex gap-2 print:hidden">
-        <a href="{% url 'waiter_shift_report' %}?format=csv" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">
+        <a href="{% url 'waiter_shift_report' business.slug %}?format=csv" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">
           Descargar CSV
         </a>
         <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold">
@@ -86,9 +86,9 @@
 
     <div class="pt-2 flex justify-between items-center text-xs print:hidden">
       {% if not shift_closed %}
-        <a href="{% url 'waiter_dashboard' %}" class="font-extrabold text-sky-700 hover:underline">← Volver al Panel de Garzones</a>
+        <a href="{% url 'waiter_dashboard' business.slug %}" class="font-extrabold text-sky-700 hover:underline">← Volver al Panel de Garzones</a>
       {% else %}
-        <a href="{% url 'panel_login' %}" class="font-extrabold text-sky-700 hover:underline">Ir a Iniciar Nuevo Turno →</a>
+        <a href="{% url 'staff_login' business.slug %}" class="font-extrabold text-sky-700 hover:underline">Ir a Iniciar Nuevo Turno →</a>
       {% endif %}
     </div>
   </div>
