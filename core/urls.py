@@ -1,5 +1,4 @@
 from django.urls import path
-from django.contrib.auth import views as auth_views
 from . import views
 
 urlpatterns = [
@@ -12,18 +11,15 @@ urlpatterns = [
 
     # Autenticación y Registro de Locatarios
     path('registro/', views.register_business, name='register_business'),
-    path(
-        'panel/login/',
-        auth_views.LoginView.as_view(
-            template_name='login.html',
-            redirect_authenticated_user=True
-        ),
-        name='panel_login'
-    ),
+    path('registro/verificar-correo/<str:token>/', views.verify_application_email, name='verify_application_email'),
+    path('panel/login/', views.RoleBasedLoginView.as_view(), name='panel_login'),
+    path('panel/login/verificar-codigo/', views.verify_turn_login_code, name='verify_turn_login_code'),
+    path('panel/login/verificar-enlace/<str:link_token>/', views.verify_turn_login_link, name='verify_turn_login_link'),
     path('panel/logout/', views.user_logout, name='user_logout'),
 
     # Panel Operativo del Locatario (Multi-Local)
     path('panel/', views.owner_dashboard, name='owner_dashboard'),
+    path('panel/nuevo-local/', views.register_additional_business, name='register_additional_business'),
     path('panel/switch-business/', views.switch_active_business, name='switch_active_business'),
     path('panel/update-status/', views.update_status, name='update_status'),
     path('panel/update-location/', views.update_location, name='update_location'),
@@ -52,10 +48,15 @@ urlpatterns = [
     # Panel Aislado de Garzones (Toma de Pedidos en Salón / Mesas)
     path('garzones/', views.waiter_dashboard, name='waiter_dashboard'),
     path('garzones/pedido/crear/', views.waiter_create_order, name='waiter_create_order'),
+    path('garzones/pedido/<uuid:order_id>/editar/', views.waiter_edit_order, name='waiter_edit_order'),
     path('garzones/pedido/<uuid:order_id>/estado/', views.waiter_update_order_status, name='waiter_update_order_status'),
+    path('garzones/pedido/<uuid:order_id>/cerrar/', views.waiter_checkout_order, name='waiter_checkout_order'),
+    path('garzones/reporte-turno/', views.waiter_shift_report, name='waiter_shift_report'),
+    path('garzones/cerrar-turno/', views.waiter_close_shift_with_report, name='waiter_close_shift_with_report'),
 
     # Consola Visual SuperAdmin MarketCity
     path('superadmin/', views.superadmin_dashboard, name='superadmin_dashboard'),
+    path('superadmin/plataforma/', views.superadmin_platform_settings, name='superadmin_platform_settings'),
     path('superadmin/comercio/<uuid:business_id>/accion/', views.superadmin_business_action, name='superadmin_business_action'),
     path('superadmin/promo/<int:promo_id>/accion/', views.superadmin_promo_action, name='superadmin_promo_action'),
     path('superadmin/banner/<int:banner_id>/accion/', views.superadmin_banner_action, name='superadmin_banner_action'),

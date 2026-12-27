@@ -11,6 +11,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
+from django.contrib.auth.views import LoginView
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
@@ -135,6 +136,24 @@ def _issue_turn_login_token(request, user: User, ttl_hours: int = 16):
     return token_obj
 
 
+def _get_post_login_redirect_name(user):
+    """Define el panel de entrada según el rol del usuario autenticado."""
+    if user.is_superuser or user.is_staff:
+        return 'superadmin_dashboard'
+    if _get_waiter_business(user) and not _user_can_access_panel(user):
+        return 'waiter_dashboard'
+    return 'owner_dashboard'
+
+
+class RoleBasedLoginView(LoginView):
+    """Login estándar con redirección inicial según rol (SuperAdmin, Garzón o Locatario)."""
+    template_name = 'login.html'
+    redirect_authenticated_user = True
+
+    def get_default_redirect_url(self):
+        return reverse(_get_post_login_redirect_name(self.request.user))
+
+
 def _complete_turn_login(request, user: User, token_obj: TurnLoginToken = None):
     login(request, user)
     if not request.session.session_key:
@@ -151,9 +170,7 @@ def _complete_turn_login(request, user: User, token_obj: TurnLoginToken = None):
     request.session.pop('pending_turn_user_id', None)
     request.session.pop('pending_turn_token_id', None)
 
-    if _get_waiter_business(user) and not _user_can_access_panel(user):
-        return redirect('waiter_dashboard')
-    return redirect('owner_dashboard')
+    return redirect(_get_post_login_redirect_name(user))
 
 
 def haversine_km(lat1, lon1, lat2, lon2):
@@ -428,7 +445,8 @@ def _get_waiter_business(user):
 def explore_directory(request):
     q = request.GET.get('q', '').strip()
     cat_slug = (request.GET.get('category') or request.GET.get('cat') or '').strip()
-    only_open = request.GET.get('open', '') == '1'
+    open_param = request.GET.get('open', '').strip()
+    only_open = open_param != '0'
     radius_param = request.GET.get('radius', '10').strip()
     user_lat = request.GET.get('lat', '').strip()
     user_lng = request.GET.get('lng', '').strip()
@@ -1003,9 +1021,7 @@ def panel_login_view(request):
         return redirect('panel_login')
 
     if request.user.is_authenticated:
-        if _get_waiter_business(request.user) and not _user_can_access_panel(request.user):
-            return redirect('waiter_dashboard')
-        return redirect('owner_dashboard')
+        return redirect(_get_post_login_redirect_name(request.user))
 
     pending_user_id = request.session.get('pending_turn_user_id')
     if pending_user_id:

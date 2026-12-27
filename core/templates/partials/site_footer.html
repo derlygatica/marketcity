@@ -1,39 +1,39 @@
-<footer class="bg-white border-t border-slate-200 mt-8 rounded-2xl">
+<footer class="w-full bg-slate-950 text-slate-300 border-t border-slate-800 mt-auto {{ footer_extra_class|default:'' }}">
   <div class="max-w-5xl mx-auto px-4 py-6 sm:px-6">
     <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         {% if platform_settings and platform_settings.logo_url %}
           <img src="{{ platform_settings.logo_url }}"
                alt="{{ platform_settings.site_name|default:'Market City App' }}"
-               class="h-7 w-auto object-contain">
+               class="h-7 w-auto object-contain rounded bg-white/95 p-0.5 shrink-0">
         {% endif %}
         <div>
-          <p class="text-xs font-bold text-slate-800">
+          <p class="text-xs font-bold text-white">
             {{ platform_settings.site_name|default:"Market City App" }}
           </p>
-          <p class="text-xs text-slate-500">
+          <p class="text-xs text-slate-400">
             {{ platform_settings.footer_description|default:"Conectamos comercios locales, cartas digitales y ofertas en tiempo real con vecinos de tu comuna." }}
           </p>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+      <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300">
         {% if platform_settings.support_email %}
-          <a href="mailto:{{ platform_settings.support_email }}" class="hover:text-slate-900 font-medium transition-colors">
+          <a href="mailto:{{ platform_settings.support_email }}" class="hover:text-white font-medium transition-colors">
             {{ platform_settings.support_email }}
           </a>
         {% endif %}
         {% if platform_settings.support_whatsapp %}
-          <a href="https://wa.me/{{ platform_settings.support_whatsapp }}" target="_blank" rel="noopener" class="hover:text-emerald-700 font-medium transition-colors">
+          <a href="https://wa.me/{{ platform_settings.support_whatsapp }}" target="_blank" rel="noopener" class="hover:text-emerald-400 font-medium transition-colors">
             WhatsApp Soporte
           </a>
         {% endif %}
-        <a href="{% url 'owner_dashboard' %}" class="text-sky-600 hover:text-sky-800 font-bold transition-colors">
+        <a href="{% url 'owner_dashboard' %}" class="text-cyan-400 hover:text-cyan-300 font-bold transition-colors">
           Acceso Locatarios
         </a>
       </div>
     </div>
-    <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-400">
+    <div class="mt-4 pt-3 border-t border-slate-800 text-[11px] text-slate-500">
       {{ platform_settings.copyright_text|default:"© 2026 Market City App · Todos los derechos reservados." }}
     </div>
   </div>

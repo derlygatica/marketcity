@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen pb-28">
+<body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
   <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
     {% include 'partials/session_bar.html' with bar_max_width='max-w-5xl' %}
     <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
@@ -20,7 +20,7 @@
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto px-4 pt-5 space-y-5">
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-5 pb-8 space-y-5">
     <section class="bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-3xl p-5 shadow-sm">
       <span class="inline-block text-[10px] font-black uppercase tracking-wider bg-slate-900/25 px-2.5 py-0.5 rounded-full">
         ⚡ Vitrina de Oportunidades en Vivo
@@ -147,8 +147,9 @@
       {% endfor %}
     </section>
 
-    {% include 'partials/site_footer.html' %}
   </main>
+
+  {% include 'partials/site_footer.html' with footer_extra_class='pb-24' %}
 
   <!-- Barra Fija Publicitaria Dual (50% / 50% Horizontal) si existe -->
   {% if dual_banners %}
