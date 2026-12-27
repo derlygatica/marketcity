@@ -36,9 +36,9 @@ class UserProfileAdmin(admin.ModelAdmin):
 
 @admin.register(TurnLoginToken)
 class TurnLoginTokenAdmin(admin.ModelAdmin):
-    list_display = ('user', 'code', 'is_active', 'verified_at', 'revoked_at', 'expires_at', 'created_at')
+    list_display = ('user', 'staff', 'code', 'is_active', 'verified_at', 'revoked_at', 'expires_at', 'created_at')
     list_filter = ('is_active',)
-    search_fields = ('user__username', 'user__email', 'code')
+    search_fields = ('user__username', 'user__email', 'staff__username', 'staff__email', 'code')
 
 
 @admin.register(BusinessApplication)
@@ -78,6 +78,7 @@ class MembershipPlanAdmin(admin.ModelAdmin):
 class BusinessStaffInline(admin.TabularInline):
     model = BusinessStaff
     extra = 0
+    fields = ('username', 'first_name', 'email', 'staff_role', 'is_active')
 
 
 class BusinessScheduleInline(admin.TabularInline):
@@ -122,9 +123,9 @@ class BusinessAdmin(admin.ModelAdmin):
 
 @admin.register(BusinessStaff)
 class BusinessStaffAdmin(admin.ModelAdmin):
-    list_display = ('user', 'business', 'staff_role', 'is_active', 'created_at')
+    list_display = ('username', 'first_name', 'email', 'business', 'staff_role', 'is_active', 'created_at')
     list_filter = ('staff_role', 'is_active', 'business')
-    search_fields = ('user__username', 'business__name')
+    search_fields = ('username', 'first_name', 'email', 'business__name', 'user__username')
 
 
 @admin.register(Promotion)
@@ -145,7 +146,7 @@ class OrderItemInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = (
-        'short_code', 'business', 'waiter', 'customer_name', 'delivery_type',
+        'short_code', 'business', 'waiter', 'waiter_staff', 'customer_name', 'delivery_type',
         'table_number', 'payment_method', 'tip_amount', 'total_amount', 'is_paid',
         'status', 'created_at'
     )

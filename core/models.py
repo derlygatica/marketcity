@@ -87,7 +87,8 @@ class TurnLoginToken(models.Model):
     (código de 6 dígitos + enlace directo) válido durante el turno activo
     e invalidado inmediatamente al cerrar sesión.
     """
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='turn_login_tokens')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='turn_login_tokens')
+    staff = models.ForeignKey('BusinessStaff', on_delete=models.CASCADE, null=True, blank=True, related_name='turn_login_tokens')
     code = models.CharField(max_length=12, db_index=True)
     link_token = models.CharField(max_length=64, unique=True, db_index=True)
     session_key = models.CharField(max_length=64, blank=True, db_index=True)
@@ -104,7 +105,8 @@ class TurnLoginToken(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f"{self.user.username} · {self.code} ({'Activo' if self.is_active and not self.revoked_at else 'Inactivo'})"
+        actor = self.staff.username if self.staff else (self.user.username if self.user else 'Sin usuario')
+        return f"{actor} · {self.code} ({'Activo' if self.is_active and not self.revoked_at else 'Inactivo'})"
 
     def revoke(self):
         self.is_active = False
@@ -601,7 +603,11 @@ class BusinessStaff(models.Model):
         ('supervisor', 'Encargado de Salón'),
     ]
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='staff_members', verbose_name='Comercio')
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='business_staff_roles', verbose_name='Usuario')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='business_staff_roles', verbose_name='Usuario (legacy)')
+    username = models.CharField(max_length=80, default='', verbose_name='Usuario de Acceso')
+    password_hash = models.CharField(max_length=255, blank=True, default='', verbose_name='Hash de Contraseña')
+    first_name = models.CharField(max_length=120, blank=True, default='', verbose_name='Nombre')
+    email = models.EmailField(blank=True, default='', verbose_name='Correo para Token de Turno')
     staff_role = models.CharField(max_length=20, choices=STAFF_ROLE_CHOICES, default='waiter', verbose_name='Rol en Local')
     is_active = models.BooleanField(default=True, verbose_name='Activo')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -609,11 +615,12 @@ class BusinessStaff(models.Model):
     class Meta:
         verbose_name = 'Personal / Garzón del Local'
         verbose_name_plural = 'Personal / Garzones del Local'
-        unique_together = ('business', 'user')
-        ordering = ['business__name', 'user__username']
+        unique_together = ('business', 'username')
+        ordering = ['business__name', 'username']
 
     def __str__(self):
-        return f"{self.user.username} · {self.get_staff_role_display()} ({self.business.name})"
+        label = self.username or (self.user.username if self.user else 'Sin usuario')
+        return f"{label} · {self.get_staff_role_display()} ({self.business.name})"
 
 
 # ==============================================================================
@@ -914,6 +921,10 @@ class Order(models.Model):
     waiter = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='waiter_orders', verbose_name='Garzón Responsable'
+    )
+    waiter_staff = models.ForeignKey(
+        BusinessStaff, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='staff_orders', verbose_name='Personal / Garzón (Aislado)'
     )
     customer = models.ForeignKey(CustomerProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
 
