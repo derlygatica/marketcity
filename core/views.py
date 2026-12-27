@@ -2,10 +2,13 @@ import csv
 import json
 import math
 import re
+import secrets
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
 
+import requests
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -136,21 +139,40 @@ def _issue_turn_login_token(request, user: User, ttl_hours: int = 16):
     return token_obj
 
 
+def _is_client_only_user(user):
+    """Retorna True si el usuario autenticado es únicamente cliente sin comercio ni rol de staff."""
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_superuser or user.is_staff:
+        return False
+    if _user_can_access_panel(user) or _get_waiter_business(user):
+        return False
+    return hasattr(user, 'profile') and user.profile.role == 'cliente'
+
+
 def _get_post_login_redirect_name(user):
     """Define el panel de entrada según el rol del usuario autenticado."""
     if user.is_superuser or user.is_staff:
         return 'superadmin_dashboard'
     if _get_waiter_business(user) and not _user_can_access_panel(user):
         return 'waiter_dashboard'
+    if _is_client_only_user(user):
+        return 'explore_directory'
     return 'owner_dashboard'
 
 
 class RoleBasedLoginView(LoginView):
-    """Login estándar con redirección inicial según rol (SuperAdmin, Garzón o Locatario)."""
+    """Login estándar con redirección inicial según rol (SuperAdmin, Garzón, Locatario o Cliente)."""
     template_name = 'login.html'
     redirect_authenticated_user = True
 
     def get_default_redirect_url(self):
+        if _is_client_only_user(self.request.user):
+            messages.info(
+                self.request,
+                "Tu cuenta es de cliente y aún no tiene un comercio ni rol de personal asociado. Te redirigimos al directorio."
+            )
+            return reverse('explore_directory')
         return reverse(_get_post_login_redirect_name(self.request.user))
 
 
@@ -169,6 +191,13 @@ def _complete_turn_login(request, user: User, token_obj: TurnLoginToken = None):
 
     request.session.pop('pending_turn_user_id', None)
     request.session.pop('pending_turn_token_id', None)
+
+    if _is_client_only_user(user):
+        messages.info(
+            request,
+            "Tu cuenta es de cliente y aún no tiene un comercio ni rol de personal asociado. Te redirigimos al directorio."
+        )
+        return redirect('explore_directory')
 
     return redirect(_get_post_login_redirect_name(user))
 
@@ -914,7 +943,7 @@ def _process_application_submission(request, existing_owner=None):
         return None, errors, form_data
 
     creds = generate_turn_login_credentials(ttl_hours=48)
-    email_req = _is_email_verification_enabled()
+    email_req = _is_email_verification_enabled() if existing_owner is None else False
 
     app_obj = BusinessApplication.objects.create(
         existing_owner=existing_owner,
@@ -935,8 +964,8 @@ def _process_application_submission(request, existing_owner=None):
         supporting_document=supporting_doc,
         email_verification_code=creds['code'],
         email_verification_token=creds['link_token'],
-        email_verified=not email_req,
-        status='pending_review' if not email_req else 'pending_email',
+        email_verified=True if existing_owner is not None else (not email_req),
+        status='pending_review' if (existing_owner is not None or not email_req) else 'pending_email',
     )
 
     if email_req and normalized_email:
@@ -963,13 +992,135 @@ def _process_application_submission(request, existing_owner=None):
     return app_obj, [], form_data
 
 
+def google_oauth_login(request):
+    """Inicia flujo OAuth 2.0 con Google para acceso rápido de clientes/vecinos."""
+    client_id = getattr(settings, 'GOOGLE_OAUTH_CLIENT_ID', '')
+    client_secret = getattr(settings, 'GOOGLE_OAUTH_CLIENT_SECRET', '')
+    if not client_id or not client_secret:
+        messages.error(
+            request,
+            "El acceso con Google aún no está configurado en el servidor (faltan credenciales OAuth)."
+        )
+        return redirect('explore_directory')
+
+    state = secrets.token_urlsafe(24)
+    request.session['google_oauth_state'] = state
+    redirect_uri = getattr(settings, 'GOOGLE_OAUTH_REDIRECT_URI', '') or request.build_absolute_uri(
+        reverse('google_oauth_callback')
+    )
+
+    params = urllib.parse.urlencode({
+        'client_id': client_id,
+        'redirect_uri': redirect_uri,
+        'response_type': 'code',
+        'scope': 'openid email profile',
+        'state': state,
+        'prompt': 'select_account',
+    })
+    return redirect(f"https://accounts.google.com/o/oauth2/v2/auth?{params}")
+
+
+def google_oauth_callback(request):
+    """Recibe el callback OAuth de Google, crea/actualiza cliente y redirige a /explorar/."""
+    expected_state = request.session.pop('google_oauth_state', None)
+    returned_state = request.GET.get('state', '')
+    code = request.GET.get('code', '')
+
+    if request.GET.get('error') or not code or not expected_state or returned_state != expected_state:
+        messages.error(request, "No se pudo completar el inicio de sesión con Google. Intenta nuevamente.")
+        return redirect('explore_directory')
+
+    client_id = getattr(settings, 'GOOGLE_OAUTH_CLIENT_ID', '')
+    client_secret = getattr(settings, 'GOOGLE_OAUTH_CLIENT_SECRET', '')
+    redirect_uri = getattr(settings, 'GOOGLE_OAUTH_REDIRECT_URI', '') or request.build_absolute_uri(
+        reverse('google_oauth_callback')
+    )
+
+    try:
+        token_resp = requests.post(
+            'https://oauth2.googleapis.com/token',
+            data={
+                'code': code,
+                'client_id': client_id,
+                'client_secret': client_secret,
+                'redirect_uri': redirect_uri,
+                'grant_type': 'authorization_code',
+            },
+            timeout=10,
+        )
+        token_resp.raise_for_status()
+        access_token = token_resp.json().get('access_token')
+        if not access_token:
+            raise ValueError('missing_access_token')
+
+        userinfo_resp = requests.get(
+            'https://openidconnect.googleapis.com/v1/userinfo',
+            headers={'Authorization': f'Bearer {access_token}'},
+            timeout=10,
+        )
+        userinfo_resp.raise_for_status()
+        info = userinfo_resp.json()
+    except Exception:
+        messages.error(request, "Hubo un problema al validar tu cuenta con Google. Intenta nuevamente.")
+        return redirect('explore_directory')
+
+    email = normalize_email(info.get('email') or '')
+    if not email:
+        messages.error(request, "Google no entregó un correo válido para iniciar sesión.")
+        return redirect('explore_directory')
+
+    first_name = (info.get('given_name') or info.get('name') or '').strip()[:150]
+    last_name = (info.get('family_name') or '').strip()[:150]
+
+    with transaction.atomic():
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
+            base_username = re.sub(r'[^a-zA-Z0-9._-]', '', email.split('@')[0])[:30] or 'vecino'
+            final_username = base_username
+            idx = 1
+            while User.objects.filter(username__iexact=final_username).exists():
+                final_username = f"{base_username[:24]}_{idx}"
+                idx += 1
+            user = User.objects.create(
+                username=final_username,
+                email=email,
+                first_name=first_name,
+                last_name=last_name,
+                is_active=True,
+            )
+            user.set_unusable_password()
+            user.save(update_fields=['password'])
+
+        profile, created = UserProfile.objects.get_or_create(
+            user=user,
+            defaults={
+                'role': 'cliente',
+                'email_verified': True,
+            }
+        )
+        if not created and not profile.email_verified:
+            profile.email_verified = True
+            profile.save(update_fields=['email_verified'])
+
+    login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+    messages.success(request, f"¡Bienvenido, {user.get_full_name() or user.username}!")
+    return redirect('explore_directory')
+
+
 def register_business(request):
-    if request.user.is_authenticated:
+    if request.user.is_authenticated and _user_can_access_panel(request.user):
         return redirect('owner_dashboard')
 
-    form_data = {'commune': 'Hualpén', 'region': 'Biobío', 'address_validated': '0'}
+    existing_owner = request.user if request.user.is_authenticated else None
+    form_data = {
+        'commune': 'Hualpén',
+        'region': 'Biobío',
+        'address_validated': '0',
+        'owner_full_name': existing_owner.get_full_name() if existing_owner else '',
+        'email': existing_owner.email if existing_owner else '',
+    }
     if request.method == 'POST':
-        app_obj, errors, form_data = _process_application_submission(request, existing_owner=None)
+        app_obj, errors, form_data = _process_application_submission(request, existing_owner=existing_owner)
         if errors:
             for err in errors:
                 messages.error(request, err)
@@ -1021,6 +1172,12 @@ def panel_login_view(request):
         return redirect('panel_login')
 
     if request.user.is_authenticated:
+        if _is_client_only_user(request.user):
+            messages.info(
+                request,
+                "Tu cuenta es de cliente y aún no tiene un comercio ni rol de personal asociado. Te redirigimos al directorio."
+            )
+            return redirect('explore_directory')
         return redirect(_get_post_login_redirect_name(request.user))
 
     pending_user_id = request.session.get('pending_turn_user_id')
@@ -1050,6 +1207,14 @@ def panel_login_view(request):
         if not user.is_active:
             messages.error(request, "Tu cuenta aún está pendiente de aprobación o inactiva en Market City App.")
             return render(request, 'login.html')
+
+        if _is_client_only_user(user):
+            login(request, user)
+            messages.info(
+                request,
+                "Tu cuenta es de cliente y aún no tiene un comercio ni rol de personal asociado. Te redirigimos al directorio."
+            )
+            return redirect('explore_directory')
 
         if not _is_email_verification_enabled():
             return _complete_turn_login(request, user, token_obj=None)
@@ -2388,7 +2553,7 @@ def superadmin_application_action(request, app_id):
                     password=app_obj.password_hash or User.objects.make_random_password(),
                     is_active=True,
                 )
-            UserProfile.objects.get_or_create(
+            profile, created = UserProfile.objects.get_or_create(
                 user=owner_user,
                 defaults={
                     'rut': format_rut(app_obj.owner_rut),
@@ -2397,6 +2562,14 @@ def superadmin_application_action(request, app_id):
                     'email_verified': True,
                 }
             )
+            if not created and profile.role == 'cliente':
+                profile.role = 'comerciante'
+                profile.email_verified = True
+                if not profile.rut and app_obj.owner_rut:
+                    profile.rut = format_rut(app_obj.owner_rut)
+                if not profile.phone and app_obj.phone:
+                    profile.phone = app_obj.phone
+                profile.save(update_fields=['role', 'email_verified', 'rut', 'phone'])
             default_plan = MembershipPlan.objects.filter(is_active=True).order_by('tier_level').first()
             biz = Business.objects.create(
                 owner=owner_user,

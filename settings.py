@@ -127,4 +127,9 @@ LOGIN_URL = 'panel_login'
 LOGIN_REDIRECT_URL = 'owner_dashboard'
 LOGOUT_REDIRECT_URL = 'explore_directory'
 
+# Google OAuth 2.0 (Acceso rápido para clientes / vecinos)
+GOOGLE_OAUTH_CLIENT_ID = os.environ.get('GOOGLE_OAUTH_CLIENT_ID', '').strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get('GOOGLE_OAUTH_CLIENT_SECRET', '').strip()
+GOOGLE_OAUTH_REDIRECT_URI = os.environ.get('GOOGLE_OAUTH_REDIRECT_URI', '').strip()
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

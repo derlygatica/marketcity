@@ -9,7 +9,9 @@ urlpatterns = [
     path('t/<slug:slug>/', views.business_profile, name='business_profile'),
     path('t/<slug:slug>/carta/', views.public_menu, name='public_menu'),
 
-    # Autenticación y Registro de Locatarios
+    # Autenticación y Registro de Locatarios y Clientes
+    path('auth/google/login/', views.google_oauth_login, name='google_oauth_login'),
+    path('auth/google/callback/', views.google_oauth_callback, name='google_oauth_callback'),
     path('registro/', views.register_business, name='register_business'),
     path('registro/verificar-correo/<str:token>/', views.verify_application_email, name='verify_application_email'),
     path('panel/login/', views.RoleBasedLoginView.as_view(), name='panel_login'),

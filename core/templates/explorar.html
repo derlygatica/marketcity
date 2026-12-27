@@ -23,13 +23,30 @@
             {% include 'partials/site_brand.html' %}
 
             {% if not request.user.is_authenticated %}
-            <a href="{% url 'panel_login' %}"
-               class="text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-full border border-slate-700 shrink-0">
-                Ingresar
+            <a href="{% url 'google_oauth_login' %}"
+               class="inline-flex items-center gap-1.5 text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-900 px-3 py-1.5 rounded-full border border-slate-200 shadow-sm shrink-0 transition">
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"/>
+                    <path fill="#FBBC05" d="M5.28 14.29A7.22 7.22 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"/>
+                    <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"/>
+                </svg>
+                <span class="sm:hidden">Google</span>
+                <span class="hidden sm:inline">Ingresar con Google</span>
             </a>
             {% endif %}
         </div>
     </header>
+
+    {% if messages %}
+    <div class="max-w-5xl w-full mx-auto px-3 sm:px-4 pt-2.5 space-y-1.5">
+        {% for message in messages %}
+        <div class="px-3.5 py-2 rounded-xl text-xs font-bold border {% if message.tags == 'error' %}bg-rose-50 border-rose-200 text-rose-800{% elif message.tags == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-900{% else %}bg-sky-50 border-sky-200 text-sky-900{% endif %}">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
 
     <section class="bg-slate-50 border-b border-slate-200">
         <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2.5">

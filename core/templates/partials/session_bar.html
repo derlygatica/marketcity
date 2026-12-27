@@ -12,7 +12,9 @@
         </div>
 
         <div class="flex items-center gap-3 shrink-0">
+            {% if user_can_access_panel %}
             <a href="{% url 'owner_dashboard' %}" class="text-cyan-400 hover:text-cyan-300 font-bold">Mi Panel</a>
+            {% endif %}
             {% if request.user.is_superuser or request.user.is_staff %}
             <a href="{% url 'superadmin_dashboard' %}" class="text-amber-300 hover:text-amber-200 font-bold">SuperAdmin</a>
             <a href="/admin/" class="text-slate-400 hover:text-slate-200 font-semibold">Admin BD</a>
