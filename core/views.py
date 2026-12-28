@@ -5314,24 +5314,40 @@ def api_create_order(request, business_id):
     })
 
 
-def _build_waiter_shift_report(request, business, staff=None):
+def _build_waiter_shift_report(request, business, staff=None, report_type='mi_turno', filter_staff_id=None):
     now_local = timezone.localtime(timezone.now())
     shift_started_at = None
-    staff_tokens = request.session.get('staff_turn_tokens') or {}
-    active_token_id = staff_tokens.get(str(business.id)) or request.session.get('active_turn_token_id')
-    if active_token_id:
-        tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
-        if tok and tok.verified_at:
-            shift_started_at = tok.verified_at
+    shift_ended_at = None
 
-    orders_qs = _filter_orders_for_actor(
-        business.orders.filter(is_paid=True).exclude(status='cancelled'),
-        request,
-        staff,
-    )
+    if staff is not None:
+        report_type = 'mi_turno'
+        staff_tokens = request.session.get('staff_turn_tokens') or {}
+        active_token_id = staff_tokens.get(str(business.id)) or request.session.get('active_turn_token_id')
+        if active_token_id:
+            tok = TurnLoginToken.objects.filter(pk=active_token_id).first()
+            if tok and tok.verified_at:
+                shift_started_at = tok.verified_at
+    elif report_type == 'turno_local':
+        latest_log = business.operating_logs.filter(opened_at__date=now_local.date()).order_by('-opened_at').first()
+        if latest_log:
+            shift_started_at = latest_log.opened_at
+            shift_ended_at = latest_log.closed_at
+
+    base_qs = business.orders.filter(is_paid=True).exclude(status='cancelled').select_related(
+        'waiter', 'waiter_staff'
+    ).prefetch_related('items')
+
+    if staff is not None:
+        orders_qs = _filter_orders_for_actor(base_qs, request, staff)
+    elif filter_staff_id and str(filter_staff_id).isdigit():
+        orders_qs = base_qs.filter(waiter_staff_id=int(filter_staff_id))
+    else:
+        orders_qs = base_qs
 
     if shift_started_at:
         orders_qs = orders_qs.filter(created_at__gte=shift_started_at)
+        if shift_ended_at:
+            orders_qs = orders_qs.filter(created_at__lte=shift_ended_at)
     else:
         orders_qs = orders_qs.filter(created_at__date=now_local.date())
 
@@ -5342,11 +5358,14 @@ def _build_waiter_shift_report(request, business, staff=None):
         'transfer': {'label': payment_labels.get('transfer', 'Transferencia Bancaria'), 'count': 0, 'sales': 0, 'tips': 0},
     }
 
+    products_map = {}
+    staff_map = {}
     total_orders = 0
     total_sales = 0
     total_tips = 0
 
-    for order in orders_qs.order_by('-created_at'):
+    orders_list = list(orders_qs.order_by('-created_at'))
+    for order in orders_list:
         method = order.payment_method or 'other'
         if method not in breakdown:
             breakdown[method] = {
@@ -5364,15 +5383,45 @@ def _build_waiter_shift_report(request, business, staff=None):
         total_sales += amount
         total_tips += tip
 
+        if order.waiter_staff:
+            s_key = f"staff_{order.waiter_staff_id}"
+            s_label = f"{order.waiter_staff.first_name or order.waiter_staff.username} (@{order.waiter_staff.username})"
+        elif order.waiter:
+            s_key = f"user_{order.waiter_id}"
+            s_label = f"{order.waiter.first_name or order.waiter.username} (Admin)"
+        else:
+            s_key = "self"
+            s_label = "Autoservicio / Web"
+
+        if s_key not in staff_map:
+            staff_map[s_key] = {'label': s_label, 'orders_count': 0, 'sales': 0, 'tips': 0}
+        staff_map[s_key]['orders_count'] += 1
+        staff_map[s_key]['sales'] += amount
+        staff_map[s_key]['tips'] += tip
+
+        for it in order.items.all():
+            pname = it.product_name
+            if pname not in products_map:
+                products_map[pname] = {'name': pname, 'qty': 0, 'subtotal': 0}
+            products_map[pname]['qty'] += int(it.quantity or 0)
+            products_map[pname]['subtotal'] += int(it.subtotal or 0)
+
+    products_breakdown = sorted(products_map.values(), key=lambda x: (-x['qty'], -x['subtotal']))
+    staff_breakdown = sorted(staff_map.values(), key=lambda x: -x['sales'])
+
     return {
+        'report_type': report_type,
         'generated_at': now_local,
         'shift_started_at': timezone.localtime(shift_started_at) if shift_started_at else None,
+        'shift_ended_at': timezone.localtime(shift_ended_at) if shift_ended_at else None,
         'orders_count': total_orders,
         'sales_total': total_sales,
         'tips_total': total_tips,
         'net_sales_without_tips': max(0, total_sales - total_tips),
         'payment_breakdown': list(breakdown.values()),
-        'orders': list(orders_qs.order_by('-created_at')[:100]),
+        'products_breakdown': products_breakdown,
+        'staff_breakdown': staff_breakdown,
+        'orders': orders_list[:100],
     }
 
 
@@ -5380,23 +5429,43 @@ def _build_waiter_shift_report(request, business, staff=None):
 def waiter_shift_report(request, slug):
     business = request.staff_business
     staff = request.active_staff
+    is_owner_admin = bool(
+        staff is None and request.user.is_authenticated and (request.user.is_superuser or business.owner_id == request.user.id)
+    )
+    report_type = request.GET.get('tipo', 'turno_local' if is_owner_admin else 'mi_turno').strip()
+    if report_type not in ('mi_turno', 'turno_local', 'productos', 'por_persona'):
+        report_type = 'turno_local' if is_owner_admin else 'mi_turno'
+    if not is_owner_admin:
+        report_type = 'mi_turno'
+
+    filter_staff_id = request.GET.get('staff_id', '').strip() if is_owner_admin else ''
     waiter_label = _get_waiter_display_name(request, staff)
     filename_slug = staff.username if staff else (request.user.username if request.user.is_authenticated else 'turno')
 
-    report = _build_waiter_shift_report(request, business, staff=staff)
+    report = _build_waiter_shift_report(
+        request, business, staff=staff, report_type=report_type, filter_staff_id=filter_staff_id
+    )
     if request.GET.get('format') == 'csv':
         response = HttpResponse(content_type='text/csv; charset=utf-8')
-        response['Content-Disposition'] = f'attachment; filename="reporte_turno_{filename_slug}.csv"'
+        response['Content-Disposition'] = f'attachment; filename="reporte_{report_type}_{filename_slug}.csv"'
         writer = csv.writer(response)
         writer.writerow(['Medio de Pago', 'Pedidos', 'Ventas', 'Propinas'])
         for row in report['payment_breakdown']:
             writer.writerow([row['label'], row['count'], row['sales'], row['tips']])
         writer.writerow(['TOTAL', report['orders_count'], report['sales_total'], report['tips_total']])
+        writer.writerow([])
+        writer.writerow(['Producto', 'Cantidad', 'Subtotal'])
+        for prow in report['products_breakdown']:
+            writer.writerow([prow['name'], prow['qty'], prow['subtotal']])
         return response
 
+    staff_members = business.staff_members.order_by('username') if is_owner_admin else []
     return render(request, 'reporte_turno_garzon.html', {
         'business': business,
         'report': report,
+        'is_owner_admin': is_owner_admin,
+        'staff_members': staff_members,
+        'filter_staff_id': filter_staff_id,
         'waiter_display_name': waiter_label,
     })
 

@@ -44,17 +44,25 @@
   </header>
 
   <div class="max-w-5xl mx-auto px-4 flex flex-wrap items-center justify-end gap-2 pt-3">
-    <a href="{% url 'waiter_shift_report' business.slug %}" target="_blank"
-       class="px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
-      📄 Generar Reporte de Turno
-    </a>
-    <form method="post" action="{% url 'waiter_close_shift_with_report' business.slug %}"
-          onsubmit="return confirm('¿Cerrar tu turno y generar el reporte final de ventas y propinas?');">
-      {% csrf_token %}
-      <button type="submit" class="px-4 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-sm">
-        🔒 Cerrar Turno y Generar Reporte
-      </button>
-    </form>
+    {% if is_owner_admin %}
+      <a href="{% url 'waiter_shift_report' business.slug %}?tipo=turno_local" target="_blank"
+         class="px-3.5 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
+        🕒 Reporte Turno Local
+      </a>
+      <a href="{% url 'waiter_shift_report' business.slug %}?tipo=productos" target="_blank"
+         class="px-3.5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-sm">
+        📦 Reporte Productos / Ventas
+      </a>
+      <a href="{% url 'waiter_shift_report' business.slug %}?tipo=por_persona" target="_blank"
+         class="px-3.5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-sm">
+        👥 Reporte por Personal
+      </a>
+    {% else %}
+      <a href="{% url 'waiter_shift_report' business.slug %}?tipo=mi_turno" target="_blank"
+         class="px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
+        📄 Generar Reporte de Fin de Turno
+      </a>
+    {% endif %}
   </div>
 
   <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-5">
