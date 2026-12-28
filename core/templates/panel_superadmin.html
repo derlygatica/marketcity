@@ -1147,9 +1147,12 @@
       </div>
 
       <!-- Mantenedor de Regiones y Comunas de Chile -->
+      <script>
+        window.__TERRITORY_ITEMS__ = {{ territory_items_json|default:'[]'|safe }};
+      </script>
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
            x-data="{
-             items: {{ territory_items_json|default:'[]'|safe }},
+             items: window.__TERRITORY_ITEMS__ || [],
              filterRegion: '{{ territory_regions.0|default:'Biobío'|escapejs }}',
              newRegion: '{{ territory_regions.0|default:'Biobío'|escapejs }}',
              newCommune: '',

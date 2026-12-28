@@ -1482,16 +1482,34 @@
   {% endif %}
 
   <!-- Modal Registrar Nuevo Local desde Cuenta Existente (2 Pasos) -->
+  <script>
+    window.__TERRITORIES_MAP__ = {{ territories_map_json|default:'{}'|safe }};
+    window.__TERRITORIES_REGIONS__ = {{ territories_regions_json|default:'[]'|safe }};
+  </script>
   <div x-show="showAddBusinessModal" x-cloak
        class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl"
          x-data="{
            addStep: 1,
+           addErr: '',
            addRegion: '',
            addCommune: '',
-           territoriesMap: {{ territories_map_json|default:'{}'|safe }},
-           territoriesRegions: {{ territories_regions_json|default:'[]'|safe }},
-           get addCommunesList() { return this.territoriesMap[this.addRegion] || []; }
+           territoriesMap: window.__TERRITORIES_MAP__ || {},
+           territoriesRegions: window.__TERRITORIES_REGIONS__ || [],
+           get addCommunesList() { return this.territoriesMap[this.addRegion] || []; },
+           goToAddStep2() {
+             const n = (document.getElementById('addbiz-owner-name').value || '').trim();
+             const r = (document.getElementById('addbiz-owner-rut').value || '').trim();
+             const p = (document.getElementById('addbiz-owner-phone').value || '').trim();
+             if (!n || !r || !p) {
+               this.addErr = 'Completa nombre real, RUT y teléfono del propietario antes de pasar al Paso 2.';
+               this.addStep = 1;
+               return false;
+             }
+             this.addErr = '';
+             this.addStep = 2;
+             return true;
+           }
          }">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
@@ -1502,29 +1520,32 @@
       </div>
 
       <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 text-[11px] font-extrabold">
-        <button type="button" @click="addStep = 1" :class="addStep === 1 ? 'bg-slate-900 text-white' : 'text-slate-600'" class="py-1.5 px-2.5 rounded-xl transition">1. Propietario</button>
-        <button type="button" @click="addStep = 2" :class="addStep === 2 ? 'bg-slate-900 text-white' : 'text-slate-600'" class="py-1.5 px-2.5 rounded-xl transition">2. Datos del Local</button>
+        <button type="button" @click="addStep = 1; addErr = ''" :class="addStep === 1 ? 'bg-slate-900 text-white' : 'text-slate-600'" class="py-1.5 px-2.5 rounded-xl transition">1. Propietario</button>
+        <button type="button" @click="goToAddStep2()" :class="addStep === 2 ? 'bg-slate-900 text-white' : 'text-slate-600'" class="py-1.5 px-2.5 rounded-xl transition">2. Datos del Local</button>
       </div>
 
-      <form method="post" action="{% url 'register_additional_business' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
+      <form method="post" action="{% url 'register_additional_business' %}" enctype="multipart/form-data" class="space-y-3 text-xs"
+            @submit="if (!goToAddStep2()) { $event.preventDefault(); return; }">
         {% csrf_token %}
         <input type="hidden" name="latitude" id="addbiz-lat">
         <input type="hidden" name="longitude" id="addbiz-lng">
         <input type="hidden" name="address_validated" id="addbiz-addr-validated" value="0">
+
+        <p x-show="addErr" x-cloak x-text="addErr" class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2"></p>
 
         <!-- PASO 1 -->
         <div x-show="addStep === 1" class="space-y-2.5">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label class="block font-bold text-slate-700 mb-1">Nombre Real del Propietario *</label>
-              <input type="text" name="owner_full_name" value="{{ request.user.get_full_name|default:request.user.first_name }}" required
+              <input type="text" id="addbiz-owner-name" name="owner_full_name" value="{{ request.user.get_full_name|default:request.user.first_name }}" :required="addStep === 1"
                      class="w-full px-3 py-2 rounded-xl border border-slate-300">
             </div>
             <div>
               <label class="block font-bold text-slate-700 mb-1">
                 RUT Propietario * {% if owner_rut_locked %}<span class="text-emerald-700">(🔒 Fijo)</span>{% endif %}
               </label>
-              <input type="text" name="owner_rut" value="{{ request.user.profile.rut|default:'' }}" required
+              <input type="text" id="addbiz-owner-rut" name="owner_rut" value="{{ request.user.profile.rut|default:'' }}" :required="addStep === 1"
                      {% if owner_rut_locked %}readonly{% endif %}
                      class="w-full px-3 py-2 rounded-xl border border-slate-300 {% if owner_rut_locked %}bg-slate-100 text-slate-600 cursor-not-allowed{% endif %}">
             </div>
@@ -1532,7 +1553,7 @@
 
           <div>
             <label class="block font-bold text-slate-700 mb-1">Teléfono del Propietario * (+56 9 ...)</label>
-            <input type="tel" name="phone" value="{{ request.user.profile.phone|default:'' }}" required placeholder="+56 9 1234 5678"
+            <input type="tel" id="addbiz-owner-phone" name="phone" value="{{ request.user.profile.phone|default:'' }}" :required="addStep === 1" placeholder="+56 9 1234 5678"
                    class="w-full px-3 py-2 rounded-xl border border-slate-300">
           </div>
 
@@ -1545,7 +1566,7 @@
                    class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
           </div>
 
-          <button type="button" @click="addStep = 2" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs">
+          <button type="button" @click="goToAddStep2()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs">
             Siguiente: Datos del Nuevo Local →
           </button>
         </div>
@@ -1555,7 +1576,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label class="block font-bold text-slate-700 mb-1">Nombre del Nuevo Local *</label>
-              <input type="text" name="business_name" required placeholder="Ej: Sucursal Centro"
+              <input type="text" name="business_name" :required="addStep === 2" placeholder="Ej: Sucursal Centro"
                      class="w-full px-3 py-2 rounded-xl border border-slate-300">
             </div>
             <div>
@@ -1579,7 +1600,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label class="block font-bold text-slate-700 mb-1">Región *</label>
-              <select name="region" id="addbiz-region" x-model="addRegion" @change="addCommune = ''" required
+              <select name="region" id="addbiz-region" x-model="addRegion" @change="addCommune = ''" :required="addStep === 2"
                       class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
                 <option value="">-- Seleccionar Región --</option>
                 <template x-for="r in territoriesRegions" :key="r">
@@ -1589,7 +1610,7 @@
             </div>
             <div>
               <label class="block font-bold text-slate-700 mb-1">Comuna / Ciudad *</label>
-              <select name="commune" id="addbiz-commune" x-model="addCommune" required
+              <select name="commune" id="addbiz-commune" x-model="addCommune" :required="addStep === 2"
                       class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
                 <option value="">-- Seleccionar Comuna --</option>
                 <template x-for="c in addCommunesList" :key="c">
@@ -1601,7 +1622,7 @@
 
           <div class="space-y-1">
             <label class="block font-bold text-slate-700">Dirección Física del Nuevo Local * (Validada en Mapa)</label>
-            <input type="text" name="address" id="addbiz-address" required autocomplete="off"
+            <input type="text" name="address" id="addbiz-address" :required="addStep === 2" autocomplete="off"
                    oninput="buscarDireccionNuevoLocal(this.value)"
                    placeholder="Escribe calle y número (si no elegiste región/comuna se auto-detectarán)"
                    class="w-full px-3 py-2 rounded-xl border border-slate-300">
