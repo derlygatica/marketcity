@@ -3129,20 +3129,36 @@ def save_business_staff(request):
         messages.error(request, f"RUT de usuario inválido: {exc.message}")
         return redirect(next_url)
 
+    is_platform_admin_rut = UserProfile.objects.filter(
+        Q(rut__iexact=username) | Q(rut__iexact=format_rut(username))
+    ).filter(Q(user__is_superuser=True) | Q(user__is_staff=True) | Q(role='admin')).exists()
+    if is_platform_admin_rut:
+        messages.error(
+            request,
+            "Por seguridad, no puedes registrar el RUT de un administrador de plataforma como personal operativo del local."
+        )
+        return redirect(next_url)
+
     try:
         normalized_email = validate_valid_email(email_raw)
     except ValidationError as exc:
         messages.error(request, exc.message)
         return redirect(next_url)
 
+    def _is_strong_staff_pw(pw: str) -> bool:
+        return len(pw) >= 8 and any(c.isalpha() for c in pw) and any(c.isdigit() for c in pw)
+
     existing_staff = BusinessStaff.objects.filter(business=business, username__iexact=username).first()
     if existing_staff is None:
         generated_pw = False
         if not password:
-            password = secrets.token_urlsafe(6)[:8]
+            password = f"{secrets.token_urlsafe(6)[:7]}{secrets.randbelow(90) + 10}"
             generated_pw = True
-        elif len(password) < 4:
-            messages.error(request, "La contraseña debe tener al menos 4 caracteres (o déjala vacía para generarla automáticamente).")
+        elif not _is_strong_staff_pw(password):
+            messages.error(
+                request,
+                "La contraseña debe tener al menos 8 caracteres, incluyendo letras y números (o déjala vacía para generarla automáticamente)."
+            )
             return redirect(next_url)
 
         staff_obj = BusinessStaff.objects.create(
@@ -3183,8 +3199,8 @@ def save_business_staff(request):
         existing_staff.extra_roles = extra_roles
         existing_staff.is_active = True
         if password:
-            if len(password) < 4:
-                messages.error(request, "Si cambias la contraseña, debe tener al menos 4 caracteres.")
+            if not _is_strong_staff_pw(password):
+                messages.error(request, "Si cambias la contraseña, debe tener al menos 8 caracteres con letras y números.")
                 return redirect(next_url)
             existing_staff.password_hash = make_password(password)
         existing_staff.save()
