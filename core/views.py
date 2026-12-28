@@ -1360,6 +1360,99 @@ def _process_application_submission(request, existing_owner=None):
     return app_obj, [], form_data
 
 
+def client_login_view(request):
+    if not _is_client_auth_enabled():
+        messages.info(request, "El acceso de clientes se encuentra temporalmente deshabilitado.")
+        return redirect('explore_directory')
+    next_url = (request.GET.get('next') or request.POST.get('next') or '').strip()
+    if request.user.is_authenticated:
+        return redirect(next_url or 'explore_directory')
+
+    if request.method == 'POST':
+        identifier = request.POST.get('identifier', '').strip()
+        password = request.POST.get('password', '')
+        user = authenticate(request, username=identifier, password=password)
+        if user is None and '@' in identifier:
+            matched = User.objects.filter(email__iexact=normalize_email(identifier)).first()
+            if matched:
+                user = authenticate(request, username=matched.username, password=password)
+        if user is not None and user.is_active:
+            login(request, user)
+            messages.success(request, f"¡Bienvenido/a, {user.first_name or user.username}!")
+            return redirect(next_url or 'explore_directory')
+        messages.error(request, "Correo/usuario o contraseña incorrectos.")
+
+    return render(request, 'cliente_auth.html', {
+        'initial_mode': 'login',
+        'next_url': next_url,
+    })
+
+
+def client_register_view(request):
+    if not _is_client_auth_enabled():
+        messages.info(request, "El registro de clientes se encuentra temporalmente deshabilitado.")
+        return redirect('explore_directory')
+    next_url = (request.GET.get('next') or request.POST.get('next') or '').strip()
+    if request.user.is_authenticated:
+        return redirect(next_url or 'explore_directory')
+
+    reg_data = {}
+    if request.method == 'POST':
+        full_name = request.POST.get('full_name', '').strip()
+        email_raw = request.POST.get('email', '').strip()
+        phone_raw = request.POST.get('phone', '').strip()
+        password = request.POST.get('password', '')
+        reg_data = {'full_name': full_name, 'email': email_raw, 'phone': phone_raw}
+
+        errors = []
+        if not full_name:
+            errors.append("Ingresa tu nombre completo.")
+        clean_email = ''
+        try:
+            clean_email = validate_unique_email(email_raw)
+        except ValidationError as exc:
+            errors.append(exc.message)
+        clean_phone = ''
+        try:
+            clean_phone = validate_chile_phone(phone_raw)
+        except ValidationError as exc:
+            errors.append(exc.message)
+        if len(password) < 8:
+            errors.append("La contraseña debe tener al menos 8 caracteres.")
+
+        if errors:
+            for err in errors:
+                messages.error(request, err)
+        else:
+            base_username = re.sub(r'[^a-zA-Z0-9_]', '', clean_email.split('@')[0])[:24] or 'cliente'
+            final_username = base_username
+            idx = 1
+            while User.objects.filter(username__iexact=final_username).exists():
+                final_username = f"{base_username}_{idx}"
+                idx += 1
+            user = User.objects.create_user(
+                username=final_username,
+                email=clean_email,
+                password=password,
+                first_name=full_name[:150],
+            )
+            UserProfile.objects.create(
+                user=user,
+                phone=clean_phone,
+                role='cliente',
+                email_verified=not _is_email_verification_enabled(),
+            )
+            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+            messages.success(request, f"¡Cuenta creada! Bienvenido/a {full_name}.")
+            return redirect(next_url or 'explore_directory')
+
+    return render(request, 'cliente_auth.html', {
+        'initial_mode': 'register',
+        'next_url': next_url,
+        'reg_data': reg_data,
+    })
+
+
 def google_oauth_login(request):
     """Inicia flujo OAuth 2.0 con Google para acceso rápido de clientes/vecinos."""
     if not _is_client_auth_enabled():

@@ -10,6 +10,8 @@ urlpatterns = [
     path('t/<slug:slug>/carta/', views.public_menu, name='public_menu'),
 
     # Autenticación y Registro de Locatarios y Clientes
+    path('clientes/login/', views.client_login_view, name='client_login'),
+    path('clientes/registro/', views.client_register_view, name='client_register'),
     path('auth/google/login/', views.google_oauth_login, name='google_oauth_login'),
     path('auth/google/callback/', views.google_oauth_callback, name='google_oauth_callback'),
     path('registro/', views.register_business, name='register_business'),

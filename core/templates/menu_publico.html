@@ -369,7 +369,7 @@
           {% else %}
             <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
               <p class="font-bold">👤 Estás pidiendo como invitado</p>
-              <p class="text-[11px]">Como invitado tu pedido se valida por <strong>WhatsApp</strong>. Si deseas hacer un <strong>Pedido Web directo</strong>, <a href="{% url 'explore_directory' %}" class="underline font-extrabold">inicia sesión o regístrate</a>.</p>
+              <p class="text-[11px]">Como invitado tu pedido se valida por <strong>WhatsApp</strong>. Si deseas hacer un <strong>Pedido Web directo</strong>, <a href="{% url 'client_login' %}?next={{ request.path|urlencode }}" class="underline font-extrabold">inicia sesión o regístrate</a>.</p>
             </div>
           {% endif %}
 
