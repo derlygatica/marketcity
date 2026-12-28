@@ -796,6 +796,7 @@ class BusinessStaff(models.Model):
     email = models.EmailField(blank=True, default='', verbose_name='Correo para Token de Turno')
     staff_role = models.CharField(max_length=20, choices=STAFF_ROLE_CHOICES, default='waiter', verbose_name='Rol Principal')
     extra_roles = models.CharField(max_length=120, blank=True, default='', verbose_name='Roles adicionales')
+    require_email_token = models.BooleanField(default=True, verbose_name='Exigir token por correo al iniciar turno')
     is_active = models.BooleanField(default=True, verbose_name='Activo')
     created_at = models.DateTimeField(auto_now_add=True)
 

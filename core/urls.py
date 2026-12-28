@@ -57,6 +57,7 @@ urlpatterns = [
     # Gestión de Personal / Garzones desde Panel del Locatario
     path('panel/staff/save/', views.save_business_staff, name='save_business_staff'),
     path('panel/staff/toggle-email-token/', views.toggle_business_staff_email_token, name='toggle_business_staff_email_token'),
+    path('panel/staff/<int:staff_id>/toggle-email-token/', views.toggle_business_staff_user_email_token, name='toggle_business_staff_user_email_token'),
     path('panel/staff/<int:staff_id>/toggle/', views.toggle_business_staff, name='toggle_business_staff'),
     path('panel/staff/<int:staff_id>/delete/', views.delete_business_staff, name='delete_business_staff'),
 

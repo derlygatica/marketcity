@@ -3205,8 +3205,27 @@ def toggle_business_staff_email_token(request):
     if business:
         business.require_staff_email_token = not business.require_staff_email_token
         business.save(update_fields=['require_staff_email_token'])
-        estado = 'activada (pedirá código al correo)' if business.require_staff_email_token else 'desactivada (ingreso directo solo con RUT y clave)'
-        messages.success(request, f"📧 Verificación por correo para personal de '{business.name}' {estado}.")
+        business.staff_members.update(require_email_token=business.require_staff_email_token)
+        estado = 'activada para todo el personal' if business.require_staff_email_token else 'desactivada para todo el personal (ingreso solo con RUT y clave)'
+        messages.success(request, f"📧 Verificación por correo en '{business.name}' {estado}.")
+    return redirect(next_url)
+
+
+@login_required
+@require_POST
+def toggle_business_staff_user_email_token(request, staff_id):
+    user_businesses = _get_user_businesses(request.user)
+    biz_id = request.POST.get('business_id', '').strip()
+    business = user_businesses.filter(pk=biz_id).first() if biz_id else None
+    if not business:
+        business, _ = _get_owner_business(request)
+    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
+    if business:
+        staff = get_object_or_404(BusinessStaff, pk=staff_id, business=business)
+        staff.require_email_token = not staff.require_email_token
+        staff.save(update_fields=['require_email_token'])
+        estado = 'con token por correo' if staff.require_email_token else 'solo con RUT y clave (sin correo)'
+        messages.success(request, f"👤 {staff.first_name or staff.username}: ingreso {estado}.")
     return redirect(next_url)
 
 
@@ -3379,7 +3398,7 @@ def staff_login_view(request, slug):
             messages.error(request, "Usuario o contraseña incorrectos para este comercio.")
             return render(request, 'login_garzones.html', {'business': business})
 
-        if not _is_email_verification_enabled() or not _is_staff_email_verification_enabled(business=business) or not business.require_staff_email_token:
+        if not _is_email_verification_enabled() or not _is_staff_email_verification_enabled(business=business) or not staff.require_email_token:
             return _complete_staff_login(request, business, staff, token_obj=None)
 
         token_obj = _issue_turn_login_token(request, staff=staff)

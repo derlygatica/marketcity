@@ -1170,6 +1170,14 @@
                       <span class="text-slate-500">(RUT: {{ st.username }} · {{ st.roles_labels_display }}{% if st.email %} · {{ st.email }}{% endif %})</span>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
+                      <form method="post" action="{% url 'toggle_business_staff_user_email_token' st.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="business_id" value="{{ business.id }}">
+                        <input type="hidden" name="next" value="/panel/?tab=mas">
+                        <button type="submit" class="px-2 py-1 rounded-lg text-[11px] font-bold {% if st.require_email_token %}bg-sky-50 text-sky-800 border border-sky-200{% else %}bg-amber-50 text-amber-900 border border-amber-200{% endif %}">
+                          {% if st.require_email_token %}📧 Token{% else %}🔑 Solo Clave{% endif %}
+                        </button>
+                      </form>
                       <form method="post" action="{% url 'toggle_business_staff' st.id %}">
                         {% csrf_token %}
                         <button type="submit" class="px-2.5 py-1 rounded-lg text-[11px] font-bold {% if st.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-100 text-slate-600{% endif %}">

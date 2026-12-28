@@ -610,6 +610,14 @@
                       class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
                 ✏️ Editar
               </button>
+              <form method="post" action="{% url 'toggle_business_staff_user_email_token' st.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ business.id }}">
+                <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
+                <button type="submit" class="px-2.5 py-1.5 rounded-lg font-bold {% if st.require_email_token %}bg-sky-50 text-sky-800 border border-sky-200{% else %}bg-amber-50 text-amber-900 border border-amber-200{% endif %}">
+                  {% if st.require_email_token %}📧 Con Token{% else %}🔑 Solo Clave{% endif %}
+                </button>
+              </form>
               <form method="post" action="{% url 'toggle_business_staff' st.id %}">
                 {% csrf_token %}
                 <input type="hidden" name="business_id" value="{{ business.id }}">
