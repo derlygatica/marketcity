@@ -85,6 +85,7 @@ CONNECTED_MODULE_CODES = {
     'google_oauth',
     'isolated_staff_auth',
     'email_verification',
+    'staff_email_verification',
     'mod_catalog',
     'mod_prices',
     'mod_promos',
@@ -121,6 +122,11 @@ def _is_google_oauth_enabled() -> bool:
 def _is_isolated_staff_auth_enabled(business=None) -> bool:
     """Control global o piloto del módulo de autenticación aislada de personal/garzones."""
     return _is_module_globally_enabled('isolated_staff_auth', default=True, business=business)
+
+
+def _is_staff_email_verification_enabled(business=None) -> bool:
+    """Control global o piloto de verificación por correo al iniciar turno de personal."""
+    return _is_module_globally_enabled('staff_email_verification', default=True, business=business)
 
 
 def _is_multi_entity_profiles_enabled(business=None) -> bool:
@@ -3189,6 +3195,23 @@ def save_business_staff(request):
 
 @login_required
 @require_POST
+def toggle_business_staff_email_token(request):
+    user_businesses = _get_user_businesses(request.user)
+    biz_id = request.POST.get('business_id', '').strip()
+    business = user_businesses.filter(pk=biz_id).first() if biz_id else None
+    if not business:
+        business, _ = _get_owner_business(request)
+    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
+    if business:
+        business.require_staff_email_token = not business.require_staff_email_token
+        business.save(update_fields=['require_staff_email_token'])
+        estado = 'activada (pedirá código al correo)' if business.require_staff_email_token else 'desactivada (ingreso directo solo con RUT y clave)'
+        messages.success(request, f"📧 Verificación por correo para personal de '{business.name}' {estado}.")
+    return redirect(next_url)
+
+
+@login_required
+@require_POST
 def toggle_business_staff(request, staff_id):
     user_businesses = _get_user_businesses(request.user)
     biz_id = request.POST.get('business_id', '').strip()
@@ -3356,7 +3379,7 @@ def staff_login_view(request, slug):
             messages.error(request, "Usuario o contraseña incorrectos para este comercio.")
             return render(request, 'login_garzones.html', {'business': business})
 
-        if not _is_email_verification_enabled():
+        if not _is_email_verification_enabled() or not _is_staff_email_verification_enabled(business=business) or not business.require_staff_email_token:
             return _complete_staff_login(request, business, staff, token_obj=None)
 
         token_obj = _issue_turn_login_token(request, staff=staff)
@@ -3376,6 +3399,47 @@ def staff_login_view(request, slug):
         })
 
     return render(request, 'login_garzones.html', {'business': business})
+
+
+@require_POST
+def staff_password_reset_view(request, slug):
+    business = get_object_or_404(Business, slug=slug, is_active=True)
+    identifier = request.POST.get('identifier', '').strip()
+    norm_rut = normalize_rut(identifier)
+    staff = BusinessStaff.objects.filter(
+        business=business,
+        is_active=True,
+    ).filter(
+        Q(username__iexact=identifier) | Q(username__iexact=norm_rut) | Q(email__iexact=normalize_email(identifier))
+    ).first()
+
+    if staff and staff.email:
+        new_pw = secrets.token_urlsafe(6)[:8]
+        staff.password_hash = make_password(new_pw)
+        staff.save(update_fields=['password_hash'])
+        login_url = request.build_absolute_uri(reverse('staff_login', args=[business.slug]))
+        try:
+            send_mail(
+                subject=f"Recuperación de contraseña · {business.name}",
+                message=(
+                    f"Hola {staff.first_name or staff.username},\n\n"
+                    f"Solicitaste recuperar tu contraseña de acceso personal para '{business.name}'.\n\n"
+                    f"Tus credenciales actualizadas son:\n"
+                    f"- Usuario (RUT): {staff.username}\n"
+                    f"- Nueva contraseña temporal: {new_pw}\n"
+                    f"- Ingresa aquí: {login_url}"
+                ),
+                from_email=None,
+                recipient_list=[staff.email],
+                fail_silently=True,
+            )
+        except Exception:
+            pass
+    messages.success(
+        request,
+        "Si tu RUT o correo está registrado en este local, te enviamos tu nueva contraseña por correo."
+    )
+    return redirect('staff_login', slug=business.slug)
 
 
 @require_POST
@@ -4020,6 +4084,7 @@ def superadmin_dashboard(request):
         ('mod_whatsapp_orders', 'Pedidos por WhatsApp', 'Habilita pedidos vía WhatsApp y confirmación previa antes de cocina.'),
         ('mod_payment_links', 'Enlaces de Pago Externo (Web)', 'Permite a los comercios configurar su enlace de pago externo en pedidos Web.'),
         ('mod_multi_entity_profiles', 'Perfiles Múltiples (Servicios y Anunciantes)', 'Habilita registro de Prestadores de Servicios y Anunciantes.'),
+        ('staff_email_verification', 'Verificación por Correo para Personal', 'Exige código/enlace al correo al iniciar turno de personal (si se desactiva, ingresan solo con RUT y clave).'),
     ):
         SystemModuleVersion.objects.get_or_create(
             code=default_code,

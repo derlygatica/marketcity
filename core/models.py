@@ -406,6 +406,7 @@ class Business(models.Model):
     show_whatsapp_orders = models.BooleanField(default=True, verbose_name='Locatario: Activar Pedido por WhatsApp')
     show_table_orders = models.BooleanField(default=False, verbose_name='Locatario: Activar Pedidos Local/Mesas')
     show_waiter_panel = models.BooleanField(default=False, verbose_name='Locatario: Activar Panel Garzones')
+    require_staff_email_token = models.BooleanField(default=True, verbose_name='Locatario: Exigir código por correo al personal')
 
     is_approved = models.BooleanField(default=True, verbose_name='Aprobado por Market City App')
     is_featured = models.BooleanField(default=False, verbose_name='Destacado en Directorio')

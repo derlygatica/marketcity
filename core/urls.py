@@ -56,11 +56,13 @@ urlpatterns = [
 
     # Gestión de Personal / Garzones desde Panel del Locatario
     path('panel/staff/save/', views.save_business_staff, name='save_business_staff'),
+    path('panel/staff/toggle-email-token/', views.toggle_business_staff_email_token, name='toggle_business_staff_email_token'),
     path('panel/staff/<int:staff_id>/toggle/', views.toggle_business_staff, name='toggle_business_staff'),
     path('panel/staff/<int:staff_id>/delete/', views.delete_business_staff, name='delete_business_staff'),
 
     # Panel Aislado de Garzones por Comercio (usando slug del local)
     path('t/<slug:slug>/garzones/login/', views.staff_login_view, name='staff_login'),
+    path('t/<slug:slug>/garzones/login/recuperar/', views.staff_password_reset_view, name='staff_password_reset'),
     path('t/<slug:slug>/garzones/login/verificar/', views.staff_verify_code, name='staff_verify_code'),
     path('t/<slug:slug>/garzones/login/enlace/<str:link_token>/', views.staff_verify_link, name='staff_verify_link'),
     path('t/<slug:slug>/garzones/logout/', views.staff_logout, name='staff_logout'),

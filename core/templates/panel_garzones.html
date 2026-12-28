@@ -543,7 +543,16 @@
           <h2 class="text-sm font-black uppercase text-slate-800">👥 Administración de Personal ({{ business.name }})</h2>
           <p class="text-xs text-slate-500">El usuario es el RUT del trabajador. Si dejas la clave vacía, se genera y envía automáticamente a su correo.</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <form method="post" action="{% url 'toggle_business_staff_email_token' %}">
+            {% csrf_token %}
+            <input type="hidden" name="business_id" value="{{ business.id }}">
+            <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
+            <button type="submit"
+                    class="px-3 py-1.5 rounded-xl text-xs font-extrabold border {% if business.require_staff_email_token %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-amber-50 border-amber-300 text-amber-900{% endif %}">
+              {% if business.require_staff_email_token %}📧 Token Correo: Activo{% else %}🔑 Solo RUT y Clave (sin correo){% endif %}
+            </button>
+          </form>
           <a href="{% url 'printable_qr' %}?tipo=personal&business_id={{ business.id }}" target="_blank"
              class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold">
             🖨️ QR Acceso Personal ↗
