@@ -24,11 +24,6 @@
 
             {% if not request.user.is_authenticated and client_auth_enabled %}
             <div class="flex items-center gap-1.5 shrink-0">
-              <a href="{% url 'auth_hub' %}"
-                 class="inline-flex items-center gap-1 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 px-2.5 py-1.5 rounded-full border border-slate-700 shadow-sm transition">
-                <span>🔑</span>
-                <span class="hidden sm:inline">Accesos</span>
-              </a>
               <a href="{% url 'client_login' %}"
                  class="inline-flex items-center gap-1 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 text-white px-2.5 sm:px-3 py-1.5 rounded-full shadow-sm transition">
                 <span>👤</span>
