@@ -18,6 +18,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
 from django.contrib.sessions.models import Session
+from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
@@ -1371,11 +1372,19 @@ def client_login_view(request):
     if request.method == 'POST':
         identifier = request.POST.get('identifier', '').strip()
         password = request.POST.get('password', '')
-        user = authenticate(request, username=identifier, password=password)
-        if user is None and '@' in identifier:
-            matched = User.objects.filter(email__iexact=normalize_email(identifier)).first()
-            if matched:
-                user = authenticate(request, username=matched.username, password=password)
+        candidate = User.objects.filter(username__iexact=identifier).first()
+        if candidate is None and '@' in identifier:
+            candidate = User.objects.filter(email__iexact=normalize_email(identifier)).first()
+        if candidate is not None and not candidate.is_active:
+            prof = getattr(candidate, 'profile', None)
+            if prof and not prof.email_verified:
+                messages.error(
+                    request,
+                    "Tu cuenta aún no está activada. Revisa tu correo electrónico y abre el enlace de verificación."
+                )
+                return render(request, 'cliente_auth.html', {'initial_mode': 'login', 'next_url': next_url})
+
+        user = authenticate(request, username=candidate.username if candidate else identifier, password=password)
         if user is not None and user.is_active:
             login(request, user)
             messages.success(request, f"¡Bienvenido/a, {user.first_name or user.username}!")
@@ -1430,18 +1439,45 @@ def client_register_view(request):
             while User.objects.filter(username__iexact=final_username).exists():
                 final_username = f"{base_username}_{idx}"
                 idx += 1
+            email_req = _is_email_verification_enabled()
             user = User.objects.create_user(
                 username=final_username,
                 email=clean_email,
                 password=password,
                 first_name=full_name[:150],
+                is_active=(not email_req),
             )
             UserProfile.objects.create(
                 user=user,
                 phone=clean_phone,
                 role='cliente',
-                email_verified=not _is_email_verification_enabled(),
+                email_verified=(not email_req),
             )
+            if email_req:
+                token = signing.dumps({'uid': user.pk, 'email': clean_email}, salt='client-email-verify')
+                activate_url = request.build_absolute_uri(reverse('client_activate_email', args=[token]))
+                try:
+                    send_mail(
+                        subject="Activa tu cuenta de cliente · Market City App",
+                        message=(
+                            f"Hola {full_name},\n\n"
+                            f"Gracias por registrarte en Market City App.\n"
+                            f"Para activar tu cuenta y validar tu correo electrónico, abre el siguiente enlace:\n\n"
+                            f"{activate_url}\n\n"
+                            f"Este enlace es válido por 48 horas."
+                        ),
+                        from_email=None,
+                        recipient_list=[clean_email],
+                        fail_silently=True,
+                    )
+                except Exception:
+                    pass
+                messages.success(
+                    request,
+                    f"¡Cuenta creada! Te enviamos un enlace de verificación a {_mask_email(clean_email)}. Ábrelo para activar tu cuenta."
+                )
+                return redirect('client_login')
+
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             messages.success(request, f"¡Cuenta creada! Bienvenido/a {full_name}.")
             return redirect(next_url or 'explore_directory')
@@ -1451,6 +1487,94 @@ def client_register_view(request):
         'next_url': next_url,
         'reg_data': reg_data,
     })
+
+
+def client_activate_email_view(request, token):
+    try:
+        payload = signing.loads(token, salt='client-email-verify', max_age=60 * 60 * 48)
+    except signing.SignatureExpired:
+        messages.error(request, "El enlace de activación expiró. Solicita un nuevo registro o contáctanos.")
+        return redirect('client_register')
+    except signing.BadSignature:
+        messages.error(request, "El enlace de activación no es válido.")
+        return redirect('client_login')
+
+    user = User.objects.filter(pk=payload.get('uid'), email__iexact=payload.get('email', '')).first()
+    if not user:
+        messages.error(request, "No se encontró la cuenta asociada a este enlace.")
+        return redirect('client_register')
+
+    user.is_active = True
+    user.save(update_fields=['is_active'])
+    prof, _ = UserProfile.objects.get_or_create(user=user, defaults={'role': 'cliente'})
+    if not prof.email_verified:
+        prof.email_verified = True
+        prof.save(update_fields=['email_verified'])
+
+    login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+    messages.success(request, f"¡Correo verificado y cuenta activada! Bienvenido/a, {user.first_name or user.username}.")
+    return redirect('explore_directory')
+
+
+def client_password_reset_view(request):
+    if not _is_client_auth_enabled():
+        return redirect('explore_directory')
+    if request.method == 'POST':
+        email = normalize_email(request.POST.get('email', ''))
+        user = User.objects.filter(email__iexact=email).first() if email else None
+        if user:
+            token = signing.dumps({'uid': user.pk, 'pw': user.password[:12]}, salt='client-pw-reset')
+            reset_url = request.build_absolute_uri(reverse('client_password_reset_confirm', args=[token]))
+            try:
+                send_mail(
+                    subject="Recuperar contraseña · Market City App",
+                    message=(
+                        f"Hola {user.first_name or user.username},\n\n"
+                        f"Recibimos una solicitud para restablecer tu contraseña en Market City App.\n"
+                        f"Abre este enlace (válido por 1 hora) para crear una nueva clave:\n\n"
+                        f"{reset_url}\n\n"
+                        f"Si no solicitaste este cambio, ignora este mensaje."
+                    ),
+                    from_email=None,
+                    recipient_list=[user.email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+        messages.success(
+            request,
+            "Si el correo existe en nuestra plataforma, te enviamos un enlace para restablecer tu contraseña."
+        )
+        return redirect('client_login')
+    return render(request, 'cliente_reset_password.html', {'reset_mode': 'request'})
+
+
+def client_password_reset_confirm_view(request, token):
+    try:
+        payload = signing.loads(token, salt='client-pw-reset', max_age=3600)
+    except Exception:
+        messages.error(request, "El enlace para restablecer contraseña no es válido o expiró.")
+        return redirect('client_password_reset')
+
+    user = User.objects.filter(pk=payload.get('uid')).first()
+    if not user or user.password[:12] != payload.get('pw'):
+        messages.error(request, "Este enlace ya fue utilizado o expiró.")
+        return redirect('client_password_reset')
+
+    if request.method == 'POST':
+        p1 = request.POST.get('new_password', '')
+        p2 = request.POST.get('confirm_password', '')
+        if len(p1) < 8:
+            messages.error(request, "La contraseña debe tener al menos 8 caracteres.")
+        elif p1 != p2:
+            messages.error(request, "Las contraseñas no coinciden.")
+        else:
+            user.set_password(p1)
+            user.save(update_fields=['password'])
+            messages.success(request, "✓ Contraseña actualizada. Ya puedes iniciar sesión.")
+            return redirect('client_login')
+
+    return render(request, 'cliente_reset_password.html', {'reset_mode': 'confirm'})
 
 
 def google_oauth_login(request):

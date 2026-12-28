@@ -12,6 +12,9 @@ urlpatterns = [
     # Autenticación y Registro de Locatarios y Clientes
     path('clientes/login/', views.client_login_view, name='client_login'),
     path('clientes/registro/', views.client_register_view, name='client_register'),
+    path('clientes/activar/<str:token>/', views.client_activate_email_view, name='client_activate_email'),
+    path('clientes/recuperar-clave/', views.client_password_reset_view, name='client_password_reset'),
+    path('clientes/restablecer-clave/<str:token>/', views.client_password_reset_confirm_view, name='client_password_reset_confirm'),
     path('auth/google/login/', views.google_oauth_login, name='google_oauth_login'),
     path('auth/google/callback/', views.google_oauth_callback, name='google_oauth_callback'),
     path('registro/', views.register_business, name='register_business'),

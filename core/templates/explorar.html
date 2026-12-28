@@ -25,9 +25,13 @@
             {% if not request.user.is_authenticated and client_auth_enabled %}
             <div class="flex items-center gap-1.5 shrink-0">
               <a href="{% url 'client_login' %}"
-                 class="inline-flex items-center gap-1 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded-full shadow-sm transition">
+                 class="inline-flex items-center gap-1 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 text-white px-2.5 sm:px-3 py-1.5 rounded-full shadow-sm transition">
                 <span>👤</span>
                 <span>Ingresar</span>
+              </a>
+              <a href="{% url 'client_register' %}"
+                 class="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 sm:px-3 py-1.5 rounded-full shadow-sm transition">
+                <span>Registrarse</span>
               </a>
               {% if google_oauth_operational %}
                 <a href="{% url 'google_oauth_login' %}"
