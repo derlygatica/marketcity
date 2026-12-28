@@ -246,21 +246,24 @@
 
         <div class="space-y-2">
           <div class="flex flex-wrap gap-2">
-            <button type="button" @click="selectedCategory = 'all'; selectedSubcategory = 'all'"
-                    :class="selectedCategory === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-800'"
-                    class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold">
-              Todas las Categorías
-            </button>
             {% for cat in categories %}
               {% if not cat.parent_id %}
                 <button type="button" @click="selectCategory('{{ cat.id }}')"
-                        :class="selectedCategory === '{{ cat.id }}' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-800 border border-slate-200'"
-                        class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold">
+                        :class="selectedCategory === '{{ cat.id }}' ? 'bg-sky-600 text-white shadow' : 'bg-slate-100 hover:bg-sky-50 text-slate-800 border border-slate-200'"
+                        class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold transition">
                   {{ cat.name }}
                 </button>
               {% endif %}
             {% endfor %}
+            <button type="button" @click="selectedCategory = (selectedCategory === 'all' ? '' : 'all'); selectedSubcategory = 'all'"
+                    :class="selectedCategory === 'all' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300'"
+                    class="px-3.5 py-2.5 rounded-2xl text-xs font-extrabold">
+              Ver Toda la Carta
+            </button>
           </div>
+          <p x-show="!selectedCategory && !searchQuery.trim()" class="text-[11px] text-slate-500 font-semibold">
+            👆 Elige una categoría o escribe en el buscador para agregar productos. Al seleccionar uno, volverás aquí automáticamente.
+          </p>
 
           {% for cat in categories %}
             {% if cat.subcategories.all %}
@@ -285,9 +288,10 @@
       </div>
 
       <form method="post"
+            id="waiter-order-form"
             :action="appendOrderId ? appendActionUrl : '{% url 'waiter_create_order' business.slug %}'"
             @submit="return validateBeforeSubmit($event)"
-            class="space-y-5">
+            class="space-y-5 pb-20">
         {% csrf_token %}
         <input type="hidden" name="table_number" :value="selectedTable">
 
@@ -329,6 +333,66 @@
             </div>
             {% endwith %}
           {% endfor %}
+        </div>
+
+        <!-- Botón Flotante Fijo para Revisar y Enviar Comanda -->
+        <div x-show="viewMode === 'carta' && totalSelectedItems() > 0" x-cloak
+             class="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:right-6 sm:w-96 z-40">
+          <button type="button" @click="reviewOrderModal = true"
+                  class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl border-2 border-emerald-400 flex items-center justify-between gap-3 font-black text-sm transition">
+            <span>🧾 Revisar y Enviar (<span x-text="totalSelectedItems()"></span>)</span>
+            <span class="px-2.5 py-1 rounded-xl bg-emerald-800 text-white text-xs">$<span x-text="formatCLP(totalSelectedAmount())"></span> →</span>
+          </button>
+        </div>
+
+        <!-- Modal de Validación Rápida de Comanda con el Comensal -->
+        <div x-show="reviewOrderModal" x-cloak
+             class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div class="bg-white w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl text-xs"
+               @click.outside="reviewOrderModal = false">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 class="text-base font-black text-slate-900">
+                  🧾 <span x-text="appendOrderId ? ('Anexar a Mesa ' + appendTableNumber) : ('Confirmar Comanda · Mesa ' + (selectedTable || '-'))"></span>
+                </h3>
+                <p class="text-[11px] text-slate-500">Valida el detalle con el comensal y ajusta cantidades antes de enviar.</p>
+              </div>
+              <button type="button" @click="reviewOrderModal = false" class="text-slate-400 hover:text-slate-800 font-bold text-lg">✕</button>
+            </div>
+
+            <div class="divide-y divide-slate-100 bg-slate-50 border border-slate-200 rounded-2xl px-3">
+              <template x-for="entry in selectedEntries()" :key="entry.id">
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <p class="font-extrabold text-slate-900 truncate" x-text="entry.name"></p>
+                    <p class="text-[11px] text-slate-500">$<span x-text="formatCLP(entry.price)"></span> c/u · Subtotal: <strong class="text-slate-800">$<span x-text="formatCLP(entry.qty * entry.price)"></span></strong></p>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" @click="adjustQtyInline(entry.id, -1)" class="w-7 h-7 rounded-lg bg-slate-200 font-black">−</button>
+                    <span class="min-w-[1.8rem] text-center font-mono font-black" x-text="entry.qty"></span>
+                    <button type="button" @click="adjustQtyInline(entry.id, 1)" class="w-7 h-7 rounded-lg bg-sky-600 text-white font-black">+</button>
+                    <button type="button" @click="adjustQtyInline(entry.id, -entry.qty)" class="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 font-black ml-1">✕</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+
+            <div class="flex items-center justify-between text-sm font-black text-slate-900 px-1">
+              <span>Total Comanda (<span x-text="totalSelectedItems()"></span> ítems):</span>
+              <span class="text-emerald-700">$<span x-text="formatCLP(totalSelectedAmount())"></span></span>
+            </div>
+
+            <div class="flex gap-2 pt-1">
+              <button type="button" @click="reviewOrderModal = false"
+                      class="px-4 py-3 rounded-xl border border-slate-300 font-bold text-slate-700">
+                + Seguir Agregando
+              </button>
+              <button type="submit"
+                      class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow">
+                ✓ Confirmar y Enviar a Cocina
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Lista de Verificación -->
@@ -736,8 +800,9 @@
         customTableInput: '',
         extraTables: [],
         occupiedTables: {{ occupied_tables_json|default:'{}'|safe }},
-        selectedCategory: 'all',
+        selectedCategory: '',
         selectedSubcategory: 'all',
+        reviewOrderModal: false,
         searchQuery: '',
         quantities: {},
         appendOrderId: '',
@@ -794,12 +859,20 @@
           this.appendActionUrl = '';
         },
         selectCategory(catId) {
-          this.selectedCategory = catId;
+          this.selectedCategory = (this.selectedCategory === catId ? '' : catId);
           this.selectedSubcategory = 'all';
         },
         matchesProduct(prodId) {
           const prod = WAITER_PRODUCTS[prodId];
           if (!prod) return true;
+          const normQuery = normalizeSearchText(this.searchQuery);
+          if (normQuery) {
+            const tokens = normQuery.split(' ').filter(Boolean);
+            const fullNorm = normalizeSearchText(`${prod.name} ${prod.categoryName} ${prod.description}`);
+            const words = fullNorm.split(' ').filter(Boolean);
+            return tokens.every(tok => fuzzyTokenMatches(tok, words, fullNorm));
+          }
+          if (!this.selectedCategory) return false;
           if (this.selectedCategory !== 'all') {
             if (this.selectedSubcategory !== 'all') {
               if (prod.categoryId !== this.selectedSubcategory) return false;
@@ -807,12 +880,7 @@
               return false;
             }
           }
-          const normQuery = normalizeSearchText(this.searchQuery);
-          if (!normQuery) return true;
-          const tokens = normQuery.split(' ').filter(Boolean);
-          const fullNorm = normalizeSearchText(`${prod.name} ${prod.categoryName} ${prod.description}`);
-          const words = fullNorm.split(' ').filter(Boolean);
-          return tokens.every(tok => fuzzyTokenMatches(tok, words, fullNorm));
+          return true;
         },
         getQty(prodId) { return Number(this.quantities[prodId] || 0); },
         selectCustomTable() {
@@ -822,8 +890,30 @@
           this.handleTableClick(val);
           this.customTableInput = '';
         },
-        toggleCircleQty(prodId, num) { this.quantities[prodId] = this.getQty(prodId) === num ? 0 : num; },
-        stepQty(prodId, delta) { this.quantities[prodId] = Math.max(0, Math.min(50, this.getQty(prodId) + delta)); },
+        toggleCircleQty(prodId, num) {
+          const prev = this.getQty(prodId);
+          const next = prev === num ? 0 : num;
+          this.quantities[prodId] = next;
+          if (next > prev) {
+            this.selectedCategory = '';
+            this.selectedSubcategory = 'all';
+            this.searchQuery = '';
+          }
+        },
+        stepQty(prodId, delta) {
+          const prev = this.getQty(prodId);
+          const next = Math.max(0, Math.min(50, prev + delta));
+          this.quantities[prodId] = next;
+          if (delta > 0 && next > prev) {
+            this.selectedCategory = '';
+            this.selectedSubcategory = 'all';
+            this.searchQuery = '';
+          }
+        },
+        adjustQtyInline(prodId, delta) {
+          this.quantities[prodId] = Math.max(0, Math.min(50, this.getQty(prodId) + delta));
+          if (this.totalSelectedItems() === 0) this.reviewOrderModal = false;
+        },
         clearOrder() { this.quantities = {}; },
         selectedEntries() {
           return Object.entries(this.quantities)
