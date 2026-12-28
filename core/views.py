@@ -88,6 +88,10 @@ CONNECTED_MODULE_CODES = {
     'mod_prices',
     'mod_promos',
     'mod_orders',
+    'mod_web_orders',
+    'mod_whatsapp_orders',
+    'mod_payment_links',
+    'mod_multi_entity_profiles',
     'mod_table_orders',
     'mod_waiter_panel',
     'mod_ads',
@@ -116,6 +120,11 @@ def _is_google_oauth_enabled() -> bool:
 def _is_isolated_staff_auth_enabled(business=None) -> bool:
     """Control global o piloto del módulo de autenticación aislada de personal/garzones."""
     return _is_module_globally_enabled('isolated_staff_auth', default=True, business=business)
+
+
+def _is_multi_entity_profiles_enabled(business=None) -> bool:
+    """Control global o piloto de perfiles múltiples (Servicios / Anunciantes)."""
+    return _is_module_globally_enabled('mod_multi_entity_profiles', default=True, business=business)
 
 
 def get_google_oauth_config() -> dict:
@@ -3408,6 +3417,23 @@ def superadmin_dashboard(request):
         'orders_count': orders_qs.exclude(status='cancelled').count(),
         'gmv_total': orders_qs.exclude(status='cancelled').aggregate(s=Sum('total_amount'))['s'] or 0,
     }
+
+    for default_code, default_name, default_notes in (
+        ('mod_web_orders', 'Pedidos Web (Clientes Registrados)', 'Habilita pedidos web directos con cuenta de cliente.'),
+        ('mod_whatsapp_orders', 'Pedidos por WhatsApp', 'Habilita pedidos vía WhatsApp y confirmación previa antes de cocina.'),
+        ('mod_payment_links', 'Enlaces de Pago Externo (Web)', 'Permite a los comercios configurar su enlace de pago externo en pedidos Web.'),
+        ('mod_multi_entity_profiles', 'Perfiles Múltiples (Servicios y Anunciantes)', 'Habilita registro de Prestadores de Servicios y Anunciantes.'),
+    ):
+        SystemModuleVersion.objects.get_or_create(
+            code=default_code,
+            defaults={
+                'name': default_name,
+                'active_version': 'v4.0',
+                'stage': 'stable',
+                'is_enabled_globally': True,
+                'notes': default_notes,
+            },
+        )
 
     system_modules_list = list(SystemModuleVersion.objects.prefetch_related('pilot_businesses').all())
     for mod in system_modules_list:

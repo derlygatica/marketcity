@@ -343,6 +343,9 @@
                   <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
                     {% if app.category %}{{ app.category.icon }} {{ app.category.name }}{% else %}Sin rubro{% endif %}
                   </span>
+                  <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">
+                    {% if app.entity_type == 'service_provider' %}🩺 Servicios{% elif app.entity_type == 'advertiser' %}📢 Anunciante{% else %}🏪 Local{% endif %}
+                  </span>
                   <span class="font-extrabold text-slate-900">{{ app.business_name }}</span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
                         :class="{
@@ -372,6 +375,7 @@
                       @click="openAppModal({
                         id: '{{ app.id }}',
                         actionUrl: '{% url 'superadmin_application_action' app.id %}',
+                        entity_type_label: '{{ app.get_entity_type_display|escapejs }}',
                         business_name: '{{ app.business_name|escapejs }}',
                         business_rut: '{{ app.business_rut|escapejs }}',
                         legal_name: '{{ app.legal_name|escapejs }}',
@@ -1524,6 +1528,7 @@
         <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Correo</span><strong x-text="selectedApp.email || '-'"></strong></div>
         <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Teléfono / WA</span><strong x-text="selectedApp.phone || '-'"></strong></div>
         <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Usuario</span><strong x-text="selectedApp.username || '-'"></strong></div>
+        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Tipo de Perfil</span><strong x-text="selectedApp.entity_type_label || 'Local Comercial'"></strong></div>
         <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Rubro / Modalidad</span><strong x-text="selectedApp.category + ' · ' + selectedApp.operation_type"></strong></div>
         <div class="sm:col-span-2"><span class="text-slate-400 block text-[10px] font-bold uppercase">Dirección</span><strong x-text="selectedApp.address + ' (' + selectedApp.commune + ', ' + selectedApp.region + ')'"></strong></div>
         <template x-if="selectedApp.owner_identity_doc_url">

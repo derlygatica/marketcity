@@ -562,11 +562,15 @@ class Business(models.Model):
     def has_active_web_orders(self):
         if self.is_advertiser:
             return False
+        if not SystemModuleVersion.is_enabled_for('mod_web_orders', business=self, default=True):
+            return False
         return self.has_active_prices and self.can_use_orders and self.show_orders and self.show_web_orders
 
     @property
     def has_active_whatsapp_orders(self):
         if self.is_advertiser:
+            return False
+        if not SystemModuleVersion.is_enabled_for('mod_whatsapp_orders', business=self, default=True):
             return False
         return (
             self.has_active_prices
@@ -611,7 +615,7 @@ class Business(models.Model):
                 allowed.append('transfer')
             if self.web_accepts_card:
                 allowed.append('card')
-            if self.web_payment_link_url:
+            if self.web_payment_link_url and SystemModuleVersion.is_enabled_for('mod_payment_links', business=self, default=True):
                 allowed.append('payment_link')
         return allowed
 
