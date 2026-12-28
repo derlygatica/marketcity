@@ -20,12 +20,6 @@
         {% endif %}
         <h1 class="text-sm sm:text-base font-black truncate">👤 Mis Datos de Usuario</h1>
       </div>
-      <div class="flex items-center gap-2 text-xs shrink-0">
-        {% if user_can_access_panel %}
-          <a href="{% url 'owner_dashboard' %}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold">Mi Panel</a>
-        {% endif %}
-        <a href="{% url 'explore_directory' %}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">Directorio</a>
-      </div>
     </div>
   </header>
 

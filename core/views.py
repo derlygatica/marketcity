@@ -1579,7 +1579,11 @@ def client_password_reset_confirm_view(request, token):
 
 @login_required
 def my_account_view(request):
-    profile, _ = UserProfile.objects.get_or_create(user=request.user, defaults={'role': 'cliente'})
+    default_role = 'admin' if (request.user.is_superuser or request.user.is_staff) else 'cliente'
+    profile, _ = UserProfile.objects.get_or_create(user=request.user, defaults={'role': default_role})
+    if (request.user.is_superuser or request.user.is_staff) and profile.role != 'admin':
+        profile.role = 'admin'
+        profile.save(update_fields=['role'])
 
     if request.method == 'POST':
         action = request.POST.get('action', '').strip()
@@ -1686,7 +1690,8 @@ def confirm_email_change_view(request, token):
 
     request.user.email = new_email
     request.user.save(update_fields=['email'])
-    profile, _ = UserProfile.objects.get_or_create(user=request.user, defaults={'role': 'cliente'})
+    default_role = 'admin' if (request.user.is_superuser or request.user.is_staff) else 'cliente'
+    profile, _ = UserProfile.objects.get_or_create(user=request.user, defaults={'role': default_role})
     profile.email_verified = True
     profile.save(update_fields=['email_verified'])
     messages.success(request, f"✓ Correo actualizado y verificado correctamente: {new_email}")
@@ -4610,6 +4615,14 @@ def _serialize_user_for_superadmin(u):
             user=u, is_active=True, revoked_at__isnull=True, expires_at__gt=timezone.now()
         ).order_by('-created_at')[:10]
     )
+    effective_role = prof.role if prof else ('admin' if (u.is_superuser or u.is_staff) else 'cliente')
+    if (u.is_superuser or u.is_staff) and effective_role == 'cliente':
+        effective_role = 'admin'
+    effective_role_label = (
+        'Administrador Market City App'
+        if effective_role == 'admin'
+        else (prof.get_role_display() if prof else 'Sin perfil')
+    )
     return {
         'id': u.id,
         'action_url': reverse('superadmin_user_action', args=[u.id]),
@@ -4618,8 +4631,8 @@ def _serialize_user_for_superadmin(u):
         'email': u.email or '',
         'rut': prof.rut if prof else '',
         'phone': prof.phone if prof else '',
-        'role': prof.role if prof else 'cliente',
-        'role_label': prof.get_role_display() if prof else 'Sin perfil',
+        'role': effective_role,
+        'role_label': effective_role_label,
         'email_verified': bool(prof.email_verified) if prof else False,
         'require_turn_token': bool(prof.require_turn_token) if prof else True,
         'identity_status': prof.identity_status if prof else 'unverified',
@@ -4687,7 +4700,8 @@ def superadmin_user_action(request, user_id):
         }, '/superadmin/?tab=usuarios')
 
     if action in ('approve_identity', 'reject_identity'):
-        profile, _ = UserProfile.objects.get_or_create(user=target_user, defaults={'role': 'cliente'})
+        default_r = 'admin' if (target_user.is_superuser or target_user.is_staff) else 'cliente'
+        profile, _ = UserProfile.objects.get_or_create(user=target_user, defaults={'role': default_r})
         notes = request.POST.get('identity_notes', '').strip()
         if action == 'approve_identity':
             if not profile.rut or not target_user.first_name.strip():
@@ -4715,7 +4729,8 @@ def superadmin_user_action(request, user_id):
         }, '/superadmin/?tab=usuarios')
 
     if action == 'toggle_turn_token':
-        profile, _ = UserProfile.objects.get_or_create(user=target_user, defaults={'role': 'cliente'})
+        default_r = 'admin' if (target_user.is_superuser or target_user.is_staff) else 'cliente'
+        profile, _ = UserProfile.objects.get_or_create(user=target_user, defaults={'role': default_r})
         profile.require_turn_token = not profile.require_turn_token
         profile.save(update_fields=['require_turn_token'])
         mode_txt = 'Token por correo obligatorio' if profile.require_turn_token else 'Ingreso directo solo con clave'

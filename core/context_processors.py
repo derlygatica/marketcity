@@ -20,17 +20,22 @@ def platform_settings(request):
         settings_obj = None
 
     can_access_panel = False
+    user_entity_types = []
     user = getattr(request, 'user', None)
     if user and user.is_authenticated:
         if user.is_superuser or user.is_staff:
             can_access_panel = True
         elif hasattr(user, 'profile') and user.profile.role in ('comerciante', 'admin'):
             can_access_panel = True
-        else:
-            try:
-                can_access_panel = Business.objects.filter(owner=user, is_active=True).exists()
-            except Exception:
-                can_access_panel = False
+        try:
+            owned_types = list(
+                Business.objects.filter(owner=user).values_list('entity_type', flat=True).distinct()
+            )
+            if owned_types:
+                can_access_panel = True
+                user_entity_types = owned_types
+        except Exception:
+            pass
 
     client_auth_enabled = _ctx_module_enabled('client_auth', default=True)
     google_oauth_enabled = _ctx_module_enabled('google_oauth', default=False)
@@ -53,6 +58,7 @@ def platform_settings(request):
     return {
         'platform_settings': settings_obj,
         'user_can_access_panel': can_access_panel,
+        'user_entity_types': user_entity_types,
         'client_auth_enabled': client_auth_enabled,
         'google_oauth_enabled': google_oauth_enabled,
         'google_oauth_operational': google_oauth_operational,

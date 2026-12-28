@@ -68,16 +68,6 @@
             Ver Vitrina ↗
           </a>
         {% endif %}
-        {% if user.is_superuser or user.is_staff %}
-          <a href="{% url 'superadmin_dashboard' %}"
-             class="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-xs font-bold">
-            SuperAdmin
-          </a>
-        {% endif %}
-        <form method="post" action="{% url 'user_logout' %}">
-          {% csrf_token %}
-          <button type="submit" class="px-2 py-1 rounded-lg text-xs text-slate-400 hover:text-white font-bold">Salir</button>
-        </form>
       </div>
     </div>
   </header>

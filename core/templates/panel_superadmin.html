@@ -11,6 +11,7 @@
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="superadminApp()">
+  {% include 'partials/session_bar.html' with bar_max_width='max-w-6xl' %}
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
     <div class="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -23,10 +24,6 @@
         <span class="font-extrabold text-sm sm:text-base tracking-tight truncate">
           {{ platform_settings.site_name|default:'Market City App' }} · SuperAdmin
         </span>
-      </div>
-      <div class="flex items-center gap-2 text-xs shrink-0">
-        <a href="{% url 'explore_directory' %}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold">Directorio</a>
-        <a href="/admin/" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Admin BD</a>
       </div>
     </div>
   </header>
