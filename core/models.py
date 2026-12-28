@@ -210,8 +210,17 @@ class BusinessApplication(models.Model):
         ('approved', 'Aprobado y Dado de Alta'),
         ('rejected', 'Rechazado'),
     ]
+    ENTITY_TYPE_CHOICES = [
+        ('business', 'Local Comercial / Empresa'),
+        ('service_provider', 'Persona Natural / Prestador de Servicios'),
+        ('advertiser', 'Anunciante / Publicidad'),
+    ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity_type = models.CharField(
+        max_length=25, choices=ENTITY_TYPE_CHOICES, default='business', db_index=True,
+        verbose_name='Tipo de Perfil / Entidad'
+    )
     existing_owner = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='business_applications',
@@ -283,6 +292,11 @@ class Business(models.Model):
         ('open', 'Abierto'),
         ('closed', 'Cerrado'),
     ]
+    ENTITY_TYPE_CHOICES = [
+        ('business', 'Local Comercial / Empresa'),
+        ('service_provider', 'Persona Natural / Prestador de Servicios'),
+        ('advertiser', 'Anunciante / Publicidad'),
+    ]
     BADGE_CHOICES = [
         ('', 'Sin insignia institucional'),
         ('INDAP', 'Sello Manos Campesinas · INDAP'),
@@ -292,6 +306,10 @@ class Business(models.Model):
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity_type = models.CharField(
+        max_length=25, choices=ENTITY_TYPE_CHOICES, default='business', db_index=True,
+        verbose_name='Tipo de Perfil / Entidad'
+    )
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='businesses', verbose_name='Locatario')
     name = models.CharField(max_length=140, verbose_name='Nombre Comercial')
     slug = models.SlugField(max_length=160, unique=True)
@@ -508,7 +526,17 @@ class Business(models.Model):
         return self._eval_capability(self.admin_show_waiter_panel, 'allow_waiter_panel', False, 'mod_waiter_panel')
 
     @property
+    def is_service_provider(self):
+        return self.entity_type == 'service_provider'
+
+    @property
+    def is_advertiser(self):
+        return self.entity_type == 'advertiser'
+
+    @property
     def has_active_catalog(self):
+        if self.is_advertiser:
+            return False
         return self.can_use_catalog and self.show_catalog
 
     @property
@@ -521,6 +549,8 @@ class Business(models.Model):
 
     @property
     def has_active_orders(self):
+        if self.is_advertiser:
+            return False
         return (
             self.has_active_prices
             and self.can_use_orders
@@ -530,10 +560,14 @@ class Business(models.Model):
 
     @property
     def has_active_web_orders(self):
+        if self.is_advertiser:
+            return False
         return self.has_active_prices and self.can_use_orders and self.show_orders and self.show_web_orders
 
     @property
     def has_active_whatsapp_orders(self):
+        if self.is_advertiser:
+            return False
         return (
             self.has_active_prices
             and self.can_use_orders
@@ -544,10 +578,14 @@ class Business(models.Model):
 
     @property
     def has_active_table_orders(self):
+        if self.is_advertiser or self.is_service_provider:
+            return False
         return self.has_active_catalog and self.can_use_table_orders and self.show_table_orders
 
     @property
     def has_active_waiter_panel(self):
+        if self.is_advertiser or self.is_service_provider:
+            return False
         return self.can_use_waiter_panel and self.show_waiter_panel
 
     def get_allowed_payment_methods(self, channel='web'):

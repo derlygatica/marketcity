@@ -177,15 +177,25 @@
 
       <!-- PASO 2: DATOS DE LA EMPRESA / LOCAL Y UBICACIÓN -->
       <div id="reg-step-2" class="hidden space-y-3">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">¿Qué tipo de perfil deseas registrar? *</label>
+          <select name="entity_type" id="reg-entity-type" onchange="onRegEntityTypeChange(this.value)"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900">
+            <option value="business" {% if form_data.entity_type == 'business' or not form_data.entity_type %}selected{% endif %}>🏪 Local Comercial / Empresa</option>
+            <option value="service_provider" {% if form_data.entity_type == 'service_provider' %}selected{% endif %}>🩺 Persona Natural / Prestador de Servicios (médico, técnico, etc.)</option>
+            <option value="advertiser" {% if form_data.entity_type == 'advertiser' %}selected{% endif %}>📢 Anunciante / Agencia de Publicidad</option>
+          </select>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
-            <label class="block font-bold text-slate-700 mb-1">Nombre del Comercio *</label>
+            <label class="block font-bold text-slate-700 mb-1" id="reg-biz-name-label">Nombre del Comercio *</label>
             <input type="text" name="business_name" value="{{ form_data.business_name|default:'' }}" required placeholder="Ej: Café del Puerto"
                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
           </div>
-          <div>
+          <div id="reg-biz-rut-wrap">
             <label class="block font-bold text-slate-700 mb-1">RUT Empresa (opcional)</label>
-            <input type="text" name="business_rut" value="{{ form_data.business_rut|default:'' }}" placeholder="Ej: 76.123.456-7"
+            <input type="text" name="business_rut" id="reg-biz-rut" value="{{ form_data.business_rut|default:'' }}" placeholder="Ej: 76.123.456-7"
                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
           </div>
         </div>
@@ -300,6 +310,21 @@
         regSel.appendChild(opt);
       });
       onRegRegionChange(initialReg, initialCom);
+    }
+
+    function onRegEntityTypeChange(val) {
+      const lbl = document.getElementById('reg-biz-name-label');
+      const rutWrap = document.getElementById('reg-biz-rut-wrap');
+      if (val === 'service_provider') {
+        if (lbl) lbl.textContent = 'Nombre de tu Servicio o Consulta *';
+        if (rutWrap) rutWrap.classList.add('hidden');
+      } else if (val === 'advertiser') {
+        if (lbl) lbl.textContent = 'Nombre de Marca o Agencia *';
+        if (rutWrap) rutWrap.classList.remove('hidden');
+      } else {
+        if (lbl) lbl.textContent = 'Nombre del Comercio *';
+        if (rutWrap) rutWrap.classList.remove('hidden');
+      }
     }
 
     function onRegRegionChange(regionVal, preselectCommune = '') {

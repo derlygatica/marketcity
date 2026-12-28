@@ -219,7 +219,9 @@
                     <img src="{{ card.business.logo_url_or_default }}" alt="{{ card.business.name }}"
                          class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
                     <div class="min-w-0">
-                      <span class="text-[10px] font-black uppercase text-sky-700">Local #{{ forloop.counter }}</span>
+                      <span class="text-[10px] font-black uppercase text-sky-700">
+                        {% if card.business.entity_type == 'service_provider' %}🩺 Servicios{% elif card.business.entity_type == 'advertiser' %}📢 Anunciante{% else %}🏪 Local{% endif %} #{{ forloop.counter }}
+                      </span>
                       <h2 class="text-base font-black text-slate-900 truncate">{{ card.business.name }}</h2>
                       <p class="text-xs text-slate-500 truncate">{{ card.business.address|default:card.business.commune }}</p>
                     </div>
@@ -1452,7 +1454,7 @@
                   :class="tab === 'carta' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                   class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
             <span>📋</span>
-            <span>Carta</span>
+            <span>{% if business.is_service_provider %}Servicios{% else %}Carta{% endif %}</span>
           </button>
         {% endif %}
         {% if business.has_active_promos %}
@@ -1460,7 +1462,7 @@
                   :class="tab === 'promos' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                   class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
             <span>⚡</span>
-            <span>Promos</span>
+            <span>{% if business.is_advertiser %}Avisos{% else %}Promos{% endif %}</span>
           </button>
         {% endif %}
         {% if business.has_active_orders or business.has_active_table_orders %}
@@ -1468,14 +1470,14 @@
                   :class="tab === 'pedidos' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                   class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
             <span>🧾</span>
-            <span>Pedidos</span>
+            <span>{% if business.is_service_provider %}Solicitudes{% else %}Pedidos{% endif %}</span>
           </button>
         {% endif %}
         <button type="button" @click="tab = 'mas'"
                 :class="tab === 'mas' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                 class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
           <span>📊</span>
-          <span>Más / QR</span>
+          <span>{% if business.is_advertiser %}Campañas / Perfil{% else %}Más / QR{% endif %}</span>
         </button>
       </div>
     </nav>
@@ -1492,6 +1494,7 @@
          x-data="{
            addStep: 1,
            addErr: '',
+           addEntityType: 'business',
            addRegion: '',
            addCommune: '',
            territoriesMap: window.__TERRITORIES_MAP__ || {},
@@ -1573,13 +1576,21 @@
 
         <!-- PASO 2 -->
         <div x-show="addStep === 2" class="space-y-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">¿Qué tipo de perfil deseas registrar? *</label>
+            <select name="entity_type" x-model="addEntityType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              <option value="business">🏪 Local Comercial / Empresa</option>
+              <option value="service_provider">🩺 Persona Natural / Prestador de Servicios</option>
+              <option value="advertiser">📢 Anunciante / Publicidad</option>
+            </select>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label class="block font-bold text-slate-700 mb-1">Nombre del Nuevo Local *</label>
-              <input type="text" name="business_name" :required="addStep === 2" placeholder="Ej: Sucursal Centro"
+              <label class="block font-bold text-slate-700 mb-1" x-text="addEntityType === 'service_provider' ? 'Nombre de tu Servicio / Consulta *' : (addEntityType === 'advertiser' ? 'Nombre de Marca o Agencia *' : 'Nombre del Nuevo Local *')"></label>
+              <input type="text" name="business_name" :required="addStep === 2" placeholder="Ej: Sucursal Centro / Consulta Médica"
                      class="w-full px-3 py-2 rounded-xl border border-slate-300">
             </div>
-            <div>
+            <div x-show="addEntityType !== 'service_provider'">
               <label class="block font-bold text-slate-700 mb-1">RUT Empresa (opcional)</label>
               <input type="text" name="business_rut" placeholder="Ej: 76.123.456-7"
                      class="w-full px-3 py-2 rounded-xl border border-slate-300">

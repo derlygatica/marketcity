@@ -1111,6 +1111,9 @@ def _process_application_submission(request, existing_owner=None):
 
     phone_raw = request.POST.get('phone', request.POST.get('phone_whatsapp', '')).strip()
     email_raw = request.POST.get('email', '').strip()
+    entity_type = request.POST.get('entity_type', 'business').strip()
+    if entity_type not in dict(BusinessApplication.ENTITY_TYPE_CHOICES):
+        entity_type = 'business'
     business_name = request.POST.get('business_name', '').strip()
     business_rut_raw = request.POST.get('business_rut', '').strip()
     legal_name = request.POST.get('legal_name', '').strip()
@@ -1135,6 +1138,7 @@ def _process_application_submission(request, existing_owner=None):
         'owner_rut': owner_rut_raw,
         'phone': phone_raw,
         'email': email_raw,
+        'entity_type': entity_type,
         'business_name': business_name,
         'business_rut': business_rut_raw,
         'legal_name': legal_name,
@@ -1180,6 +1184,8 @@ def _process_application_submission(request, existing_owner=None):
             normalized_biz_rut = validate_chilean_rut(business_rut_raw)
         except ValidationError as exc:
             errors.append(f"RUT Empresa: {exc.message}")
+    elif entity_type == 'service_provider' and normalized_rut:
+        normalized_biz_rut = normalized_rut
 
     if contact_phone_raw:
         try:
@@ -1253,6 +1259,7 @@ def _process_application_submission(request, existing_owner=None):
 
     app_obj = BusinessApplication.objects.create(
         existing_owner=existing_owner,
+        entity_type=entity_type,
         owner_full_name=owner_full_name,
         owner_rut=normalized_rut,
         phone=normalized_phone,
@@ -3634,6 +3641,7 @@ def superadmin_application_action(request, app_id):
             else:
                 biz = Business.objects.create(
                     owner=owner_user,
+                    entity_type=app_obj.entity_type,
                     name=app_obj.business_name,
                     rut=normalize_rut(app_obj.business_rut),
                     legal_name=app_obj.legal_name,
@@ -3723,6 +3731,8 @@ def _serialize_business_for_superadmin(biz):
         'id': str(biz.id),
         'action_url': reverse('superadmin_business_action', args=[biz.id]),
         'profile_url': reverse('business_profile', args=[biz.slug]),
+        'entity_type': biz.entity_type,
+        'entity_type_label': biz.get_entity_type_display(),
         'name': biz.name,
         'slug': biz.slug,
         'rut': biz.rut or '',
@@ -3904,6 +3914,9 @@ def superadmin_business_action(request, business_id):
         if not new_name:
             return _json_or_redirect(request, {'ok': False, 'message': 'El nombre del comercio es obligatorio.'}, status=400)
         biz.name = new_name
+        et = request.POST.get('entity_type', '').strip()
+        if et in dict(Business.ENTITY_TYPE_CHOICES):
+            biz.entity_type = et
         biz.rut = normalize_rut(request.POST.get('rut', ''))
         biz.legal_name = request.POST.get('legal_name', '').strip()
         cat_id = request.POST.get('category_id', '')

@@ -45,8 +45,8 @@ class TurnLoginTokenAdmin(admin.ModelAdmin):
 
 @admin.register(BusinessApplication)
 class BusinessApplicationAdmin(admin.ModelAdmin):
-    list_display = ('business_name', 'owner_rut', 'email', 'phone', 'commune', 'status', 'email_verified', 'created_at')
-    list_filter = ('status', 'email_verified', 'region', 'commune')
+    list_display = ('business_name', 'entity_type', 'owner_rut', 'email', 'phone', 'commune', 'status', 'email_verified', 'created_at')
+    list_filter = ('entity_type', 'status', 'email_verified', 'region', 'commune')
     search_fields = ('business_name', 'owner_rut', 'email', 'phone', 'username')
 
 
@@ -107,11 +107,11 @@ class ProductInline(admin.TabularInline):
 @admin.register(Business)
 class BusinessAdmin(admin.ModelAdmin):
     list_display = (
-        'name', 'owner', 'category', 'operation_type', 'membership_plan',
+        'name', 'entity_type', 'owner', 'category', 'operation_type', 'membership_plan',
         'region', 'commune', 'current_status', 'is_approved', 'is_featured', 'is_active'
     )
     list_filter = (
-        'is_approved', 'is_featured', 'is_active', 'category',
+        'entity_type', 'is_approved', 'is_featured', 'is_active', 'category',
         'operation_type', 'membership_plan', 'region', 'commune'
     )
     search_fields = ('name', 'slug', 'owner__username', 'commune', 'search_tags')
