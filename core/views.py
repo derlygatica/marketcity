@@ -1,6 +1,7 @@
 import csv
 import json
 import math
+import os
 import re
 import secrets
 import urllib.parse
@@ -16,11 +17,12 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
+from django.contrib.sessions.models import Session
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -51,10 +53,12 @@ from .models import (
     PromotionItem,
     SpecialClosure,
     SystemModuleVersion,
+    TerritoryCommune,
     TurnLoginToken,
     UserProfile,
     round_half_up_int,
 )
+from .chile_territories import CHILE_REGIONS_COMMUNES, match_chile_region_and_commune
 from .validators import (
     format_rut,
     generate_turn_login_credentials,
@@ -73,16 +77,187 @@ from .validators import (
 # UTILIDADES DE GEOLOCALIZACIÓN, PUBLICIDAD, GOBERNANZA Y PERMISOS
 # ==============================================================================
 
-def _is_module_globally_enabled(code: str, default: bool = True) -> bool:
-    mod = SystemModuleVersion.objects.filter(code=code).first()
-    if mod is None:
-        return default
-    return bool(mod.is_enabled_globally)
+CONNECTED_MODULE_CODES = {
+    'client_auth',
+    'google_oauth',
+    'isolated_staff_auth',
+    'email_verification',
+    'mod_catalog',
+    'mod_prices',
+    'mod_promos',
+    'mod_orders',
+    'mod_table_orders',
+    'mod_waiter_panel',
+    'mod_ads',
+}
+
+
+def _is_module_globally_enabled(code: str, default: bool = True, business=None) -> bool:
+    return SystemModuleVersion.is_enabled_for(code, business=business, default=default)
 
 
 def _is_email_verification_enabled() -> bool:
     """REQ-24: Control excepcional administrable solo desde SuperAdmin."""
     return _is_module_globally_enabled('email_verification', default=True)
+
+
+def _is_client_auth_enabled() -> bool:
+    """Control global de autenticación para clientes/vecinos."""
+    return _is_module_globally_enabled('client_auth', default=True)
+
+
+def _is_google_oauth_enabled() -> bool:
+    """Control global de acceso rápido con Google OAuth (pausado por defecto)."""
+    return _is_module_globally_enabled('google_oauth', default=False)
+
+
+def _is_isolated_staff_auth_enabled(business=None) -> bool:
+    """Control global o piloto del módulo de autenticación aislada de personal/garzones."""
+    return _is_module_globally_enabled('isolated_staff_auth', default=True, business=business)
+
+
+def get_google_oauth_config() -> dict:
+    """
+    Obtiene credenciales de Google OAuth desde PlatformSettings.get_solo()
+    (con respaldo a variables de entorno) e indica si Google Login está operativo.
+    """
+    try:
+        cfg = PlatformSettings.get_solo()
+    except Exception:
+        cfg = None
+
+    client_id = (
+        (cfg.google_oauth_client_id if cfg else '')
+        or os.environ.get('GOOGLE_OAUTH_CLIENT_ID', '')
+        or getattr(settings, 'GOOGLE_OAUTH_CLIENT_ID', '')
+    ).strip()
+    client_secret = (
+        (cfg.google_oauth_client_secret if cfg else '')
+        or os.environ.get('GOOGLE_OAUTH_CLIENT_SECRET', '')
+        or getattr(settings, 'GOOGLE_OAUTH_CLIENT_SECRET', '')
+    ).strip()
+    redirect_uri = (
+        os.environ.get('GOOGLE_OAUTH_REDIRECT_URI', '')
+        or getattr(settings, 'GOOGLE_OAUTH_REDIRECT_URI', '')
+    ).strip()
+
+    module_enabled = _is_google_oauth_enabled()
+    has_credentials = bool(client_id and client_secret)
+    return {
+        'client_id': client_id,
+        'client_secret': client_secret,
+        'redirect_uri': redirect_uri,
+        'module_enabled': module_enabled,
+        'has_credentials': has_credentials,
+        'is_operational': bool(module_enabled and has_credentials),
+    }
+
+
+def _ensure_governance_modules():
+    """Asegura que los módulos de gobernanza clave y los módulos de planes existan en SystemModuleVersion."""
+    defaults_map = [
+        # Módulos de Autenticación y Seguridad
+        (
+            'client_auth',
+            'Autenticación de Clientes / Vecinos',
+            'v3.6',
+            'production',
+            True,
+            'Permite registro, inicio de sesión y postulación a comercio desde cuentas de cliente.',
+        ),
+        (
+            'google_oauth',
+            'Acceso Rápido con Google OAuth',
+            'v3.6',
+            'development',
+            False,
+            'Pausado por defecto. Requiere activar este módulo y configurar Client ID y Client Secret.',
+        ),
+        (
+            'isolated_staff_auth',
+            'Autenticación Aislada de Personal / Garzones',
+            'v3.6',
+            'production',
+            True,
+            'Sesión y acceso independiente por comercio en /t/<slug>/garzones/ sin afectar sesión de cliente.',
+        ),
+        (
+            'email_verification',
+            'Verificación de Correo y Token de Turno',
+            'v3.5',
+            'production',
+            True,
+            'Control excepcional de validación de correo en pre-registro y código/enlace de turno.',
+        ),
+        # Módulos Funcionales de Comercios (espejo global de Planes)
+        (
+            'mod_catalog',
+            'Módulo de Catálogo / Carta Digital',
+            'v3.5',
+            'consolidated',
+            True,
+            'Interruptor global para cartas digitales y catálogo de productos de comercios.',
+        ),
+        (
+            'mod_prices',
+            'Módulo de Precios Públicos',
+            'v3.5',
+            'consolidated',
+            True,
+            'Interruptor global para mostrar precios en cartas y ofertas flash.',
+        ),
+        (
+            'mod_promos',
+            'Módulo de Ofertas Flash y Promociones',
+            'v3.5',
+            'consolidated',
+            True,
+            'Interruptor global para vitrina de ofertas flash, combos y horas valle.',
+        ),
+        (
+            'mod_orders',
+            'Módulo de Pedidos Web / WhatsApp',
+            'v3.5',
+            'consolidated',
+            True,
+            'Interruptor global para recepción de pedidos web y por WhatsApp.',
+        ),
+        (
+            'mod_table_orders',
+            'Módulo de Pedidos en Mesa (QR)',
+            'v3.5',
+            'production',
+            True,
+            'Interruptor global para pedidos por mesa con código QR en salón.',
+        ),
+        (
+            'mod_waiter_panel',
+            'Módulo de Panel de Garzones',
+            'v3.6',
+            'production',
+            True,
+            'Interruptor global para operación de salón, comandas y propinas por garzón.',
+        ),
+        (
+            'mod_ads',
+            'Módulo de Publicidad Segmentada',
+            'v3.5',
+            'production',
+            True,
+            'Interruptor global para banners rotativos y barras duales 50/50.',
+        ),
+    ]
+    for code, name, version, stage, enabled, notes in defaults_map:
+        SystemModuleVersion.objects.get_or_create(
+            code=code,
+            defaults={
+                'name': name,
+                'active_version': version,
+                'stage': stage,
+                'is_enabled_globally': enabled,
+                'notes': notes,
+            },
+        )
 
 
 def _mask_email(raw_email: str) -> str:
@@ -463,6 +638,32 @@ def get_active_regions_and_communes():
     return regions_list, communes_by_region, all_communes
 
 
+def sync_chile_territories():
+    """Carga o actualiza las 16 regiones y comunas oficiales de Chile en TerritoryCommune."""
+    to_create = []
+    for order_idx, (reg, coms) in enumerate(CHILE_REGIONS_COMMUNES.items(), start=1):
+        for com in coms:
+            to_create.append(TerritoryCommune(region=reg, commune=com, is_active=True, order=order_idx))
+    TerritoryCommune.objects.bulk_create(to_create, ignore_conflicts=True)
+    return TerritoryCommune.objects.count()
+
+
+def get_all_territories_map():
+    """Devuelve (regions_list, communes_by_region) desde TerritoryCommune, con respaldo estático."""
+    try:
+        if not TerritoryCommune.objects.exists():
+            sync_chile_territories()
+        rows = TerritoryCommune.objects.filter(is_active=True).order_by('order', 'region', 'commune')
+        reg_map = {}
+        for t in rows:
+            reg_map.setdefault(t.region, []).append(t.commune)
+        if reg_map:
+            return list(reg_map.keys()), reg_map
+    except Exception:
+        pass
+    return list(CHILE_REGIONS_COMMUNES.keys()), CHILE_REGIONS_COMMUNES
+
+
 def _user_can_access_panel(user):
     if not user.is_authenticated:
         return False
@@ -470,13 +671,13 @@ def _user_can_access_panel(user):
         return True
     if hasattr(user, 'profile') and user.profile.role in ('comerciante', 'admin'):
         return True
-    return Business.objects.filter(owner=user, is_active=True).exists()
+    return Business.objects.filter(owner=user).exists()
 
 
 def _get_user_businesses(user):
     if user.is_superuser:
-        return Business.objects.filter(is_active=True).order_by('name')
-    return Business.objects.filter(owner=user, is_active=True).order_by('name')
+        return Business.objects.all().order_by('name')
+    return Business.objects.filter(owner=user).order_by('name')
 
 
 def _get_owner_business(request):
@@ -776,8 +977,13 @@ def business_profile(request, slug):
     business = get_object_or_404(
         Business.objects.select_related('category', 'operation_type', 'membership_plan'),
         slug=slug,
-        is_active=True
     )
+    is_owner_or_admin = request.user.is_authenticated and (
+        request.user.is_superuser or business.owner_id == request.user.id
+    )
+    if (not business.is_active or not business.is_approved) and not is_owner_or_admin:
+        messages.info(request, "Este comercio no se encuentra disponible públicamente en este momento.")
+        return redirect('explore_directory')
     now = timezone.now()
     active_promotions = []
     if business.has_active_promos:
@@ -820,8 +1026,13 @@ def public_menu(request, slug):
     business = get_object_or_404(
         Business.objects.select_related('category', 'operation_type', 'membership_plan'),
         slug=slug,
-        is_active=True
     )
+    is_owner_or_admin = request.user.is_authenticated and (
+        request.user.is_superuser or business.owner_id == request.user.id
+    )
+    if (not business.is_active or not business.is_approved) and not is_owner_or_admin:
+        messages.info(request, "Este comercio no se encuentra disponible públicamente en este momento.")
+        return redirect('explore_directory')
     if not business.has_active_catalog:
         return redirect('business_profile', slug=business.slug)
 
@@ -1036,9 +1247,14 @@ def _process_application_submission(request, existing_owner=None):
 
 def google_oauth_login(request):
     """Inicia flujo OAuth 2.0 con Google para acceso rápido de clientes/vecinos."""
-    client_id = getattr(settings, 'GOOGLE_OAUTH_CLIENT_ID', '')
-    client_secret = getattr(settings, 'GOOGLE_OAUTH_CLIENT_SECRET', '')
-    if not client_id or not client_secret:
+    if not _is_client_auth_enabled():
+        messages.info(request, "El acceso para clientes está pausado temporalmente por administración.")
+        return redirect('explore_directory')
+    oauth_cfg = get_google_oauth_config()
+    if not oauth_cfg['module_enabled']:
+        messages.info(request, "El acceso rápido con Google está pausado temporalmente por administración.")
+        return redirect('explore_directory')
+    if not oauth_cfg['has_credentials']:
         messages.error(
             request,
             "El acceso con Google aún no está configurado en el servidor (faltan credenciales OAuth)."
@@ -1047,12 +1263,12 @@ def google_oauth_login(request):
 
     state = secrets.token_urlsafe(24)
     request.session['google_oauth_state'] = state
-    redirect_uri = getattr(settings, 'GOOGLE_OAUTH_REDIRECT_URI', '') or request.build_absolute_uri(
+    redirect_uri = oauth_cfg['redirect_uri'] or request.build_absolute_uri(
         reverse('google_oauth_callback')
     )
 
     params = urllib.parse.urlencode({
-        'client_id': client_id,
+        'client_id': oauth_cfg['client_id'],
         'redirect_uri': redirect_uri,
         'response_type': 'code',
         'scope': 'openid email profile',
@@ -1068,13 +1284,14 @@ def google_oauth_callback(request):
     returned_state = request.GET.get('state', '')
     code = request.GET.get('code', '')
 
-    if request.GET.get('error') or not code or not expected_state or returned_state != expected_state:
+    oauth_cfg = get_google_oauth_config()
+    if not _is_client_auth_enabled() or not oauth_cfg['is_operational'] or request.GET.get('error') or not code or not expected_state or returned_state != expected_state:
         messages.error(request, "No se pudo completar el inicio de sesión con Google. Intenta nuevamente.")
         return redirect('explore_directory')
 
-    client_id = getattr(settings, 'GOOGLE_OAUTH_CLIENT_ID', '')
-    client_secret = getattr(settings, 'GOOGLE_OAUTH_CLIENT_SECRET', '')
-    redirect_uri = getattr(settings, 'GOOGLE_OAUTH_REDIRECT_URI', '') or request.build_absolute_uri(
+    client_id = oauth_cfg['client_id']
+    client_secret = oauth_cfg['client_secret']
+    redirect_uri = oauth_cfg['redirect_uri'] or request.build_absolute_uri(
         reverse('google_oauth_callback')
     )
 
@@ -1179,11 +1396,75 @@ def register_business(request):
                 )
             return redirect('register_business')
 
+    my_applications = []
+    if request.user.is_authenticated:
+        app_filter = Q(existing_owner=request.user)
+        if request.user.email:
+            app_filter |= Q(email__iexact=request.user.email)
+        my_applications = BusinessApplication.objects.filter(app_filter).order_by('-created_at')[:15]
+
     return render(request, 'registro.html', {
         'categories': BusinessCategory.objects.filter(is_active=True),
         'operation_types': OperationType.objects.filter(is_active=True),
         'form_data': form_data,
+        'my_applications': my_applications,
     })
+
+
+@login_required
+@require_POST
+def appeal_application(request, app_id):
+    app_obj = get_object_or_404(BusinessApplication, pk=app_id)
+    owns_by_user = app_obj.existing_owner_id == request.user.id
+    owns_by_email = bool(request.user.email and app_obj.email.lower() == request.user.email.lower())
+    if not owns_by_user and not owns_by_email and not request.user.is_superuser:
+        return HttpResponseForbidden("No tienes permiso para apelar esta solicitud.")
+
+    appeal_msg = request.POST.get('appeal_message', '').strip()
+    supporting_doc = request.FILES.get('supporting_document')
+    if not appeal_msg and not supporting_doc:
+        messages.error(request, "Escribe tus descargos o adjunta un nuevo documento para apelar.")
+        return redirect(request.POST.get('next') or 'register_business')
+
+    if appeal_msg:
+        app_obj.appeal_message = appeal_msg
+    if supporting_doc:
+        app_obj.supporting_document = supporting_doc
+    app_obj.appealed_at = timezone.now()
+    app_obj.status = 'appealed'
+    app_obj.save()
+    messages.success(request, f"📩 Apelación y antecedentes enviados para '{app_obj.business_name}'. Administración lo revisará a la brevedad.")
+    return redirect(request.POST.get('next') or 'register_business')
+
+
+@login_required
+@require_POST
+def appeal_business_status(request):
+    user_businesses = _get_user_businesses(request.user)
+    biz_id = request.POST.get('business_id', '').strip()
+    business = user_businesses.filter(pk=biz_id).first() if biz_id else None
+    if not business:
+        business, _ = _get_owner_business(request)
+    next_url = request.POST.get('next', '').strip() or reverse('owner_dashboard')
+    if not business:
+        return redirect(next_url)
+
+    appeal_msg = request.POST.get('appeal_message', '').strip()
+    if not appeal_msg:
+        messages.error(request, "Escribe el detalle de tu apelación o corrección realizada.")
+        return redirect(next_url)
+
+    business.appeal_pending = True
+    business.appeal_message = appeal_msg
+    business.appealed_at = timezone.now()
+    update_fields = ['appeal_pending', 'appeal_message', 'appealed_at']
+    if business.allow_appeal_upload and request.FILES.get('supporting_document'):
+        business.supporting_document = request.FILES['supporting_document']
+        business.supporting_document_uploaded_at = timezone.now()
+        update_fields.extend(['supporting_document', 'supporting_document_uploaded_at'])
+    business.save(update_fields=update_fields)
+    messages.success(request, f"📩 Apelación enviada para '{business.name}'. Quedó notificada a administración.")
+    return redirect(next_url)
 
 
 def verify_application_email(request, token):
@@ -1258,7 +1539,8 @@ def panel_login_view(request):
             )
             return redirect('explore_directory')
 
-        if not _is_email_verification_enabled():
+        user_requires_token = not (hasattr(user, 'profile') and not user.profile.require_turn_token)
+        if not _is_email_verification_enabled() or not user_requires_token:
             return _complete_turn_login(request, user, token_obj=None)
 
         token_obj = _issue_turn_login_token(request, user)
@@ -1355,7 +1637,10 @@ def owner_dashboard(request):
 
     business, user_businesses = _get_owner_business(request)
     now_local = timezone.localtime(timezone.now())
-    show_hub = request.GET.get('vista') == 'locales' or (user_businesses.count() > 1 and not request.session.get('active_business_id'))
+    has_explicit_workspace_params = any(
+        request.GET.get(k) for k in ('tab', 'business_id', 'order_status', 'order_day', 'prod_q', 'prod_cat', 'period')
+    )
+    show_hub = request.GET.get('vista') == 'locales' or not has_explicit_workspace_params
 
     business_cards = []
     global_views = 0
@@ -1379,6 +1664,11 @@ def owner_dashboard(request):
         })
 
     if not business:
+        my_app_filter = Q(existing_owner=request.user)
+        if request.user.email:
+            my_app_filter |= Q(email__iexact=request.user.email)
+        my_applications = BusinessApplication.objects.filter(my_app_filter).order_by('-created_at')[:10]
+
         return render(request, 'panel_locatario.html', {
             'business': None,
             'user_businesses': user_businesses,
@@ -1389,6 +1679,7 @@ def owner_dashboard(request):
                 'total_orders': global_orders,
                 'total_sales': global_sales,
             },
+            'my_applications': my_applications,
             'all_categories': BusinessCategory.objects.filter(is_active=True),
             'all_operation_types': OperationType.objects.filter(is_active=True),
         })
@@ -1431,7 +1722,11 @@ def owner_dashboard(request):
     if order_waiter == 'none':
         orders_qs = orders_qs.filter(waiter__isnull=True, waiter_staff__isnull=True)
     elif order_waiter.isdigit():
-        orders_qs = orders_qs.filter(Q(waiter_staff_id=int(order_waiter)) | Q(waiter_id=int(order_waiter)))
+        selected_staff = business.staff_members.filter(pk=int(order_waiter)).first()
+        if selected_staff and selected_staff.user_id:
+            orders_qs = orders_qs.filter(Q(waiter_staff_id=selected_staff.id) | Q(waiter_id=selected_staff.user_id))
+        else:
+            orders_qs = orders_qs.filter(waiter_staff_id=int(order_waiter))
 
     if order_day == 'today':
         orders_qs = orders_qs.filter(created_at__date=now_local.date())
@@ -1479,8 +1774,14 @@ def owner_dashboard(request):
         })
 
     default_close_dt = now_local + timedelta(hours=4)
-    staff_members = business.staff_members.select_related('user').all()
+    staff_members = business.staff_members.select_related('user').order_by('username')
     can_use_live_gps = bool(business.operation_type and business.operation_type.is_dynamic_gps)
+    isolated_staff_auth_active = _is_isolated_staff_auth_enabled(business=business)
+
+    my_app_filter = Q(existing_owner=request.user)
+    if request.user.email:
+        my_app_filter |= Q(email__iexact=request.user.email)
+    my_applications = BusinessApplication.objects.filter(my_app_filter).order_by('-created_at')[:10]
 
     return render(request, 'panel_locatario.html', {
         'business': business,
@@ -1516,6 +1817,8 @@ def owner_dashboard(request):
         'stats_period': stats_period,
         'metrics': metrics,
         'staff_members': staff_members,
+        'isolated_staff_auth_enabled': isolated_staff_auth_active,
+        'my_applications': my_applications,
         'all_categories': BusinessCategory.objects.filter(is_active=True),
         'all_operation_types': OperationType.objects.filter(is_active=True),
     })
@@ -1560,6 +1863,13 @@ def update_status(request):
     now_local = timezone.localtime(timezone.now())
 
     if action == 'open':
+        if not business.is_approved or not business.is_active:
+            messages.error(
+                request,
+                f"No puedes abrir '{business.name}' mientras esté pendiente de aprobación o pausado por administración."
+            )
+            return redirect('/panel/?tab=operacion')
+
         close_time_str = request.POST.get('close_time', '').strip()
         shift_end = None
         if close_time_str:
@@ -2011,6 +2321,9 @@ def update_profile_settings(request):
         business.logo = request.FILES['logo']
     if request.FILES.get('cover_photo'):
         business.cover_photo = request.FILES['cover_photo']
+    if request.FILES.get('supporting_document'):
+        business.supporting_document = request.FILES['supporting_document']
+        business.supporting_document_uploaded_at = timezone.now()
 
     business.save()
     messages.success(request, "⚙️ Perfil y configuración del local actualizados.")
@@ -2161,6 +2474,10 @@ def save_business_staff(request):
     if not business:
         return redirect('owner_dashboard')
 
+    if not _is_isolated_staff_auth_enabled(business=business):
+        messages.error(request, "El módulo de personal y garzones aislados está pausado para este comercio.")
+        return redirect('/panel/?tab=mas')
+
     if not business.can_use_waiter_panel:
         messages.error(request, "El módulo de personal y garzones no está habilitado para este comercio.")
         return redirect('/panel/?tab=mas')
@@ -2309,6 +2626,9 @@ def staff_or_owner_required(view_func):
     @wraps(view_func)
     def _wrapped(request, slug, *args, **kwargs):
         business = get_object_or_404(Business, slug=slug, is_active=True)
+        if not _is_isolated_staff_auth_enabled(business=business):
+            messages.info(request, "El acceso al panel de garzones está pausado para este comercio.")
+            return redirect('business_profile', slug=business.slug)
         staff = _get_active_staff_for_business(request, business)
         is_owner_or_admin = (
             request.user.is_authenticated
@@ -2329,6 +2649,9 @@ def staff_or_owner_required(view_func):
 
 def staff_login_view(request, slug):
     business = get_object_or_404(Business, slug=slug, is_active=True)
+    if not _is_isolated_staff_auth_enabled(business=business):
+        messages.info(request, "El acceso de personal/garzones está pausado para este comercio.")
+        return redirect('business_profile', slug=business.slug)
     biz_key = str(business.id)
 
     if request.GET.get('reset') == '1':
@@ -2392,6 +2715,9 @@ def staff_login_view(request, slug):
 @require_POST
 def staff_verify_code(request, slug):
     business = get_object_or_404(Business, slug=slug, is_active=True)
+    if not _is_isolated_staff_auth_enabled(business=business):
+        messages.info(request, "El acceso de personal/garzones está pausado para este comercio.")
+        return redirect('business_profile', slug=business.slug)
     biz_key = str(business.id)
     code = request.POST.get('code', '').strip()
 
@@ -2431,6 +2757,9 @@ def staff_verify_code(request, slug):
 
 def staff_verify_link(request, slug, link_token):
     business = get_object_or_404(Business, slug=slug, is_active=True)
+    if not _is_isolated_staff_auth_enabled(business=business):
+        messages.info(request, "El acceso de personal/garzones está pausado para este comercio.")
+        return redirect('business_profile', slug=business.slug)
     token_obj = TurnLoginToken.objects.select_related('staff').filter(
         link_token=link_token,
         staff__business=business,
@@ -2754,8 +3083,22 @@ def _is_superadmin(user):
     return user.is_authenticated and (user.is_superuser or user.is_staff)
 
 
+def _wants_json(request):
+    return (
+        request.headers.get('X-Requested-With') == 'fetch'
+        or 'application/json' in request.headers.get('Accept', '')
+    )
+
+
+def _json_or_redirect(request, payload, redirect_url='/superadmin/', status=200):
+    if _wants_json(request):
+        return JsonResponse(payload, status=status)
+    return redirect(redirect_url)
+
+
 @user_passes_test(_is_superadmin, login_url='panel_login')
 def superadmin_dashboard(request):
+    _ensure_governance_modules()
     period = request.GET.get('period', 'month')
     q = request.GET.get('q', '').strip()
     now_local = timezone.localtime(timezone.now())
@@ -2769,17 +3112,118 @@ def superadmin_dashboard(request):
     else:
         since_dt = now_local - timedelta(days=30)
 
-    businesses_qs = Business.objects.select_related('owner', 'category', 'operation_type', 'membership_plan').all()
     if q:
-        businesses_qs = businesses_qs.filter(
-            Q(name__icontains=q) | Q(commune__icontains=q) | Q(owner__username__icontains=q)
-        )
+        businesses_qs = Business.objects.select_related(
+            'owner', 'category', 'operation_type', 'membership_plan'
+        ).filter(
+            Q(name__icontains=q)
+            | Q(commune__icontains=q)
+            | Q(rut__icontains=q)
+            | Q(owner__username__icontains=q)
+            | Q(owner__first_name__icontains=q)
+            | Q(owner__profile__rut__icontains=q)
+        ).order_by('-created_at')[:40]
+    else:
+        businesses_qs = []
+
+    business_stats = {
+        'total': Business.objects.count(),
+        'active_approved': Business.objects.filter(is_active=True, is_approved=True).count(),
+        'pending_approval': Business.objects.filter(is_approved=False).count(),
+        'featured': Business.objects.filter(is_featured=True, is_active=True).count(),
+        'paused': Business.objects.filter(is_active=False).count(),
+        'by_category': list(
+            Business.objects.values('category__name', 'category__icon')
+            .annotate(total=Count('id'))
+            .order_by('-total', 'category__name')
+        ),
+        'by_plan': list(
+            Business.objects.values('membership_plan__name')
+            .annotate(total=Count('id'))
+            .order_by('-total', 'membership_plan__name')
+        ),
+        'top_communes': list(
+            Business.objects.values('commune')
+            .annotate(total=Count('id'))
+            .order_by('-total', 'commune')[:8]
+        ),
+        'regions': list(
+            Business.objects.exclude(region='').values_list('region', flat=True).distinct().order_by('region')
+        ),
+    }
 
     events_qs = AnalyticsEvent.objects.filter(created_at__gte=since_dt)
     orders_qs = Order.objects.filter(created_at__gte=since_dt)
 
-    applications_qs = BusinessApplication.objects.select_related('existing_owner', 'category', 'operation_type').all()
-    pending_applications_count = applications_qs.filter(status__in=['pending_email', 'pending_review', 'needs_info']).count()
+    applications_qs = BusinessApplication.objects.select_related(
+        'existing_owner', 'category', 'operation_type', 'created_business'
+    ).order_by('created_at')
+    if q:
+        applications_qs = applications_qs.filter(
+            Q(business_name__icontains=q)
+            | Q(owner_full_name__icontains=q)
+            | Q(owner_rut__icontains=q)
+            | Q(commune__icontains=q)
+            | Q(email__icontains=q)
+        )
+    unlinked_attention_businesses = list(
+        Business.objects.filter(source_application__isnull=True)
+        .filter(Q(is_approved=False) | Q(is_active=False) | Q(appeal_pending=True))
+        .select_related('owner', 'category', 'operation_type', 'membership_plan')
+        .order_by('created_at')
+    )
+    unlinked_pending_count = sum(1 for b in unlinked_attention_businesses if not b.is_approved or b.appeal_pending)
+    unlinked_attention_serialized = [_serialize_business_for_superadmin(b) for b in unlinked_attention_businesses]
+
+    appeals_count = (
+        BusinessApplication.objects.filter(status='appealed').count()
+        + sum(1 for b in unlinked_attention_businesses if b.appeal_pending)
+    )
+    pending_applications_count = BusinessApplication.objects.filter(
+        Q(status__in=['pending_email', 'pending_review', 'needs_info', 'appealed'])
+        | Q(created_business__is_approved=False)
+    ).count() + unlinked_pending_count
+
+    regions_communes_map = {}
+    for reg, com in Business.objects.exclude(region='').values_list('region', 'commune').distinct():
+        r_clean = (reg or '').strip()
+        c_clean = (com or '').strip()
+        if r_clean:
+            regions_communes_map.setdefault(r_clean, set())
+            if c_clean:
+                regions_communes_map[r_clean].add(c_clean)
+    for reg, com in BusinessApplication.objects.exclude(region='').values_list('region', 'commune').distinct():
+        r_clean = (reg or '').strip()
+        c_clean = (com or '').strip()
+        if r_clean:
+            regions_communes_map.setdefault(r_clean, set())
+            if c_clean:
+                regions_communes_map[r_clean].add(c_clean)
+    regions_communes_sorted = {r: sorted(list(cs)) for r, cs in sorted(regions_communes_map.items())}
+
+    now_utc = timezone.now()
+    active_tokens_base = TurnLoginToken.objects.filter(
+        is_active=True, revoked_at__isnull=True, expires_at__gt=now_utc
+    )
+    security_token_alerts = list(
+        active_tokens_base.select_related('user', 'staff', 'staff__business')
+        .filter(failed_attempts__gte=3)
+        .order_by('-failed_attempts', '-created_at')[:10]
+    )
+    user_stats = {
+        'total': User.objects.count(),
+        'active': User.objects.filter(is_active=True).count(),
+        'active_sessions_count': Session.objects.filter(expire_date__gt=now_utc).count(),
+        'by_role': list(
+            UserProfile.objects.values('role')
+            .annotate(total=Count('id'))
+            .order_by('-total')
+        ),
+        'no_token_count': UserProfile.objects.filter(require_turn_token=False).count(),
+        'active_tokens_count': active_tokens_base.count(),
+        'active_staff_tokens_count': active_tokens_base.filter(staff__isnull=False).count(),
+        'active_user_tokens_count': active_tokens_base.filter(user__isnull=False).count(),
+    }
 
     kpis = {
         'total_businesses': Business.objects.count(),
@@ -2791,23 +3235,62 @@ def superadmin_dashboard(request):
         'gmv_total': orders_qs.exclude(status='cancelled').aggregate(s=Sum('total_amount'))['s'] or 0,
     }
 
+    system_modules_list = list(SystemModuleVersion.objects.prefetch_related('pilot_businesses').all())
+    for mod in system_modules_list:
+        mod.is_connected = mod.code in CONNECTED_MODULE_CODES
+        mod.pilot_ids = set(mod.pilot_businesses.values_list('id', flat=True))
+
+    territory_items = []
+    territory_regions = list(CHILE_REGIONS_COMMUNES.keys())
+    try:
+        if not TerritoryCommune.objects.exists():
+            sync_chile_territories()
+        t_qs = TerritoryCommune.objects.all().order_by('order', 'region', 'commune')
+        territory_items = [
+            {'id': t.id, 'region': t.region, 'commune': t.commune, 'is_active': bool(t.is_active)}
+            for t in t_qs
+        ]
+        if territory_items:
+            seen_regs = []
+            for item in territory_items:
+                if item['region'] not in seen_regs:
+                    seen_regs.append(item['region'])
+            territory_regions = seen_regs
+    except Exception:
+        territory_items = []
+
     return render(request, 'panel_superadmin.html', {
         'period': period,
         'q': q,
         'kpis': kpis,
-        'applications': applications_qs[:60],
+        'applications': applications_qs[:100],
+        'unlinked_attention_businesses_json': json.dumps(unlinked_attention_serialized),
         'pending_applications_count': pending_applications_count,
-        'businesses': businesses_qs.order_by('-created_at'),
+        'appeals_count': appeals_count,
+        'regions_list': sorted(list(regions_communes_sorted.keys())),
+        'regions_communes_json': json.dumps(regions_communes_sorted),
+        'territory_items_json': json.dumps(territory_items),
+        'territory_regions': territory_regions,
+        'businesses': businesses_qs,
+        'business_stats': business_stats,
+        'all_businesses_for_pilot': Business.objects.filter(is_active=True).select_related('owner', 'owner__profile').order_by('name').only(
+            'id', 'name', 'commune', 'rut', 'owner__username', 'owner__first_name', 'owner__email', 'owner__profile__rut'
+        ),
         'plans': MembershipPlan.objects.all().order_by('tier_level'),
         'categories': BusinessCategory.objects.all().order_by('name'),
         'operation_types': OperationType.objects.all().order_by('name'),
         'orders': Order.objects.select_related('business').all()[:50],
+        'order_statuses': Order.STATUS_CHOICES,
         'promotions': Promotion.objects.select_related('business').all()[:50],
         'banners': AdBanner.objects.prefetch_related('target_categories', 'excluded_categories').all(),
         'banner_slots': AdBanner.SLOT_CHOICES,
-        'system_modules': SystemModuleVersion.objects.all(),
+        'system_modules': system_modules_list,
         'module_stages': SystemModuleVersion.STAGE_CHOICES,
+        'user_stats': user_stats,
+        'user_roles': UserProfile.ROLE_CHOICES,
+        'security_token_alerts': security_token_alerts,
         'platform_settings': PlatformSettings.get_solo(),
+        'google_oauth_config': get_google_oauth_config(),
     })
 
 
@@ -2821,14 +3304,82 @@ def superadmin_application_action(request, app_id):
     app_obj.reviewed_by = request.user
     app_obj.reviewed_at = timezone.now()
 
+    msg = ''
     if action == 'request_info':
+        if not admin_notes:
+            return _json_or_redirect(
+                request,
+                {'ok': False, 'message': 'Ingresa un motivo o qué documentación se solicita antes de enviar el correo.'},
+                status=400,
+            )
         app_obj.status = 'needs_info'
         app_obj.save(update_fields=['status', 'admin_notes', 'reviewed_by', 'reviewed_at', 'updated_at'])
-        messages.info(request, f"Se marcó '{app_obj.business_name}' como documentación solicitada.")
+        if app_obj.created_business:
+            app_obj.created_business.is_approved = False
+            app_obj.created_business.appeal_pending = False
+            app_obj.created_business.admin_notes = admin_notes
+            app_obj.created_business.reviewed_at = app_obj.reviewed_at
+            app_obj.created_business.save(update_fields=['is_approved', 'appeal_pending', 'admin_notes', 'reviewed_at'])
+        if app_obj.email:
+            try:
+                send_mail(
+                    subject=f"Información solicitada sobre tu postulación '{app_obj.business_name}' · Market City App",
+                    message=(
+                        f"Hola {app_obj.owner_full_name or app_obj.business_name},\n\n"
+                        f"Revisamos tu solicitud de registro para '{app_obj.business_name}' en Market City App.\n"
+                        f"Para continuar con el alta, necesitamos que revises lo siguiente:\n\n"
+                        f"Motivo / Detalle:\n{admin_notes}\n\n"
+                        f"Acciones a seguir:\n"
+                        f"- Responde a este correo o contáctanos por soporte adjuntando los antecedentes solicitados.\n"
+                        f"- Una vez recibidos, nuestro equipo retomará tu aprobación de inmediato."
+                    ),
+                    from_email=None,
+                    recipient_list=[app_obj.email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+        msg = f"Solicitud de información enviada a {app_obj.email} para '{app_obj.business_name}'."
+        if not _wants_json(request):
+            messages.info(request, msg)
     elif action == 'reject':
+        if not admin_notes:
+            return _json_or_redirect(
+                request,
+                {'ok': False, 'message': 'Ingresa el motivo del rechazo para notificar al postulante por correo.'},
+                status=400,
+            )
         app_obj.status = 'rejected'
         app_obj.save(update_fields=['status', 'admin_notes', 'reviewed_by', 'reviewed_at', 'updated_at'])
-        messages.warning(request, f"Postulación '{app_obj.business_name}' rechazada.")
+        if app_obj.created_business:
+            app_obj.created_business.is_approved = False
+            app_obj.created_business.is_active = False
+            app_obj.created_business.appeal_pending = False
+            app_obj.created_business.admin_notes = admin_notes
+            app_obj.created_business.reviewed_at = app_obj.reviewed_at
+            app_obj.created_business.save(update_fields=['is_approved', 'is_active', 'appeal_pending', 'admin_notes', 'reviewed_at'])
+        if app_obj.email:
+            register_url = request.build_absolute_uri(reverse('register_business'))
+            try:
+                send_mail(
+                    subject=f"Resultado de tu postulación '{app_obj.business_name}' · Market City App",
+                    message=(
+                        f"Hola {app_obj.owner_full_name or app_obj.business_name},\n\n"
+                        f"Lamentablemente tu postulación para '{app_obj.business_name}' no fue aprobada en esta revisión.\n\n"
+                        f"Motivo informado por administración:\n{admin_notes}\n\n"
+                        f"Acciones a seguir:\n"
+                        f"- Corrige los datos o documentos indicados y vuelve a enviar tu postulación en:\n{register_url}\n"
+                        f"- Si tienes dudas, responde a este correo."
+                    ),
+                    from_email=None,
+                    recipient_list=[app_obj.email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+        msg = f"Postulación '{app_obj.business_name}' rechazada y notificada a {app_obj.email}."
+        if not _wants_json(request):
+            messages.warning(request, msg)
     elif action == 'approve':
         with transaction.atomic():
             owner_user = app_obj.existing_owner
@@ -2864,30 +3415,196 @@ def superadmin_application_action(request, app_id):
                     profile.phone = app_obj.phone
                 profile.save(update_fields=['role', 'email_verified', 'rut', 'phone'])
             default_plan = MembershipPlan.objects.filter(is_active=True).order_by('tier_level').first()
-            biz = Business.objects.create(
-                owner=owner_user,
-                name=app_obj.business_name,
-                rut=normalize_rut(app_obj.business_rut),
-                legal_name=app_obj.legal_name,
-                category=app_obj.category,
-                operation_type=app_obj.operation_type,
-                membership_plan=default_plan,
-                region=app_obj.region,
-                commune=app_obj.commune,
-                address=app_obj.address,
-                latitude=app_obj.latitude,
-                longitude=app_obj.longitude,
-                phone_whatsapp=app_obj.phone,
-                is_approved=True,
-                is_active=True,
-            )
+            if app_obj.created_business:
+                biz = app_obj.created_business
+                biz.is_approved = True
+                biz.is_active = True
+                biz.appeal_pending = False
+                if app_obj.supporting_document and not biz.supporting_document:
+                    biz.supporting_document = app_obj.supporting_document
+                    biz.supporting_document_uploaded_at = app_obj.updated_at or app_obj.created_at
+                biz.save(update_fields=[
+                    'is_approved', 'is_active', 'appeal_pending',
+                    'supporting_document', 'supporting_document_uploaded_at',
+                ])
+            else:
+                biz = Business.objects.create(
+                    owner=owner_user,
+                    name=app_obj.business_name,
+                    rut=normalize_rut(app_obj.business_rut),
+                    legal_name=app_obj.legal_name,
+                    category=app_obj.category,
+                    operation_type=app_obj.operation_type,
+                    membership_plan=default_plan,
+                    region=app_obj.region,
+                    commune=app_obj.commune,
+                    address=app_obj.address,
+                    latitude=app_obj.latitude,
+                    longitude=app_obj.longitude,
+                    phone_whatsapp=app_obj.phone,
+                    supporting_document=app_obj.supporting_document,
+                    supporting_document_uploaded_at=(app_obj.updated_at or app_obj.created_at) if app_obj.supporting_document else None,
+                    is_approved=True,
+                    is_active=True,
+                )
             app_obj.created_business = biz
             app_obj.email_verified = True
             app_obj.status = 'approved'
             app_obj.save()
-        messages.success(request, f"Local '{app_obj.business_name}' aprobado y dado de alta en Market City App.")
 
-    return redirect('/superadmin/')
+        if app_obj.email:
+            login_url = request.build_absolute_uri(reverse('panel_login'))
+            notes_line = f"\nNotas de administración:\n{admin_notes}\n" if admin_notes else ""
+            try:
+                send_mail(
+                    subject=f"¡Tu local '{app_obj.business_name}' fue aprobado! · Market City App",
+                    message=(
+                        f"Hola {app_obj.owner_full_name or app_obj.business_name},\n\n"
+                        f"¡Buenas noticias! Tu comercio '{app_obj.business_name}' ya fue dado de alta en Market City App.\n"
+                        f"{notes_line}\n"
+                        f"Acciones a seguir:\n"
+                        f"1. Ingresa a tu Panel de Locatario en: {login_url}\n"
+                        f"2. Configura tus horarios, catálogo de productos y ofertas flash.\n"
+                        f"3. Descarga tu código QR imprimible para recibir pedidos."
+                    ),
+                    from_email=None,
+                    recipient_list=[app_obj.email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+        msg = f"Local '{app_obj.business_name}' dado de alta y notificado a {app_obj.email}."
+        if not _wants_json(request):
+            messages.success(request, msg)
+    else:
+        return _json_or_redirect(request, {'ok': False, 'message': 'Acción no reconocida.'}, status=400)
+
+    pending_count = BusinessApplication.objects.filter(
+        status__in=('pending_email', 'pending_review', 'needs_info', 'appealed')
+    ).count()
+    return _json_or_redirect(request, {
+        'ok': True,
+        'app_id': str(app_obj.id),
+        'status': app_obj.status,
+        'status_label': app_obj.get_status_display(),
+        'admin_notes': app_obj.admin_notes,
+        'pending_count': pending_count,
+        'message': msg,
+    })
+
+
+def _serialize_business_for_superadmin(biz):
+    def tri_str(v):
+        if v is True:
+            return 'true'
+        if v is False:
+            return 'false'
+        return 'inherit'
+
+    doc_url = ''
+    if biz.supporting_document:
+        try:
+            doc_url = biz.supporting_document.url
+        except Exception:
+            doc_url = ''
+    elif hasattr(biz, 'source_application') and biz.source_application and biz.source_application.supporting_document:
+        try:
+            doc_url = biz.source_application.supporting_document.url
+        except Exception:
+            doc_url = ''
+
+    return {
+        'id': str(biz.id),
+        'action_url': reverse('superadmin_business_action', args=[biz.id]),
+        'profile_url': reverse('business_profile', args=[biz.slug]),
+        'name': biz.name,
+        'slug': biz.slug,
+        'rut': biz.rut or '',
+        'legal_name': biz.legal_name or '',
+        'owner_username': biz.owner.username if biz.owner else '',
+        'owner_name': biz.owner.first_name if biz.owner else '',
+        'owner_email': biz.owner.email if biz.owner else '',
+        'category_id': str(biz.category_id) if biz.category_id else '',
+        'category_name': biz.category.name if biz.category else 'Sin rubro',
+        'operation_type_id': str(biz.operation_type_id) if biz.operation_type_id else '',
+        'operation_type_name': biz.operation_type.name if biz.operation_type else 'Sin modalidad',
+        'membership_plan_id': str(biz.membership_plan_id) if biz.membership_plan_id else '',
+        'membership_plan_name': biz.membership_plan.name if biz.membership_plan else 'Sin plan',
+        'region': biz.region or '',
+        'commune': biz.commune or '',
+        'address': biz.address or '',
+        'phone_whatsapp': biz.phone_whatsapp or '',
+        'website': biz.website or '',
+        'table_count': biz.table_count or 0,
+        'is_approved': bool(biz.is_approved),
+        'is_featured': bool(biz.is_featured),
+        'is_active': bool(biz.is_active),
+        'admin_notes': biz.admin_notes or '',
+        'appeal_pending': bool(biz.appeal_pending),
+        'appeal_message': biz.appeal_message or '',
+        'appealed_at': timezone.localtime(biz.appealed_at).strftime('%d/%m/%Y %H:%M') if biz.appealed_at else '',
+        'allow_appeal_upload': bool(biz.allow_appeal_upload),
+        'doc_url': doc_url,
+        'doc_uploaded_at': timezone.localtime(biz.supporting_document_uploaded_at).strftime('%d/%m/%Y %H:%M') if biz.supporting_document_uploaded_at else '',
+        'admin_show_catalog': tri_str(biz.admin_show_catalog),
+        'admin_show_prices': tri_str(biz.admin_show_prices),
+        'admin_show_promos': tri_str(biz.admin_show_promos),
+        'admin_show_orders': tri_str(biz.admin_show_orders),
+        'admin_show_table_orders': tri_str(biz.admin_show_table_orders),
+        'admin_show_waiter_panel': tri_str(biz.admin_show_waiter_panel),
+        'admin_show_ads': tri_str(biz.admin_show_ads),
+    }
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+def superadmin_search_businesses(request):
+    q = request.GET.get('q', '').strip()
+    region = request.GET.get('region', '').strip()
+    commune = request.GET.get('commune', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+    category_filter = request.GET.get('category', '').strip()
+    sort_dir = request.GET.get('sort', '').strip()
+
+    if not q and not region and not commune and not status_filter and not category_filter:
+        return JsonResponse({'ok': True, 'results': []})
+
+    qs = Business.objects.select_related(
+        'owner', 'category', 'operation_type', 'membership_plan'
+    ).all()
+    if region:
+        qs = qs.filter(region__iexact=region)
+    if commune:
+        qs = qs.filter(commune__iexact=commune)
+    if category_filter == 'none':
+        qs = qs.filter(category__isnull=True)
+    elif category_filter.isdigit():
+        qs = qs.filter(category_id=int(category_filter))
+    if status_filter == 'pending':
+        qs = qs.filter(is_approved=False)
+    elif status_filter == 'paused':
+        qs = qs.filter(is_active=False)
+    elif status_filter == 'featured':
+        qs = qs.filter(is_featured=True, is_active=True)
+    if q:
+        qs = qs.filter(
+            Q(name__icontains=q)
+            | Q(region__icontains=q)
+            | Q(commune__icontains=q)
+            | Q(rut__icontains=q)
+            | Q(legal_name__icontains=q)
+            | Q(owner__username__icontains=q)
+            | Q(owner__first_name__icontains=q)
+            | Q(owner__email__icontains=q)
+            | Q(owner__profile__rut__icontains=q)
+        )
+    if sort_dir == 'asc':
+        qs = qs.order_by('created_at', 'name')
+    elif sort_dir == 'desc':
+        qs = qs.order_by('-created_at', 'name')
+    else:
+        qs = qs.order_by('-is_featured', 'name')
+    results = [_serialize_business_for_superadmin(b) for b in qs[:40]]
+    return JsonResponse({'ok': True, 'results': results})
 
 
 @user_passes_test(_is_superadmin, login_url='panel_login')
@@ -2895,26 +3612,121 @@ def superadmin_application_action(request, app_id):
 def superadmin_business_action(request, business_id):
     biz = get_object_or_404(Business, pk=business_id)
     action = request.POST.get('action')
+    msg = f"Actualizado {biz.name}."
+
+    def parse_tri_state(val):
+        if val == 'true':
+            return True
+        if val == 'false':
+            return False
+        return None
 
     if action == 'toggle_approve':
         biz.is_approved = not biz.is_approved
-        biz.save(update_fields=['is_approved'])
+        if biz.is_approved:
+            biz.is_active = True
+            biz.appeal_pending = False
+        else:
+            biz.is_active = False
+        biz.save(update_fields=['is_approved', 'is_active', 'appeal_pending'])
+        msg = f"{biz.name}: {'Aprobado y activado' if biz.is_approved else 'Pendiente de aprobación (pausado)'}."
     elif action == 'toggle_featured':
         biz.is_featured = not biz.is_featured
         biz.save(update_fields=['is_featured'])
+        msg = f"{biz.name}: {'Destacado' if biz.is_featured else 'Estándar'}."
     elif action == 'toggle_active':
+        if not biz.is_active and not biz.is_approved:
+            return _json_or_redirect(
+                request,
+                {'ok': False, 'message': f"No se puede activar '{biz.name}' porque está pendiente de aprobación."},
+                status=400,
+            )
         biz.is_active = not biz.is_active
         biz.save(update_fields=['is_active'])
+        msg = f"{biz.name}: {'Activo' if biz.is_active else 'Pausado'}."
+    elif action == 'reject_with_email':
+        admin_notes = request.POST.get('admin_notes', '').strip()
+        if not admin_notes:
+            return _json_or_redirect(
+                request,
+                {'ok': False, 'message': 'Ingresa el motivo del rechazo o baja para notificar al comercio.'},
+                status=400,
+            )
+        biz.is_approved = False
+        biz.is_active = False
+        biz.appeal_pending = False
+        biz.allow_appeal_upload = request.POST.get('allow_appeal_upload', 'true') == 'true'
+        biz.admin_notes = admin_notes
+        biz.reviewed_at = timezone.now()
+        biz.save(update_fields=['is_approved', 'is_active', 'appeal_pending', 'allow_appeal_upload', 'admin_notes', 'reviewed_at'])
+        owner_email = biz.owner.email if biz.owner else ''
+        if owner_email:
+            panel_url = request.build_absolute_uri(reverse('owner_dashboard'))
+            try:
+                send_mail(
+                    subject=f"Notificación sobre tu comercio '{biz.name}' · Market City App",
+                    message=(
+                        f"Hola {biz.owner.first_name or biz.owner.username},\n\n"
+                        f"Te informamos que tu comercio '{biz.name}' fue dado de baja / pausado en revisión.\n\n"
+                        f"Motivo informado por administración:\n{admin_notes}\n\n"
+                        f"Acciones a seguir:\n"
+                        f"- Revisa la información de tu local en tu panel ({panel_url}) o responde a este correo con las correcciones solicitadas."
+                    ),
+                    from_email=None,
+                    recipient_list=[owner_email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+        msg = f"'{biz.name}' dado de baja/rechazado y notificado a {owner_email or 'propietario'}."
     elif action == 'update_plan_overrides':
         plan_id = request.POST.get('membership_plan_id')
         biz.membership_plan_id = int(plan_id) if (plan_id and plan_id.isdigit()) else None
+        biz.admin_show_catalog = parse_tri_state(request.POST.get('admin_show_catalog'))
+        biz.admin_show_prices = parse_tri_state(request.POST.get('admin_show_prices'))
+        biz.admin_show_promos = parse_tri_state(request.POST.get('admin_show_promos'))
+        biz.admin_show_orders = parse_tri_state(request.POST.get('admin_show_orders'))
+        biz.admin_show_table_orders = parse_tri_state(request.POST.get('admin_show_table_orders'))
+        biz.admin_show_waiter_panel = parse_tri_state(request.POST.get('admin_show_waiter_panel'))
+        biz.admin_show_ads = parse_tri_state(request.POST.get('admin_show_ads'))
+        biz.save()
+        msg = f"Plan y permisos guardados para {biz.name}."
+        if not _wants_json(request):
+            messages.success(request, msg)
+    elif action == 'update_full':
+        new_name = request.POST.get('name', '').strip()
+        if not new_name:
+            return _json_or_redirect(request, {'ok': False, 'message': 'El nombre del comercio es obligatorio.'}, status=400)
+        biz.name = new_name
+        biz.rut = normalize_rut(request.POST.get('rut', ''))
+        biz.legal_name = request.POST.get('legal_name', '').strip()
+        cat_id = request.POST.get('category_id', '')
+        biz.category_id = int(cat_id) if cat_id.isdigit() else None
+        op_id = request.POST.get('operation_type_id', '')
+        biz.operation_type_id = int(op_id) if op_id.isdigit() else None
+        plan_id = request.POST.get('membership_plan_id', '')
+        biz.membership_plan_id = int(plan_id) if plan_id.isdigit() else None
+        biz.region = request.POST.get('region', '').strip() or biz.region
+        biz.commune = request.POST.get('commune', '').strip() or biz.commune
+        biz.address = request.POST.get('address', '').strip()
+        biz.phone_whatsapp = request.POST.get('phone_whatsapp', '').strip()
+        biz.website = request.POST.get('website', '').strip()
+        t_count = request.POST.get('table_count', '').strip()
+        if t_count.isdigit():
+            biz.table_count = int(t_count)
 
-        def parse_tri_state(val):
-            if val == 'true':
-                return True
-            if val == 'false':
-                return False
-            return None
+        was_approved = biz.is_approved
+        biz.is_approved = request.POST.get('is_approved') == 'true'
+        biz.is_featured = request.POST.get('is_featured') == 'true'
+        if not biz.is_approved:
+            biz.is_active = False
+        elif not was_approved and biz.is_approved:
+            biz.is_active = True
+            biz.appeal_pending = False
+        else:
+            biz.is_active = request.POST.get('is_active') == 'true'
+        if 'allow_appeal_upload' in request.POST:
+            biz.allow_appeal_upload = request.POST.get('allow_appeal_upload') == 'true'
 
         biz.admin_show_catalog = parse_tri_state(request.POST.get('admin_show_catalog'))
         biz.admin_show_prices = parse_tri_state(request.POST.get('admin_show_prices'))
@@ -2924,9 +3736,19 @@ def superadmin_business_action(request, business_id):
         biz.admin_show_waiter_panel = parse_tri_state(request.POST.get('admin_show_waiter_panel'))
         biz.admin_show_ads = parse_tri_state(request.POST.get('admin_show_ads'))
         biz.save()
-        messages.success(request, f"Plan y permisos actualizados para {biz.name}.")
+        msg = f"Ficha completa actualizada para {biz.name}."
+        if not _wants_json(request):
+            messages.success(request, msg)
 
-    return redirect('/superadmin/')
+    return _json_or_redirect(request, {
+        'ok': True,
+        'business_id': str(biz.id),
+        'is_approved': biz.is_approved,
+        'is_featured': biz.is_featured,
+        'is_active': biz.is_active,
+        'business': _serialize_business_for_superadmin(biz),
+        'message': msg,
+    })
 
 
 @user_passes_test(_is_superadmin, login_url='panel_login')
@@ -2936,10 +3758,14 @@ def superadmin_promo_action(request, promo_id):
     action = request.POST.get('action', 'toggle')
     if action == 'delete':
         promo.delete()
-    else:
-        promo.is_active = not promo.is_active
-        promo.save(update_fields=['is_active'])
-    return redirect('/superadmin/')
+        return _json_or_redirect(request, {'ok': True, 'deleted': True, 'message': 'Promoción eliminada.'})
+    promo.is_active = not promo.is_active
+    promo.save(update_fields=['is_active'])
+    return _json_or_redirect(request, {
+        'ok': True,
+        'is_active': promo.is_active,
+        'message': f"Promo '{promo.title}': {'Activa' if promo.is_active else 'Pausada'}.",
+    })
 
 
 @user_passes_test(_is_superadmin, login_url='panel_login')
@@ -2980,15 +3806,20 @@ def superadmin_banner_action(request, banner_id):
             if e_cats:
                 banner.excluded_categories.set(e_cats)
             messages.success(request, "Banner publicitario creado.")
-    else:
-        banner = get_object_or_404(AdBanner, pk=banner_id)
-        action = request.POST.get('action', 'toggle')
-        if action == 'delete':
-            banner.delete()
-        else:
-            banner.is_active = not banner.is_active
-            banner.save(update_fields=['is_active'])
-    return redirect('/superadmin/')
+        return redirect('/superadmin/?tab=banners')
+
+    banner = get_object_or_404(AdBanner, pk=banner_id)
+    action = request.POST.get('action', 'toggle')
+    if action == 'delete':
+        banner.delete()
+        return _json_or_redirect(request, {'ok': True, 'deleted': True, 'message': 'Anuncio eliminado.'}, '/superadmin/?tab=banners')
+    banner.is_active = not banner.is_active
+    banner.save(update_fields=['is_active'])
+    return _json_or_redirect(request, {
+        'ok': True,
+        'is_active': banner.is_active,
+        'message': f"Banner '{banner.title}': {'Activo' if banner.is_active else 'Pausado'}.",
+    }, '/superadmin/?tab=banners')
 
 
 @user_passes_test(_is_superadmin, login_url='panel_login')
@@ -3026,8 +3857,81 @@ def superadmin_catalog_action(request):
                 'hide_ads': request.POST.get('hide_ads') == 'on',
             }
         )
+    elif entity == 'plan_update':
+        plan = get_object_or_404(MembershipPlan, pk=request.POST.get('plan_id'))
+        plan.can_use_catalog = request.POST.get('can_use_catalog') == 'on'
+        plan.can_use_prices = request.POST.get('can_use_prices') == 'on'
+        plan.can_use_promos = request.POST.get('can_use_promos') == 'on'
+        plan.can_use_orders = request.POST.get('can_use_orders') == 'on'
+        plan.allow_table_orders = request.POST.get('allow_table_orders') == 'on'
+        plan.allow_waiter_panel = request.POST.get('allow_waiter_panel') == 'on'
+        plan.hide_ads = request.POST.get('hide_ads') == 'on'
+        plan.is_active = request.POST.get('is_active') == 'on'
+        plan.save()
+        return _json_or_redirect(request, {'ok': True, 'message': f"Permisos de '{plan.name}' actualizados."}, '/superadmin/?tab=mantenedores')
+    elif entity == 'category_toggle':
+        cat = get_object_or_404(BusinessCategory, pk=request.POST.get('item_id'))
+        cat.is_active = not cat.is_active
+        cat.save(update_fields=['is_active'])
+        return _json_or_redirect(request, {'ok': True, 'is_active': cat.is_active, 'message': f"Rubro '{cat.name}': {'Activo' if cat.is_active else 'Pausado'}."}, '/superadmin/?tab=mantenedores')
+    elif entity == 'op_toggle':
+        op = get_object_or_404(OperationType, pk=request.POST.get('item_id'))
+        op.is_active = not op.is_active
+        op.save(update_fields=['is_active'])
+        return _json_or_redirect(request, {'ok': True, 'is_active': op.is_active, 'message': f"Modalidad '{op.name}': {'Activa' if op.is_active else 'Pausada'}."}, '/superadmin/?tab=mantenedores')
+
     messages.success(request, "Mantenedor actualizado.")
-    return redirect('/superadmin/')
+    return redirect('/superadmin/?tab=mantenedores')
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
+def superadmin_territory_action(request):
+    action = request.POST.get('action', '').strip()
+    if action == 'sync_chile':
+        total = sync_chile_territories()
+        items = [
+            {'id': t.id, 'region': t.region, 'commune': t.commune, 'is_active': bool(t.is_active)}
+            for t in TerritoryCommune.objects.all().order_by('order', 'region', 'commune')
+        ]
+        return _json_or_redirect(request, {
+            'ok': True,
+            'items': items,
+            'message': f'Territorios sincronizados: {total} comunas en la base de datos.',
+        }, redirect_url='/superadmin/?tab=mantenedores')
+
+    if action == 'add':
+        region = request.POST.get('region', '').strip()
+        commune = request.POST.get('commune', '').strip()
+        if not region or not commune:
+            return _json_or_redirect(request, {'ok': False, 'message': 'Ingresa región y comuna.'}, status=400)
+        obj, created = TerritoryCommune.objects.get_or_create(
+            region=region,
+            commune=commune,
+            defaults={'is_active': True, 'order': 99},
+        )
+        if not created and not obj.is_active:
+            obj.is_active = True
+            obj.save(update_fields=['is_active'])
+        return _json_or_redirect(request, {
+            'ok': True,
+            'item': {'id': obj.id, 'region': obj.region, 'commune': obj.commune, 'is_active': bool(obj.is_active)},
+            'message': f"{obj.commune} ({obj.region}) {'agregada' if created else 'activada'}.",
+        }, redirect_url='/superadmin/?tab=mantenedores')
+
+    if action == 'toggle':
+        item_id = request.POST.get('item_id', '').strip()
+        obj = get_object_or_404(TerritoryCommune, pk=item_id)
+        obj.is_active = not obj.is_active
+        obj.save(update_fields=['is_active'])
+        return _json_or_redirect(request, {
+            'ok': True,
+            'id': obj.id,
+            'is_active': bool(obj.is_active),
+            'message': f"{obj.commune}: {'Habilitada' if obj.is_active else 'Oculta'}.",
+        }, redirect_url='/superadmin/?tab=mantenedores')
+
+    return _json_or_redirect(request, {'ok': False, 'message': 'Acción no reconocida.'}, status=400)
 
 
 @user_passes_test(_is_superadmin, login_url='panel_login')
@@ -3052,21 +3956,209 @@ def superadmin_module_action(request, module_id):
                 }
             )
             messages.success(request, f"Módulo '{name}' ({active_version}) registrado.")
+        return redirect('/superadmin/?tab=modulos')
+
+    mod = get_object_or_404(SystemModuleVersion, pk=module_id)
+    action = request.POST.get('action', 'update')
+    if action == 'delete':
+        mod_name = mod.name
+        mod.delete()
+        return _json_or_redirect(request, {'ok': True, 'deleted': True, 'message': f"Módulo '{mod_name}' eliminado."}, '/superadmin/?tab=modulos')
+
+    mod.active_version = request.POST.get('active_version', mod.active_version).strip() or mod.active_version
+    new_stage = request.POST.get('stage', mod.stage).strip()
+    if new_stage in dict(SystemModuleVersion.STAGE_CHOICES):
+        mod.stage = new_stage
+    mod.is_enabled_globally = request.POST.get('is_enabled_globally') == 'on'
+    mod.save()
+
+    if 'pilot_businesses_submitted' in request.POST:
+        pilot_ids = request.POST.getlist('pilot_businesses')
+        mod.pilot_businesses.set(Business.objects.filter(pk__in=pilot_ids))
+
+    pilot_count = mod.pilot_businesses.count()
+    if mod.is_enabled_globally:
+        status_txt = 'Global'
+    elif pilot_count > 0:
+        status_txt = f'Piloto ({pilot_count} locales)'
     else:
-        mod = get_object_or_404(SystemModuleVersion, pk=module_id)
-        action = request.POST.get('action', 'update')
-        if action == 'delete':
-            mod.delete()
-            messages.info(request, "Registro de módulo eliminado.")
-        else:
-            mod.active_version = request.POST.get('active_version', mod.active_version).strip() or mod.active_version
-            new_stage = request.POST.get('stage', mod.stage).strip()
-            if new_stage in dict(SystemModuleVersion.STAGE_CHOICES):
-                mod.stage = new_stage
-            mod.is_enabled_globally = request.POST.get('is_enabled_globally') == 'on'
-            mod.save()
-            messages.success(request, f"Versión/estado actualizado para {mod.name}.")
-    return redirect('/superadmin/')
+        status_txt = 'Pausado'
+
+    return _json_or_redirect(request, {
+        'ok': True,
+        'module_id': mod.id,
+        'is_enabled_globally': mod.is_enabled_globally,
+        'pilot_count': pilot_count,
+        'stage': mod.stage,
+        'stage_label': mod.get_stage_display(),
+        'message': f"{mod.name} ({mod.active_version}): {status_txt}.",
+    }, '/superadmin/?tab=modulos')
+
+
+def _serialize_user_for_superadmin(u):
+    prof = getattr(u, 'profile', None)
+    active_tokens = list(
+        TurnLoginToken.objects.filter(
+            user=u, is_active=True, revoked_at__isnull=True, expires_at__gt=timezone.now()
+        ).order_by('-created_at')[:10]
+    )
+    return {
+        'id': u.id,
+        'action_url': reverse('superadmin_user_action', args=[u.id]),
+        'username': u.username,
+        'first_name': u.first_name or '',
+        'email': u.email or '',
+        'rut': prof.rut if prof else '',
+        'phone': prof.phone if prof else '',
+        'role': prof.role if prof else 'cliente',
+        'role_label': prof.get_role_display() if prof else 'Sin perfil',
+        'email_verified': bool(prof.email_verified) if prof else False,
+        'require_turn_token': bool(prof.require_turn_token) if prof else True,
+        'is_active': bool(u.is_active),
+        'is_staff': bool(u.is_staff),
+        'is_superuser': bool(u.is_superuser),
+        'businesses_count': Business.objects.filter(owner=u).count(),
+        'tokens': [
+            {
+                'id': t.id,
+                'code': t.code,
+                'expires_at': timezone.localtime(t.expires_at).strftime('%d/%m %H:%M'),
+                'verified': bool(t.verified_at),
+            }
+            for t in active_tokens
+        ],
+    }
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+def superadmin_search_users(request):
+    q = request.GET.get('q', '').strip()
+    role = request.GET.get('role', '').strip()
+    if not q and not role:
+        return JsonResponse({'ok': True, 'results': []})
+
+    qs = User.objects.select_related('profile').order_by('-date_joined')
+    if role:
+        qs = qs.filter(profile__role=role)
+    if q:
+        qs = qs.filter(
+            Q(username__icontains=q)
+            | Q(first_name__icontains=q)
+            | Q(email__icontains=q)
+            | Q(profile__rut__icontains=q)
+            | Q(profile__phone__icontains=q)
+        )
+    results = [_serialize_user_for_superadmin(u) for u in qs[:30]]
+    return JsonResponse({'ok': True, 'results': results})
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
+def superadmin_user_action(request, user_id):
+    action = request.POST.get('action', '').strip()
+    if action == 'revoke_token':
+        tok = get_object_or_404(TurnLoginToken, pk=request.POST.get('token_id'))
+        tok.revoke()
+        return _json_or_redirect(request, {'ok': True, 'revoked': True, 'token_id': tok.id, 'message': f"Token {tok.code} revocado."}, '/superadmin/?tab=usuarios')
+
+    target_user = get_object_or_404(User, pk=user_id)
+    if action == 'toggle_active':
+        if target_user.pk == request.user.pk:
+            return _json_or_redirect(request, {'ok': False, 'message': 'No puedes desactivar tu propia cuenta.'}, '/superadmin/?tab=usuarios', status=400)
+        target_user.is_active = not target_user.is_active
+        target_user.save(update_fields=['is_active'])
+        return _json_or_redirect(request, {
+            'ok': True,
+            'is_active': target_user.is_active,
+            'user': _serialize_user_for_superadmin(target_user),
+            'message': f"@{target_user.username}: {'Activo' if target_user.is_active else 'Bloqueado'}.",
+        }, '/superadmin/?tab=usuarios')
+
+    if action == 'toggle_turn_token':
+        profile, _ = UserProfile.objects.get_or_create(user=target_user, defaults={'role': 'cliente'})
+        profile.require_turn_token = not profile.require_turn_token
+        profile.save(update_fields=['require_turn_token'])
+        mode_txt = 'Token por correo obligatorio' if profile.require_turn_token else 'Ingreso directo solo con clave'
+        return _json_or_redirect(request, {
+            'ok': True,
+            'require_turn_token': profile.require_turn_token,
+            'user': _serialize_user_for_superadmin(target_user),
+            'message': f"@{target_user.username}: {mode_txt}.",
+        }, '/superadmin/?tab=usuarios')
+
+    if action == 'update_role':
+        new_role = request.POST.get('role', '').strip()
+        if new_role not in dict(UserProfile.ROLE_CHOICES):
+            return _json_or_redirect(request, {'ok': False, 'message': 'Rol no válido.'}, '/superadmin/?tab=usuarios', status=400)
+        profile, _ = UserProfile.objects.get_or_create(user=target_user, defaults={'role': new_role})
+        profile.role = new_role
+        if request.POST.get('email_verified') == 'on':
+            profile.email_verified = True
+        profile.save()
+        return _json_or_redirect(request, {
+            'ok': True,
+            'role': profile.role,
+            'email_verified': profile.email_verified,
+            'user': _serialize_user_for_superadmin(target_user),
+            'message': f"Rol de @{target_user.username} actualizado a {profile.get_role_display()}.",
+        }, '/superadmin/?tab=usuarios')
+
+    if action == 'update_full':
+        new_role = request.POST.get('role', '').strip()
+        if new_role not in dict(UserProfile.ROLE_CHOICES):
+            return _json_or_redirect(request, {'ok': False, 'message': 'Rol no válido.'}, status=400)
+
+        target_user.first_name = request.POST.get('first_name', '').strip()[:150]
+        raw_email = request.POST.get('email', '').strip()
+        if raw_email:
+            target_user.email = normalize_email(raw_email)
+        if target_user.pk != request.user.pk:
+            target_user.is_active = request.POST.get('is_active') == 'true'
+            target_user.is_staff = request.POST.get('is_staff') == 'true'
+        target_user.save()
+
+        profile, _ = UserProfile.objects.get_or_create(user=target_user, defaults={'role': new_role})
+        profile.role = new_role
+        raw_rut = request.POST.get('rut', '').strip()
+        profile.rut = format_rut(raw_rut) if raw_rut else ''
+        profile.phone = request.POST.get('phone', '').strip()
+        profile.email_verified = request.POST.get('email_verified') == 'true'
+        profile.require_turn_token = request.POST.get('require_turn_token') == 'true'
+        profile.save()
+
+        return _json_or_redirect(request, {
+            'ok': True,
+            'user': _serialize_user_for_superadmin(target_user),
+            'message': f"Usuario @{target_user.username} actualizado.",
+        }, '/superadmin/?tab=usuarios')
+
+    return _json_or_redirect(request, {'ok': False, 'message': 'Acción no reconocida.'}, '/superadmin/?tab=usuarios', status=400)
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
+def superadmin_order_action(request, order_id):
+    order = get_object_or_404(Order, pk=order_id)
+    action = request.POST.get('action', '').strip()
+    if action == 'toggle_paid':
+        order.is_paid = not order.is_paid
+        order.save(update_fields=['is_paid'])
+        return _json_or_redirect(request, {
+            'ok': True,
+            'is_paid': order.is_paid,
+            'message': f"Pedido {order.short_code}: {'Pagado' if order.is_paid else 'Pendiente de pago'}.",
+        }, '/superadmin/?tab=supervision')
+    if action == 'set_status':
+        new_status = request.POST.get('status', '').strip()
+        if new_status in dict(Order.STATUS_CHOICES):
+            order.status = new_status
+            order.save(update_fields=['status'])
+            return _json_or_redirect(request, {
+                'ok': True,
+                'status': order.status,
+                'message': f"Pedido {order.short_code}: {order.get_status_display()}.",
+            }, '/superadmin/?tab=supervision')
+    return _json_or_redirect(request, {'ok': False, 'message': 'Acción no válida.'}, '/superadmin/?tab=supervision', status=400)
 
 
 # ==============================================================================
@@ -3074,17 +4166,25 @@ def superadmin_module_action(request, module_id):
 # ==============================================================================
 
 def api_geocode_suggest(request):
-    """Autocompletado de direcciones reales en todo Chile vía Nominatim."""
+    """Autocompletado de direcciones reales en Chile vía Nominatim (acotado o auto-detectado)."""
     q = (request.GET.get('q') or '').strip()
+    region_filter = (request.GET.get('region') or '').strip()
+    commune_filter = (request.GET.get('commune') or '').strip()
     if len(q) < 3:
         return JsonResponse({'results': []})
 
     try:
+        _, territories_map = get_all_territories_map()
         fallback_q, typed_number = _extract_address_number(q)
-        raw_data = _query_nominatim(f"{q}, Chile", limit=5)
+
+        scope_parts = [p for p in (commune_filter, region_filter, 'Chile') if p]
+        scope_suffix = ', '.join(scope_parts)
+        raw_data = _query_nominatim(f"{q}, {scope_suffix}", limit=5)
 
         if not raw_data and typed_number:
-            raw_data = _query_nominatim(f"{fallback_q}, Chile", limit=8)
+            raw_data = _query_nominatim(f"{fallback_q}, {scope_suffix}", limit=8)
+        if not raw_data and (commune_filter or region_filter):
+            raw_data = _query_nominatim(f"{q}, Chile", limit=5)
 
         results = []
         seen = set()
@@ -3103,17 +4203,25 @@ def api_geocode_suggest(request):
                     else base_name
                 )
 
-            commune = (
-                addr_dict.get('city')
-                or addr_dict.get('town')
-                or addr_dict.get('municipality')
-                or addr_dict.get('village')
-                or addr_dict.get('suburb')
-                or addr_dict.get('county')
-                or ''
+            commune_candidates = [
+                addr_dict.get('city'),
+                addr_dict.get('town'),
+                addr_dict.get('municipality'),
+                addr_dict.get('village'),
+                addr_dict.get('suburb'),
+                addr_dict.get('county'),
+            ]
+            raw_commune = next((c for c in commune_candidates if c), '')
+            matched_region, matched_commune = match_chile_region_and_commune(
+                raw_state=addr_dict.get('state', ''),
+                commune_candidates=commune_candidates,
+                territories_map=territories_map,
             )
 
-            dedup_key = (street_line.lower(), commune.lower())
+            final_commune = matched_commune or raw_commune or commune_filter
+            final_region = matched_region or region_filter
+
+            dedup_key = (street_line.lower(), final_commune.lower())
             if dedup_key in seen:
                 continue
             seen.add(dedup_key)
@@ -3121,7 +4229,8 @@ def api_geocode_suggest(request):
             results.append({
                 'display_name': item.get('display_name', ''),
                 'address': street_line,
-                'commune': commune,
+                'region': final_region,
+                'commune': final_commune,
                 'latitude': round(float(item['lat']), 7),
                 'longitude': round(float(item['lon']), 7),
             })
@@ -3514,6 +4623,14 @@ def superadmin_platform_settings(request):
     cfg.instagram_url = request.POST.get('instagram_url', '').strip()
     cfg.facebook_url = request.POST.get('facebook_url', '').strip()
     cfg.copyright_text = request.POST.get('copyright_text', '').strip()
+    cfg.google_oauth_client_id = request.POST.get('google_oauth_client_id', '').strip()
+
+    if request.POST.get('clear_google_oauth_client_secret') == 'on':
+        cfg.google_oauth_client_secret = ''
+    else:
+        submitted_secret = request.POST.get('google_oauth_client_secret', '').strip()
+        if submitted_secret:
+            cfg.google_oauth_client_secret = submitted_secret
 
     if request.POST.get('remove_logo') == 'on':
         cfg.logo = None
@@ -3521,5 +4638,7 @@ def superadmin_platform_settings(request):
         cfg.logo = request.FILES['logo']
 
     cfg.save()
-    messages.success(request, "✅ Identidad, logo y footer de la plataforma actualizados.")
-    return redirect('/superadmin/')
+    msg = "✅ Identidad, footer y credenciales OAuth de la plataforma actualizados."
+    if not _wants_json(request):
+        messages.success(request, msg)
+    return _json_or_redirect(request, {'ok': True, 'message': msg}, '/superadmin/?tab=modulos')

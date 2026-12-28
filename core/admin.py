@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 from .models import (
     AdBanner,
@@ -22,6 +23,7 @@ from .models import (
     PromotionItem,
     SpecialClosure,
     SystemModuleVersion,
+    TerritoryCommune,
     TurnLoginToken,
     UserProfile,
 )
@@ -176,12 +178,31 @@ class SystemModuleVersionAdmin(admin.ModelAdmin):
     list_filter = ('stage', 'is_enabled_globally')
     list_editable = ('active_version', 'stage', 'is_enabled_globally')
     search_fields = ('name', 'code', 'notes')
+    filter_horizontal = ('pilot_businesses',)
+
+
+class PlatformSettingsAdminForm(forms.ModelForm):
+    class Meta:
+        model = PlatformSettings
+        fields = '__all__'
+        widgets = {
+            'google_oauth_client_secret': forms.PasswordInput(render_value=True),
+        }
 
 
 @admin.register(PlatformSettings)
 class PlatformSettingsAdmin(admin.ModelAdmin):
-    list_display = ('site_name', 'site_tagline', 'support_email', 'updated_at')
+    form = PlatformSettingsAdminForm
+    list_display = ('site_name', 'site_tagline', 'support_email', 'google_oauth_client_id', 'updated_at')
     readonly_fields = ('updated_at',)
+
+
+@admin.register(TerritoryCommune)
+class TerritoryCommuneAdmin(admin.ModelAdmin):
+    list_display = ('region', 'commune', 'is_active', 'order')
+    list_filter = ('region', 'is_active')
+    list_editable = ('is_active',)
+    search_fields = ('region', 'commune')
 
 
 admin.site.register(OperatingLog)

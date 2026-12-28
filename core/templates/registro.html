@@ -36,6 +36,56 @@
       </div>
     {% endif %}
 
+    {% if my_applications %}
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2 text-xs">
+        <h2 class="text-[11px] font-black uppercase tracking-wider text-slate-700">📋 Estado de tus Postulaciones</h2>
+        <div class="divide-y divide-slate-200/80">
+          {% for app in my_applications %}
+            <div class="py-2 space-y-1">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <strong class="text-slate-900">{{ app.business_name }} ({{ app.commune }})</strong>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold
+                  {% if app.status == 'approved' %}bg-emerald-100 text-emerald-800
+                  {% elif app.status == 'rejected' %}bg-rose-100 text-rose-800
+                  {% elif app.status == 'needs_info' %}bg-sky-100 text-sky-900
+                  {% elif app.status == 'appealed' %}bg-indigo-100 text-indigo-900
+                  {% else %}bg-amber-100 text-amber-900{% endif %}">
+                  {{ app.get_status_display }}
+                </span>
+              </div>
+              {% if app.admin_notes %}
+                <p class="p-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px]">
+                  <strong>Mensaje de administración{% if app.reviewed_at %} ({{ app.reviewed_at|date:"d/m/Y H:i" }}){% endif %}:</strong>
+                  {{ app.admin_notes }}
+                </p>
+              {% endif %}
+              {% if app.supporting_document %}
+                <p class="text-[11px] text-emerald-800">
+                  📎 Archivo adjunto actual: <a href="{{ app.supporting_document.url }}" target="_blank" rel="noopener" class="font-extrabold underline">{{ app.supporting_document.name }} ↗</a>
+                </p>
+              {% endif %}
+              {% if app.status == 'appealed' and app.appeal_message %}
+                <p class="p-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-[11px]">
+                  <strong>Tu apelación / reenvío{% if app.appealed_at %} ({{ app.appealed_at|date:"d/m/Y H:i" }}){% endif %}:</strong>
+                  {{ app.appeal_message }}
+                </p>
+              {% elif request.user.is_authenticated and app.status == 'rejected' or request.user.is_authenticated and app.status == 'needs_info' %}
+                <form method="post" action="{% url 'appeal_application' app.id %}" enctype="multipart/form-data" class="mt-2 p-2.5 rounded-xl bg-white border border-slate-200 space-y-2">
+                  {% csrf_token %}
+                  <label class="block text-[11px] font-bold text-slate-700">Apelar o reenviar antecedentes</label>
+                  <textarea name="appeal_message" rows="2" required placeholder="Explica las correcciones realizadas o responde a la observación..." class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:border-slate-900"></textarea>
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <input type="file" name="supporting_document" class="w-full sm:flex-1 text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-extrabold hover:bg-slate-800 shrink-0">Enviar apelación</button>
+                  </div>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
     <form method="post" action="{% url 'register_business' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
       {% csrf_token %}
       <input type="hidden" name="latitude" id="reg-lat" value="{{ form_data.latitude|default:'' }}">
@@ -125,7 +175,7 @@
       <div>
         <label class="block font-bold text-slate-700 mb-1">Documento de Respaldo del Local (Patente, Inicio de Actividades o Fachada, opcional)</label>
         <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
-               class="w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold">
+               class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
       </div>
 
       {% if not request.user.is_authenticated %}

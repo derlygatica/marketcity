@@ -72,6 +72,7 @@ class UserProfile(models.Model):
     phone = models.CharField(max_length=20, blank=True, verbose_name='Teléfono')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='comerciante')
     email_verified = models.BooleanField(default=False, verbose_name='Correo verificado')
+    require_turn_token = models.BooleanField(default=True, verbose_name='Exigir token de turno por correo')
 
     class Meta:
         verbose_name = 'Perfil de Usuario'
@@ -185,6 +186,7 @@ class BusinessApplication(models.Model):
         ('pending_email', 'Pendiente Validación Correo'),
         ('pending_review', 'En Revisión por Administración'),
         ('needs_info', 'Documentación Solicitada'),
+        ('appealed', 'Apelación / Reenvío en Revisión'),
         ('approved', 'Aprobado y Dado de Alta'),
         ('rejected', 'Rechazado'),
     ]
@@ -223,6 +225,8 @@ class BusinessApplication(models.Model):
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending_review')
     admin_notes = models.TextField(blank=True, verbose_name='Notas / Documentos solicitados por SuperAdmin')
+    appeal_message = models.TextField(blank=True, default='', verbose_name='Mensaje de Apelación / Reenvío')
+    appealed_at = models.DateTimeField(null=True, blank=True, verbose_name='Fecha de Apelación')
     created_business = models.OneToOneField(
         'Business', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='source_application'
@@ -344,6 +348,23 @@ class Business(models.Model):
     is_approved = models.BooleanField(default=True, verbose_name='Aprobado por Market City App')
     is_featured = models.BooleanField(default=False, verbose_name='Destacado en Directorio')
     is_active = models.BooleanField(default=True, verbose_name='Comercio Activo')
+    admin_notes = models.TextField(blank=True, default='', verbose_name='Último mensaje / Motivo de Administración')
+    reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name='Fecha última revisión admin')
+    appeal_pending = models.BooleanField(default=False, verbose_name='Apelación pendiente de revisión')
+    appeal_message = models.TextField(blank=True, default='', verbose_name='Mensaje de apelación del locatario')
+    appealed_at = models.DateTimeField(null=True, blank=True, verbose_name='Fecha apelación')
+    allow_appeal_upload = models.BooleanField(default=True, verbose_name='Permitir adjuntar documento en apelación')
+    supporting_document = models.FileField(
+        upload_to='business_docs/',
+        blank=True,
+        null=True,
+        verbose_name='Documento de Respaldo / Inicio de Actividades',
+    )
+    supporting_document_uploaded_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Fecha adjunto documento de respaldo',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -356,6 +377,13 @@ class Business(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
+        if not self.is_approved:
+            self.is_active = False
+            if kwargs.get('update_fields') is not None:
+                uf = set(kwargs['update_fields'])
+                uf.add('is_active')
+                kwargs['update_fields'] = list(uf)
+
         if not self.slug:
             base_slug = slugify(self.name) or 'comercio'
             slug = base_slug
@@ -395,7 +423,16 @@ class Business(models.Model):
                 pass
         return static('img/default_cover.svg')
 
-    def _eval_capability(self, admin_override, plan_attr, default_val=True):
+    def _is_global_module_enabled(self, code, default_val=True):
+        return SystemModuleVersion.is_enabled_for(code, business=self, default=default_val)
+
+    def has_module(self, code, default_val=True):
+        """Evalúa si un módulo (global o en piloto) está habilitado para este comercio."""
+        return SystemModuleVersion.is_enabled_for(code, business=self, default=default_val)
+
+    def _eval_capability(self, admin_override, plan_attr, default_val=True, global_code=None):
+        if global_code and not self._is_global_module_enabled(global_code, default_val=True):
+            return False
         if admin_override is not None:
             return bool(admin_override)
         if self.membership_plan:
@@ -404,27 +441,27 @@ class Business(models.Model):
 
     @property
     def can_use_catalog(self):
-        return self._eval_capability(self.admin_show_catalog, 'can_use_catalog', True)
+        return self._eval_capability(self.admin_show_catalog, 'can_use_catalog', True, 'mod_catalog')
 
     @property
     def can_use_prices(self):
-        return self._eval_capability(self.admin_show_prices, 'can_use_prices', True)
+        return self._eval_capability(self.admin_show_prices, 'can_use_prices', True, 'mod_prices')
 
     @property
     def can_use_promos(self):
-        return self._eval_capability(self.admin_show_promos, 'can_use_promos', True)
+        return self._eval_capability(self.admin_show_promos, 'can_use_promos', True, 'mod_promos')
 
     @property
     def can_use_orders(self):
-        return self._eval_capability(self.admin_show_orders, 'can_use_orders', True)
+        return self._eval_capability(self.admin_show_orders, 'can_use_orders', True, 'mod_orders')
 
     @property
     def can_use_table_orders(self):
-        return self._eval_capability(self.admin_show_table_orders, 'allow_table_orders', False)
+        return self._eval_capability(self.admin_show_table_orders, 'allow_table_orders', False, 'mod_table_orders')
 
     @property
     def can_use_waiter_panel(self):
-        return self._eval_capability(self.admin_show_waiter_panel, 'allow_waiter_panel', False)
+        return self._eval_capability(self.admin_show_waiter_panel, 'allow_waiter_panel', False, 'mod_waiter_panel')
 
     @property
     def has_active_catalog(self):
@@ -452,6 +489,8 @@ class Business(models.Model):
 
     @property
     def should_show_ads(self):
+        if not self._is_global_module_enabled('mod_ads', default_val=True):
+            return False
         if self.admin_show_ads is not None:
             return bool(self.admin_show_ads)
         if self.membership_plan:
@@ -468,6 +507,16 @@ class Business(models.Model):
 
     @property
     def live_status(self):
+        if not self.is_approved or not self.is_active:
+            return {
+                'state': 'closed',
+                'label': 'NO DISPONIBLE',
+                'detail': 'Pendiente de aprobación' if not self.is_approved else 'Local pausado / inactivo',
+                'closes_at': '',
+                'opens_next': '',
+                'is_open': False,
+            }
+
         now_local = timezone.localtime(timezone.now())
         today_date = now_local.date()
 
@@ -1075,7 +1124,13 @@ class SystemModuleVersion(models.Model):
     name = models.CharField(max_length=120, verbose_name='Nombre del Módulo')
     active_version = models.CharField(max_length=25, default='v3.5', verbose_name='Versión Activa')
     stage = models.CharField(max_length=20, choices=STAGE_CHOICES, default='production', verbose_name='Estado del Ciclo')
-    is_enabled_globally = models.BooleanField(default=True, verbose_name='Habilitado en el Sistema')
+    is_enabled_globally = models.BooleanField(default=True, verbose_name='Habilitado Globalmente')
+    pilot_businesses = models.ManyToManyField(
+        Business,
+        blank=True,
+        related_name='pilot_modules',
+        verbose_name='Comercios Piloto (Modo Prueba)'
+    )
     notes = models.TextField(blank=True, verbose_name='Notas de Versión / Alcance')
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1086,6 +1141,20 @@ class SystemModuleVersion(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.active_version} · {self.get_stage_display()})"
+
+    @classmethod
+    def is_enabled_for(cls, code, business=None, default=True):
+        try:
+            mod = cls.objects.filter(code=code).first()
+            if mod is None:
+                return default
+            if mod.is_enabled_globally:
+                return True
+            if business is not None and mod.pilot_businesses.filter(pk=business.pk).exists():
+                return True
+            return False
+        except Exception:
+            return default
 
 
 # ==============================================================================
@@ -1114,6 +1183,18 @@ class PlatformSettings(models.Model):
         blank=True,
         default='© 2026 Market City App · Todos los derechos reservados.',
         verbose_name='Texto de Copyright'
+    )
+    google_oauth_client_id = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='Google OAuth Client ID'
+    )
+    google_oauth_client_secret = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='Google OAuth Client Secret'
     )
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1146,3 +1227,19 @@ class PlatformSettings(models.Model):
             except Exception:
                 pass
         return ''
+
+
+class TerritoryCommune(models.Model):
+    region = models.CharField(max_length=120, db_index=True, verbose_name='Región')
+    commune = models.CharField(max_length=120, db_index=True, verbose_name='Comuna / Ciudad')
+    is_active = models.BooleanField(default=True, verbose_name='Habilitada')
+    order = models.PositiveIntegerField(default=0, verbose_name='Orden Región')
+
+    class Meta:
+        verbose_name = 'Territorio (Región / Comuna)'
+        verbose_name_plural = 'Territorios (Regiones y Comunas)'
+        unique_together = ('region', 'commune')
+        ordering = ['order', 'region', 'commune']
+
+    def __str__(self):
+        return f"{self.commune} ({self.region})"

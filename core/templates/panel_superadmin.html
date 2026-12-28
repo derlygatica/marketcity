@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="es-cl">
+<html lang="es-CL">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,289 +8,1201 @@
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style>[x-cloak] { display: none !important; }</style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="{ section: 'comercios' }">
+<body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="superadminApp()">
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
-    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5">
+    <div class="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
         {% if platform_settings and platform_settings.logo_url %}
           <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
                class="h-8 w-auto object-contain rounded bg-white/95 p-0.5 shrink-0">
         {% else %}
-          <span class="w-3 h-3 rounded-full bg-cyan-400"></span>
+          <span class="w-3 h-3 rounded-full bg-cyan-400 shrink-0"></span>
         {% endif %}
-        <span class="font-extrabold text-base tracking-tight">
-          {{ platform_settings.site_name|default:'Market City App' }} · Consola SuperAdmin
+        <span class="font-extrabold text-sm sm:text-base tracking-tight truncate">
+          {{ platform_settings.site_name|default:'Market City App' }} · SuperAdmin
         </span>
       </div>
-      <div class="flex items-center gap-2 text-xs">
-        <a href="{% url 'explore_directory' %}" class="px-3 py-1.5 rounded-lg bg-slate-800 text-cyan-300 font-bold">Directorio</a>
-        <a href="/admin/" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 font-bold">Django Admin</a>
+      <div class="flex items-center gap-2 text-xs shrink-0">
+        <a href="{% url 'explore_directory' %}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold">Directorio</a>
+        <a href="/admin/" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Admin BD</a>
       </div>
     </div>
   </header>
 
-  <main class="flex-1 w-full max-w-6xl mx-auto px-4 pt-5 pb-8 space-y-5">
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 pt-4 pb-10 space-y-4">
     {% if messages %}
       {% for message in messages %}
         <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-bold">{{ message }}</div>
       {% endfor %}
     {% endif %}
 
-    <!-- KPIs Globales con Selector de Periodo -->
-    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h1 class="text-sm font-extrabold uppercase tracking-wider text-slate-600">Indicadores Globales del Ecosistema</h1>
-        <div class="flex gap-1 text-xs font-bold">
-          <a href="?period=day" class="px-2.5 py-1 rounded-lg {% if period == 'day' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Hoy</a>
-          <a href="?period=week" class="px-2.5 py-1 rounded-lg {% if period == 'week' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">7 días</a>
-          <a href="?period=month" class="px-2.5 py-1 rounded-lg {% if period == 'month' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">30 días</a>
-          <a href="?period=year" class="px-2.5 py-1 rounded-lg {% if period == 'year' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Año</a>
+    <!-- Barra de Navegación por Pestañas (Persistente en URL) -->
+    <nav class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-extrabold">
+      <button type="button" @click="setTab('resumen')"
+              :class="section === 'resumen' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+              class="shrink-0 px-3 py-2 rounded-xl transition">📊 Resumen</button>
+      <button type="button" @click="setTab('comercios')"
+              :class="section === 'comercios' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+              class="shrink-0 px-3 py-2 rounded-xl flex items-center gap-1.5 transition">
+        <span>🏪 Postulaciones y Comercios</span>
+        <span x-show="pendingAppsCount > 0" x-text="pendingAppsCount"
+              class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black tabular-nums"></span>
+        <span x-show="appealsCount > 0" x-text="'📩 ' + appealsCount"
+              class="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black tabular-nums"></span>
+      </button>
+      <button type="button" @click="setTab('usuarios')"
+              :class="section === 'usuarios' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+              class="shrink-0 px-3 py-2 rounded-xl transition">👥 Usuarios y Sesiones</button>
+      <button type="button" @click="setTab('modulos')"
+              :class="section === 'modulos' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+              class="shrink-0 px-3 py-2 rounded-xl transition">🧩 Módulos y Plataforma</button>
+      <button type="button" @click="setTab('mantenedores')"
+              :class="section === 'mantenedores' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+              class="shrink-0 px-3 py-2 rounded-xl transition">⚙️ Planes y Catálogos</button>
+      <button type="button" @click="setTab('banners')"
+              :class="section === 'banners' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+              class="shrink-0 px-3 py-2 rounded-xl transition">📢 Publicidad</button>
+      <button type="button" @click="setTab('supervision')"
+              :class="section === 'supervision' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+              class="shrink-0 px-3 py-2 rounded-xl transition">🧾 Pedidos y Promos</button>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 0: RESUMEN DEL ECOSISTEMA (KPIs + ESTADÍSTICAS INTEGRADOS)    -->
+    <!-- ===================================================================== -->
+    <section x-show="section === 'resumen'" class="space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 class="text-xs font-black uppercase tracking-wider text-slate-700">📊 Indicadores del Ecosistema</h1>
+          <div class="flex gap-1 text-[11px] font-bold">
+            <a href="?tab=resumen&period=day" class="px-2.5 py-1 rounded-lg {% if period == 'day' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Hoy</a>
+            <a href="?tab=resumen&period=week" class="px-2.5 py-1 rounded-lg {% if period == 'week' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">7 días</a>
+            <a href="?tab=resumen&period=month" class="px-2.5 py-1 rounded-lg {% if period == 'month' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">30 días</a>
+            <a href="?tab=resumen&period=year" class="px-2.5 py-1 rounded-lg {% if period == 'year' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Año</a>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 lg:grid-cols-6 gap-2 text-center">
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-lg font-extrabold text-slate-900 tabular-nums">{{ kpis.approved_businesses }}/{{ kpis.total_businesses }}</div>
+            <div class="text-[10px] text-slate-500 font-semibold">Locales Activos</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-lg font-extrabold text-sky-600 tabular-nums">{{ kpis.qr_scans }}</div>
+            <div class="text-[10px] text-slate-500 font-semibold">Escaneos QR</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-lg font-extrabold text-slate-900 tabular-nums">{{ kpis.web_views }}</div>
+            <div class="text-[10px] text-slate-500 font-semibold">Visitas Web</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-lg font-extrabold text-emerald-700 tabular-nums">{{ kpis.whatsapp_clicks }}</div>
+            <div class="text-[10px] text-slate-500 font-semibold">Clics WA</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-lg font-extrabold text-slate-900 tabular-nums">{{ kpis.orders_count }}</div>
+            <div class="text-[10px] text-slate-500 font-semibold">Pedidos</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-lg font-extrabold text-cyan-700 tabular-nums">${{ kpis.gmv_total }}</div>
+            <div class="text-[10px] text-slate-500 font-semibold">GMV Transado</div>
+          </div>
         </div>
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-center">
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="text-xl font-extrabold text-slate-900">{{ kpis.approved_businesses }}/{{ kpis.total_businesses }}</div>
-          <div class="text-[11px] text-slate-500">Locales Activos</div>
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-black uppercase tracking-wider text-slate-700">🏪 Resumen Estadístico de Comercios y Usuarios</h2>
+          <div class="flex items-center gap-2 text-[11px] font-bold">
+            <span class="px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900">Pendientes: {{ pending_applications_count }}</span>
+            <span class="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700">Usuarios: {{ user_stats.total }}</span>
+            <span class="px-2.5 py-0.5 rounded-lg bg-sky-100 text-sky-800">Tokens activos: {{ user_stats.active_tokens_count }}</span>
+          </div>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="text-xl font-extrabold text-sky-600">{{ kpis.qr_scans }}</div>
-          <div class="text-[11px] text-slate-500">Escaneos QR</div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+          <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-base font-black text-slate-900 tabular-nums">{{ business_stats.total }}</div>
+            <div class="text-[10px] font-semibold text-slate-500">Total Comercios</div>
+          </div>
+          <div class="p-2 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div class="text-base font-black text-emerald-700 tabular-nums">{{ business_stats.active_approved }}</div>
+            <div class="text-[10px] font-semibold text-emerald-800">Activos y Aprobados</div>
+          </div>
+          <div class="p-2 rounded-xl bg-amber-50 border border-amber-200">
+            <div class="text-base font-black text-amber-800 tabular-nums">{{ business_stats.pending_approval }}</div>
+            <div class="text-[10px] font-semibold text-amber-900">Pend. Aprobación</div>
+          </div>
+          <div class="p-2 rounded-xl bg-sky-50 border border-sky-200">
+            <div class="text-base font-black text-sky-700 tabular-nums">{{ business_stats.featured }}</div>
+            <div class="text-[10px] font-semibold text-sky-800">Destacados</div>
+          </div>
+          <div class="p-2 rounded-xl bg-rose-50 border border-rose-200">
+            <div class="text-base font-black text-rose-700 tabular-nums">{{ business_stats.paused }}</div>
+            <div class="text-[10px] font-semibold text-rose-800">Pausados</div>
+          </div>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="text-xl font-extrabold text-slate-900">{{ kpis.web_views }}</div>
-          <div class="text-[11px] text-slate-500">Visitas Web</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="text-xl font-extrabold text-emerald-700">{{ kpis.whatsapp_clicks }}</div>
-          <div class="text-[11px] text-slate-500">Clics WhatsApp</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="text-xl font-extrabold text-slate-900">{{ kpis.orders_count }}</div>
-          <div class="text-[11px] text-slate-500">Pedidos</div>
-        </div>
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="text-xl font-extrabold text-cyan-700">${{ kpis.gmv_total }}</div>
-          <div class="text-[11px] text-slate-500">GMV Transado</div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+            <h3 class="text-[11px] font-black uppercase text-slate-600">Por Rubro</h3>
+            <div class="space-y-1 max-h-36 overflow-y-auto">
+              {% for row in business_stats.by_category %}
+                <div class="flex items-center justify-between py-0.5 border-b border-slate-200/60 last:border-0">
+                  <span class="truncate text-slate-700 font-semibold">{{ row.category__icon|default:"🏪" }} {{ row.category__name|default:"Sin rubro" }}</span>
+                  <span class="font-extrabold text-slate-900 tabular-nums shrink-0">{{ row.total }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+            <h3 class="text-[11px] font-black uppercase text-slate-600">Por Plan</h3>
+            <div class="space-y-1 max-h-36 overflow-y-auto">
+              {% for row in business_stats.by_plan %}
+                <div class="flex items-center justify-between py-0.5 border-b border-slate-200/60 last:border-0">
+                  <span class="truncate text-slate-700 font-semibold">{{ row.membership_plan__name|default:"Sin plan asignado" }}</span>
+                  <span class="font-extrabold text-slate-900 tabular-nums shrink-0">{{ row.total }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+            <h3 class="text-[11px] font-black uppercase text-slate-600">Top Comunas</h3>
+            <div class="space-y-1 max-h-36 overflow-y-auto">
+              {% for row in business_stats.top_communes %}
+                <div class="flex items-center justify-between py-0.5 border-b border-slate-200/60 last:border-0">
+                  <span class="truncate text-slate-700 font-semibold">📍 {{ row.commune|default:"Sin comuna" }}</span>
+                  <span class="font-extrabold text-slate-900 tabular-nums shrink-0">{{ row.total }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Navegación de Secciones SuperAdmin -->
-    <div class="flex flex-wrap gap-2 text-xs font-extrabold">
-      <button type="button" @click="section = 'comercios'"
-              :class="section === 'comercios' ? 'bg-sky-600 text-white' : 'bg-white text-slate-700 border border-slate-200'"
-              class="px-4 py-2 rounded-xl">🏪 Comercios y Permisos</button>
-      <button type="button" @click="section = 'modulos'"
-              :class="section === 'modulos' ? 'bg-sky-600 text-white' : 'bg-white text-slate-700 border border-slate-200'"
-              class="px-4 py-2 rounded-xl">🧩 Módulos y Versiones</button>
-      <button type="button" @click="section = 'banners'"
-              :class="section === 'banners' ? 'bg-sky-600 text-white' : 'bg-white text-slate-700 border border-slate-200'"
-              class="px-4 py-2 rounded-xl">📢 Publicidad Segmentada</button>
-      <button type="button" @click="section = 'mantenedores'"
-              :class="section === 'mantenedores' ? 'bg-sky-600 text-white' : 'bg-white text-slate-700 border border-slate-200'"
-              class="px-4 py-2 rounded-xl">⚙️ Planes y Rubros</button>
-      <button type="button" @click="section = 'supervision'"
-              :class="section === 'supervision' ? 'bg-sky-600 text-white' : 'bg-white text-slate-700 border border-slate-200'"
-              class="px-4 py-2 rounded-xl">🧾 Pedidos y Promos</button>
-    </div>
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 1: POSTULACIONES DE LOCALES + BUSCADOR DE COMERCIOS           -->
+    <!-- ===================================================================== -->
+    <section x-show="section === 'comercios'" x-cloak class="space-y-3">
+      <!-- Cola Rápida de Postulaciones (con filtros de estado, región, comuna, rubro y orden por fecha) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3"
+           x-data="{ appFilter: 'pending', appCategory: 'all', appRegion: '', appCommune: '', appSort: 'asc' }">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">📥 Postulaciones de Nuevos Locales</h2>
+            <p class="text-[11px] text-slate-500">Filtra por estado, región, comuna, rubro o fecha; haz clic en un postulante para revisarlo.</p>
+          </div>
+          <div class="flex flex-wrap gap-1 text-[11px] font-bold">
+            <button type="button" @click="appFilter = 'pending'"
+                    :class="appFilter === 'pending' ? 'bg-amber-500 text-slate-950' : 'bg-slate-100 text-slate-600'"
+                    class="px-2.5 py-1 rounded-lg">Pendientes</button>
+            <button type="button" @click="appFilter = 'appealed'"
+                    :class="appFilter === 'appealed' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-800 border border-indigo-200'"
+                    class="px-2.5 py-1 rounded-lg inline-flex items-center gap-1">
+              <span>📩 Apelaciones</span>
+              <span x-show="appealsCount > 0" x-text="appealsCount"
+                    class="px-1.5 py-0.2 rounded-full bg-indigo-700 text-white text-[10px] font-black tabular-nums"></span>
+            </button>
+            <button type="button" @click="appFilter = 'rejected'"
+                    :class="appFilter === 'rejected' ? 'bg-rose-700 text-white' : 'bg-slate-100 text-slate-600'"
+                    class="px-2.5 py-1 rounded-lg">✕ Rechazados</button>
+            <button type="button" @click="appFilter = 'paused'"
+                    :class="appFilter === 'paused' ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-600'"
+                    class="px-2.5 py-1 rounded-lg">Pausados</button>
+            <button type="button" @click="appFilter = 'all'"
+                    :class="appFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'"
+                    class="px-2.5 py-1 rounded-lg">Todas</button>
+          </div>
+        </div>
 
-    <!-- SECCIÓN 1: COMERCIOS Y MATRIZ CAPA 1/2 -->
-    <section x-show="section === 'comercios'" class="space-y-3">
-      <form method="get" class="flex gap-2">
-        <input type="text" name="q" value="{{ q }}" placeholder="Buscar comercio, comuna o usuario..."
-               class="flex-1 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs">
-        <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Buscar</button>
-      </form>
+        <!-- Notificación de Apelaciones / Reenvíos -->
+        <div x-show="appealsCount > 0" x-cloak
+             class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
+          <span>
+            <strong>📩 Tienes <span x-text="appealsCount"></span> apelación(es) o reenvío(s) de antecedentes</strong> esperando revisión.
+          </span>
+          <button type="button" @click="appFilter = 'appealed'"
+                  class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold transition">
+            Ver apelaciones →
+          </button>
+        </div>
 
-      <div class="space-y-3">
-        {% for biz in businesses %}
-          <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="font-extrabold text-sm text-slate-900">
-                  {{ biz.name }} <span class="text-xs font-normal text-slate-500">({{ biz.commune }} · @{{ biz.owner.username }})</span>
-                </h2>
-                <p class="text-xs text-slate-500">
-                  {{ biz.category.name|default:"Sin rubro" }} · {{ biz.operation_type.name|default:"Sin modalidad" }}
-                </p>
+        <!-- Filtros de Región, Comuna (solo visible al elegir región) y Orden por Fecha -->
+        <div class="flex flex-wrap gap-2 text-xs">
+          <select x-model="appRegion" @change="appCommune = ''"
+                  class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+            <option value="">Todas las regiones</option>
+            {% for reg in regions_list %}
+              <option value="{{ reg }}">{{ reg }}</option>
+            {% endfor %}
+          </select>
+
+          <select x-show="appRegion" x-cloak x-model="appCommune"
+                  class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800">
+            <option value="" x-text="'Todas las comunas de ' + appRegion"></option>
+            <template x-for="com in getCommunesForRegion(appRegion)" :key="com">
+              <option :value="com" x-text="com"></option>
+            </template>
+          </select>
+
+          <select x-model="appSort"
+                  class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+            <option value="asc">📅 Más antiguas primero</option>
+            <option value="desc">📅 Más nuevas primero</option>
+          </select>
+        </div>
+
+        <!-- Filtro por Rubro -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] font-bold">
+          <button type="button" @click="appCategory = 'all'"
+                  :class="appCategory === 'all' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                  class="shrink-0 px-2.5 py-1 rounded-lg transition">Todos los rubros</button>
+          {% for cat in categories %}
+            <button type="button" @click="appCategory = '{{ cat.id }}'"
+                    :class="appCategory === '{{ cat.id }}' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                    class="shrink-0 px-2.5 py-1 rounded-lg transition">{{ cat.icon }} {{ cat.name }}</button>
+          {% endfor %}
+          <button type="button" @click="appCategory = 'none'"
+                  :class="appCategory === 'none' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                  class="shrink-0 px-2.5 py-1 rounded-lg transition">Sin rubro</button>
+        </div>
+
+        <div class="flex divide-y divide-slate-100"
+             :class="appSort === 'desc' ? 'flex-col-reverse divide-y-reverse' : 'flex-col'">
+          <!-- Locales creados directamente (ej. + Nuevo Local) que están Pendientes o Pausados -->
+          <template x-for="ub in unlinkedAttentionBusinesses" :key="'ub-' + ub.id">
+            <div x-show="(
+                   appFilter === 'all'
+                   || (appFilter === 'pending' && (!ub.is_approved || ub.appeal_pending))
+                   || (appFilter === 'appealed' && ub.appeal_pending)
+                   || (appFilter === 'rejected' && !ub.is_active && !!ub.admin_notes)
+                   || (appFilter === 'paused' && !ub.is_active)
+                 ) && (appCategory === 'all' || (appCategory === 'none' ? !ub.category_id : appCategory === ub.category_id)) && (!appRegion || ub.region.toLowerCase() === appRegion.toLowerCase()) && (!appCommune || ub.commune.toLowerCase() === appCommune.toLowerCase())"
+                 class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold" x-text="ub.category_name"></span>
+                  <span class="font-extrabold text-slate-900" x-text="ub.name"></span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                        :class="!ub.is_active ? 'bg-rose-100 text-rose-800' : (!ub.is_approved ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800')"
+                        x-text="!ub.is_active ? 'Local Pausado' : (!ub.is_approved ? 'Pendiente Aprobación' : 'Aprobado')"></span>
+                  <span x-show="ub.appeal_pending" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-[10px] font-extrabold">
+                    📩 Apelación pendiente
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500 truncate mt-0.5"
+                   x-text="'Dueño: @' + ub.owner_username + ' · ' + ub.commune + ', ' + ub.region + (ub.rut ? ' · RUT ' + ub.rut : '')"></p>
+                <p x-show="ub.admin_notes" class="text-[11px] text-rose-700 truncate mt-0.5" x-text="'💬 Motivo: ' + ub.admin_notes"></p>
+                <p x-show="ub.appeal_pending && ub.appeal_message" class="text-[11px] text-indigo-800 truncate mt-0.5" x-text="'📩 Descargo: ' + ub.appeal_message"></p>
               </div>
-              <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
-                <form method="post" action="{% url 'superadmin_business_action' biz.id %}">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="toggle_approve">
-                  <button type="submit" class="px-2.5 py-1 rounded-lg {% if biz.is_approved %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
-                    {% if biz.is_approved %}✓ Aprobado{% else %}Pendiente Aprobación{% endif %}
-                  </button>
-                </form>
-                <form method="post" action="{% url 'superadmin_business_action' biz.id %}">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="toggle_featured">
-                  <button type="submit" class="px-2.5 py-1 rounded-lg {% if biz.is_featured %}bg-sky-100 text-sky-800{% else %}bg-slate-100 text-slate-600{% endif %}">
-                    {% if biz.is_featured %}★ Destacado{% else %}Normal{% endif %}
-                  </button>
-                </form>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button"
+                        @click="asyncPost(ub.action_url, { action: 'toggle_approve' }, (d) => { const wasAppeal = ub.appeal_pending; ub.is_approved = d.is_approved; ub.is_active = d.is_active; if (d.is_approved) { ub.appeal_pending = false; if (wasAppeal) appealsCount = Math.max(0, appealsCount - 1); pendingAppsCount = Math.max(0, pendingAppsCount - 1); } else { pendingAppsCount++; } })"
+                        :class="ub.is_approved ? 'bg-emerald-100 text-emerald-800' : 'bg-emerald-600 hover:bg-emerald-700 text-white'"
+                        class="px-2.5 py-1.5 rounded-xl font-bold transition"
+                        x-text="ub.is_approved ? '✓ Aprobado' : '✓ Aprobar'"></button>
+                <button type="button" @click="openBizRejectModal(ub)"
+                        class="px-2.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold transition">
+                  ✕ Rechazar / Baja
+                </button>
+                <button type="button" @click="openBizModal(ub)"
+                        class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold transition">
+                  ✏️ Editar
+                </button>
+              </div>
+            </div>
+          </template>
+          {% for app in applications %}
+            <div x-data="{
+                   st: '{{ app.status }}',
+                   stLabel: '{{ app.get_status_display|escapejs }}',
+                   catId: '{% if app.category_id %}{{ app.category_id }}{% else %}none{% endif %}',
+                   reg: '{{ app.region|escapejs }}',
+                   com: '{{ app.commune|escapejs }}',
+                   bizApproved: {% if app.created_business %}{% if app.created_business.is_approved %}true{% else %}false{% endif %}{% else %}true{% endif %},
+                   bizActive: {% if app.created_business %}{% if app.created_business.is_active %}true{% else %}false{% endif %}{% else %}true{% endif %},
+                   hasNotes: {% if app.admin_notes %}true{% else %}false{% endif %}
+                 }"
+                 data-app-row="{{ app.id }}"
+                 x-show="(
+                   appFilter === 'all'
+                   || (appFilter === 'pending' && (['pending_email','pending_review','needs_info','appealed'].includes(st) || !bizApproved))
+                   || (appFilter === 'appealed' && st === 'appealed')
+                   || (appFilter === 'rejected' && (st === 'rejected' || (!bizActive && hasNotes)))
+                   || (appFilter === 'paused' && !bizActive)
+                 ) && (appCategory === 'all' || appCategory === catId) && (!appRegion || reg.toLowerCase() === appRegion.toLowerCase()) && (!appCommune || com.toLowerCase() === appCommune.toLowerCase())"
+                 @app-updated.window="if ($event.detail.app_id === '{{ app.id }}') { st = $event.detail.status; stLabel = $event.detail.status_label; if (st === 'approved') { bizApproved = true; bizActive = true; } }"
+                 class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
+                    {% if app.category %}{{ app.category.icon }} {{ app.category.name }}{% else %}Sin rubro{% endif %}
+                  </span>
+                  <span class="font-extrabold text-slate-900">{{ app.business_name }}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                        :class="{
+                          'bg-amber-100 text-amber-900': st === 'pending_review' || st === 'pending_email' || !bizApproved,
+                          'bg-sky-100 text-sky-900': st === 'needs_info',
+                          'bg-indigo-100 text-indigo-900': st === 'appealed',
+                          'bg-emerald-100 text-emerald-800': st === 'approved' && bizApproved && bizActive,
+                          'bg-rose-100 text-rose-800': st === 'rejected' || !bizActive
+                        }"
+                        x-text="!bizActive ? 'Local Pausado' : (!bizApproved ? 'Local Pendiente Aprobación' : stLabel)"></span>
+                  {% if app.email_verified %}
+                    <span class="text-[10px] font-bold text-emerald-700">✓ Correo verificado</span>
+                  {% endif %}
+                </div>
+                <p class="text-[11px] text-slate-500 truncate mt-0.5">
+                  📅 {{ app.created_at|date:"d/m/Y H:i" }} · {{ app.owner_full_name|default:"Sin nombre" }} ({{ app.owner_rut }}) · {{ app.email }} · {{ app.commune }}, {{ app.region }}
+                </p>
+                {% if app.admin_notes %}
+                  <p class="text-[11px] text-rose-700 truncate mt-0.5">💬 Motivo registrado: {{ app.admin_notes|truncatechars:100 }}</p>
+                {% endif %}
+                {% if app.status == 'appealed' and app.appeal_message %}
+                  <p class="text-[11px] text-indigo-800 truncate mt-0.5">📩 Apelación: {{ app.appeal_message|truncatechars:100 }}</p>
+                {% endif %}
+              </div>
+
+              <button type="button"
+                      @click="openAppModal({
+                        id: '{{ app.id }}',
+                        actionUrl: '{% url 'superadmin_application_action' app.id %}',
+                        business_name: '{{ app.business_name|escapejs }}',
+                        business_rut: '{{ app.business_rut|escapejs }}',
+                        legal_name: '{{ app.legal_name|escapejs }}',
+                        owner_full_name: '{{ app.owner_full_name|escapejs }}',
+                        owner_rut: '{{ app.owner_rut|escapejs }}',
+                        phone: '{{ app.phone|escapejs }}',
+                        email: '{{ app.email|escapejs }}',
+                        username: '{{ app.username|escapejs }}',
+                        region: '{{ app.region|escapejs }}',
+                        commune: '{{ app.commune|escapejs }}',
+                        address: '{{ app.address|escapejs }}',
+                        latitude: '{{ app.latitude|default:"" }}',
+                        longitude: '{{ app.longitude|default:"" }}',
+                        category: '{{ app.category.name|default:"Sin rubro"|escapejs }}',
+                        operation_type: '{{ app.operation_type.name|default:"Sin modalidad"|escapejs }}',
+                        doc_url: '{% if app.supporting_document %}{{ app.supporting_document.url|escapejs }}{% endif %}',
+                        email_verified: {% if app.email_verified %}true{% else %}false{% endif %},
+                        status: st,
+                        status_label: stLabel,
+                        admin_notes: '{{ app.admin_notes|escapejs }}',
+                        appeal_message: '{{ app.appeal_message|escapejs }}',
+                        appealed_at: '{% if app.appealed_at %}{{ app.appealed_at|date:"d/m/Y H:i" }}{% endif %}',
+                        created_at: '{{ app.created_at|date:"d/m/Y H:i" }}'
+                      })"
+                      class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold shrink-0 transition">
+                Revisar Ficha →
+              </button>
+            </div>
+          {% empty %}
+            <p x-show="unlinkedAttentionBusinesses.length === 0" class="py-4 text-center text-xs text-slate-400">No hay postulaciones ni locales pendientes.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Buscador en Vivo de Comercios (solo consulta cuando buscas por nombre, región, comuna, RUT o dueño) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">🔎 Buscar y Administrar Comercios</h2>
+            <p class="text-[11px] text-slate-500">Escribe el nombre, región, comuna, RUT o dueño para listar y editar al instante.</p>
+          </div>
+          <span x-show="bizLoading" x-cloak class="text-[11px] font-bold text-sky-600">Buscando...</span>
+        </div>
+
+        <div class="flex flex-wrap gap-2 text-xs">
+          <div class="flex-1 min-w-[200px] relative">
+            <input type="text" x-model="bizQuery" @input.debounce.250ms="searchBusinesses()"
+                   placeholder="Nombre, RUT, dueño (@usuario)..."
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white font-semibold focus:outline-none focus:border-sky-600">
+            <button type="button" x-show="bizQuery" @click="bizQuery = ''; searchBusinesses()"
+                    class="absolute right-2.5 top-2 text-xs font-bold text-slate-400 hover:text-slate-700">✕</button>
+          </div>
+          <select x-model="bizRegion" @change="bizCommune = ''; searchBusinesses()"
+                  class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+            <option value="">Todas las regiones</option>
+            {% for reg in regions_list %}
+              <option value="{{ reg }}">{{ reg }}</option>
+            {% endfor %}
+          </select>
+          <select x-show="bizRegion" x-cloak x-model="bizCommune" @change="searchBusinesses()"
+                  class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800">
+            <option value="">Todas las comunas</option>
+            <template x-for="com in getCommunesForRegion(bizRegion)" :key="com">
+              <option :value="com" x-text="com"></option>
+            </template>
+          </select>
+          <select x-model="bizStatus" @change="searchBusinesses()"
+                  class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+            <option value="">Todos los estados</option>
+            <option value="pending">⏳ Pend. Aprobación ({{ business_stats.pending_approval }})</option>
+            <option value="paused">⏸️ Pausados ({{ business_stats.paused }})</option>
+            <option value="featured">★ Destacados ({{ business_stats.featured }})</option>
+          </select>
+          <select x-model="bizSort" @change="if (bizSearched) searchBusinesses()"
+                  class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+            <option value="">Orden: Destacados / A-Z</option>
+            <option value="asc">📅 Más antiguos primero</option>
+            <option value="desc">📅 Más nuevos primero</option>
+          </select>
+        </div>
+
+        <!-- Filtro por Rubro para Comercios -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] font-bold">
+          <button type="button" @click="bizCategory = ''; searchBusinesses()"
+                  :class="bizCategory === '' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                  class="shrink-0 px-2.5 py-1 rounded-lg transition">Todos los rubros</button>
+          {% for cat in categories %}
+            <button type="button" @click="bizCategory = '{{ cat.id }}'; searchBusinesses()"
+                    :class="bizCategory === '{{ cat.id }}' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                    class="shrink-0 px-2.5 py-1 rounded-lg transition">{{ cat.icon }} {{ cat.name }}</button>
+          {% endfor %}
+          <button type="button" @click="bizCategory = 'none'; searchBusinesses()"
+                  :class="bizCategory === 'none' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                  class="shrink-0 px-2.5 py-1 rounded-lg transition">Sin rubro</button>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+          <button type="button"
+                  @click="bizStatus = (bizStatus === 'pending' ? '' : 'pending'); searchBusinesses()"
+                  :class="bizStatus === 'pending' ? 'bg-amber-500 text-slate-950' : 'bg-amber-50 text-amber-900 border border-amber-200'"
+                  class="px-2.5 py-1 rounded-lg transition">
+            ⏳ Ver Pendientes de Aprobación ({{ business_stats.pending_approval }})
+          </button>
+          <button type="button"
+                  @click="bizStatus = (bizStatus === 'paused' ? '' : 'paused'); searchBusinesses()"
+                  :class="bizStatus === 'paused' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-800 border border-rose-200'"
+                  class="px-2.5 py-1 rounded-lg transition">
+            ⏸️ Ver Pausados ({{ business_stats.paused }})
+          </button>
+        </div>
+
+        <div x-show="bizSearched" x-cloak class="space-y-2.5 pt-1">
+          <p class="text-[11px] font-bold text-slate-500" x-text="bizResults.length + ' comercio(s) encontrado(s)'"></p>
+          <template x-for="b in bizResults" :key="b.id">
+            <div class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2.5">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-extrabold text-sm text-slate-900" x-text="b.name"></span>
+                  <span class="text-[11px] text-slate-500" x-text="'(' + b.commune + ', ' + b.region + ' · @' + b.owner_username + ')'"></span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5"
+                   x-text="b.category_name + ' · ' + b.operation_type_name + ' · Plan: ' + b.membership_plan_name + (b.rut ? ' · RUT ' + b.rut : '')"></p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold shrink-0">
+                <button type="button"
+                        @click="asyncPost(b.action_url, { action: 'toggle_approve' }, (d) => { b.is_approved = d.is_approved; b.is_active = d.is_active; })"
+                        :class="b.is_approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+                        class="px-2.5 py-1 rounded-lg transition"
+                        x-text="b.is_approved ? '✓ Aprobado' : 'Pendiente'"></button>
+                <button type="button"
+                        @click="asyncPost(b.action_url, { action: 'toggle_featured' }, (d) => { b.is_featured = d.is_featured; })"
+                        :class="b.is_featured ? 'bg-sky-100 text-sky-800' : 'bg-white border border-slate-200 text-slate-600'"
+                        class="px-2.5 py-1 rounded-lg transition"
+                        x-text="b.is_featured ? '★ Destacado' : 'Normal'"></button>
+                <button type="button"
+                        @click="asyncPost(b.action_url, { action: 'toggle_active' }, (d) => { b.is_active = d.is_active; })"
+                        :class="b.is_active ? 'bg-slate-900 text-white' : 'bg-rose-100 text-rose-800'"
+                        class="px-2.5 py-1 rounded-lg transition"
+                        x-text="b.is_active ? 'Activo' : 'Pausado'"></button>
+                <button type="button" @click="openBizModal(b)"
+                        class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white transition">
+                  ✏️ Editar Ficha
+                </button>
+              </div>
+            </div>
+          </template>
+          <div x-show="!bizLoading && bizResults.length === 0"
+               class="border border-dashed border-slate-300 rounded-xl p-4 text-center text-xs text-slate-500">
+            No encontramos comercios con ese criterio.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 2: USUARIOS (BAJO DEMANDA) Y SESIONES / TOKENS ACTIVOS        -->
+    <!-- ===================================================================== -->
+    <section x-show="section === 'usuarios'" x-cloak class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+      <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-black uppercase tracking-wider text-slate-800">🔎 Buscar y Administrar Usuarios</h2>
+            <p class="text-[11px] text-slate-500">Busca por @usuario, nombre, correo, RUT o rol para editar perfil, permisos y modo de ingreso.</p>
+          </div>
+          <span x-show="userLoading" x-cloak class="text-[11px] font-bold text-sky-600">Buscando...</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div class="sm:col-span-2 relative">
+            <input type="text" x-model="userQuery" @input.debounce.250ms="searchUsers()"
+                   placeholder="Ej: @usuario, Juan, correo@..., 12.345.678-5..."
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs font-semibold focus:outline-none focus:border-sky-600">
+            <button type="button" x-show="userQuery" @click="userQuery = ''; searchUsers()"
+                    class="absolute right-2.5 top-2 text-xs font-bold text-slate-400 hover:text-slate-700">✕</button>
+          </div>
+          <select x-model="userRole" @change="searchUsers()"
+                  class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+            <option value="">Todos los roles</option>
+            {% for r_val, r_lbl in user_roles %}
+              <option value="{{ r_val }}">{{ r_lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div x-show="!userSearched && !selectedUser" class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-[11px] text-slate-500">
+          Total registrados: <strong>{{ user_stats.total }}</strong> ({{ user_stats.active }} activos · {{ user_stats.no_token_count }} sin token por correo). Escribe arriba o elige un rol para listar usuarios.
+        </div>
+
+        <div x-show="userSearched" x-cloak class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-bold text-slate-500" x-text="userResults.length + ' usuario(s) encontrado(s) — haz clic en uno para seleccionarlo'"></p>
+          </div>
+
+          <!-- Lista compacta solo para seleccionar usuario -->
+          <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden max-h-52 overflow-y-auto bg-white">
+            <template x-for="u in userResults" :key="u.id">
+              <button type="button" @click="selectUser(u)"
+                      class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 hover:bg-sky-50 transition">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-extrabold text-slate-900" x-text="'@' + u.username"></span>
+                    <span x-show="u.first_name" class="text-slate-600" x-text="'· ' + u.first_name"></span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold" x-text="u.role_label"></span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 truncate"
+                     x-text="(u.email || 'Sin correo') + (u.rut ? ' · RUT ' + u.rut : '')"></p>
+                </div>
+                <span class="text-[11px] font-extrabold shrink-0 text-sky-700">Seleccionar →</span>
+              </button>
+            </template>
+            <div x-show="!userLoading && userResults.length === 0"
+                 class="p-4 text-center text-xs text-slate-500">
+              No encontramos usuarios con ese criterio.
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel Integrado del Usuario Seleccionado -->
+        <div x-show="selectedUser" x-cloak class="border-2 border-sky-200 bg-sky-50/30 rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-sm font-black text-slate-900" x-text="selectedUser ? ('@' + selectedUser.username) : ''"></h3>
+                <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black" x-text="selectedUser ? selectedUser.role_label : ''"></span>
+                <button type="button" @click="selectedUser = null; userQuery = ''"
+                        class="text-[11px] font-bold text-slate-500 hover:text-rose-700 underline ml-1">
+                  Cambiar usuario
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500" x-text="selectedUser && selectedUser.businesses_count ? (selectedUser.businesses_count + ' comercio(s) asociado(s)') : 'Sin comercios asociados'"></p>
+            </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button"
+                        @click="asyncPost(selectedUser.action_url, { action: 'toggle_turn_token' }, (d) => { if (d.user) syncSelectedUser(d.user); })"
+                        :class="selectedUser && selectedUser.require_turn_token ? 'bg-white border border-slate-300 text-slate-700' : 'bg-amber-100 text-amber-900 border border-amber-300'"
+                        class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition"
+                        x-text="selectedUser && selectedUser.require_turn_token ? '📧 Ingreso con Token' : '🔑 Solo Clave (sin token)'"></button>
+                <button type="button"
+                        @click="asyncPost(selectedUser.action_url, { action: 'toggle_active' }, (d) => { if (d.user) syncSelectedUser(d.user); })"
+                        :class="selectedUser && selectedUser.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'"
+                        class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition"
+                        x-text="selectedUser && selectedUser.is_active ? '✓ Cuenta Activa' : '✕ Bloqueada'"></button>
               </div>
             </div>
 
-            <!-- Asignación de Plan y Overrides Capa 2 -->
-            <form method="post" action="{% url 'superadmin_business_action' biz.id %}"
-                  class="pt-2.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-9 gap-2 text-[11px]">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="update_plan_overrides">
-              <div class="col-span-2">
-                <label class="block font-bold text-slate-500 mb-0.5">Plan Base (Capa 1)</label>
-                <select name="membership_plan_id" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
-                  <option value="">-- Sin Plan --</option>
-                  {% for pl in plans %}
-                    <option value="{{ pl.id }}" {% if biz.membership_plan_id == pl.id %}selected{% endif %}>{{ pl.name }}</option>
-                  {% endfor %}
-                </select>
+            <form @submit.prevent="saveSelectedUser()" class="space-y-3" x-if="selectedUser">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block font-bold text-slate-700 mb-0.5">Nombre Completo</label>
+                  <input type="text" x-model="selectedUser.first_name" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-0.5">Correo Electrónico</label>
+                  <input type="email" x-model="selectedUser.email" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-0.5">RUT</label>
+                  <input type="text" x-model="selectedUser.rut" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white">
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-0.5">Teléfono</label>
+                  <input type="text" x-model="selectedUser.phone" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white">
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block font-bold text-slate-700 mb-0.5">Rol en Plataforma</label>
+                  <select x-model="selectedUser.role" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+                    {% for r_val, r_lbl in user_roles %}
+                      <option value="{{ r_val }}">{{ r_lbl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
               </div>
-              <div>
-                <label class="block font-bold text-slate-500 mb-0.5">Catálogo</label>
-                <select name="admin_show_catalog" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-                  <option value="inherit" {% if biz.admin_show_catalog is None %}selected{% endif %}>Plan</option>
-                  <option value="true" {% if biz.admin_show_catalog is True %}selected{% endif %}>Sí</option>
-                  <option value="false" {% if biz.admin_show_catalog is False %}selected{% endif %}>No</option>
-                </select>
+
+              <div class="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1.5 font-bold text-slate-700">
+                <div class="flex flex-wrap gap-4">
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="selectedUser.is_active"> Cuenta Activa</label>
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="selectedUser.email_verified"> Correo Verificado</label>
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="selectedUser.is_staff"> Staff Admin</label>
+                </div>
+                <label class="inline-flex items-center gap-2 text-amber-900 cursor-pointer pt-1 border-t border-slate-100 w-full">
+                  <input type="checkbox" x-model="selectedUser.require_turn_token">
+                  <span>Exigir token por correo al iniciar sesión (desmarcar para ingreso solo con clave)</span>
+                </label>
               </div>
-              <div>
-                <label class="block font-bold text-slate-500 mb-0.5">Precios</label>
-                <select name="admin_show_prices" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-                  <option value="inherit" {% if biz.admin_show_prices is None %}selected{% endif %}>Plan</option>
-                  <option value="true" {% if biz.admin_show_prices is True %}selected{% endif %}>Sí</option>
-                  <option value="false" {% if biz.admin_show_prices is False %}selected{% endif %}>No</option>
-                </select>
+
+              <div class="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1.5">
+                <p class="text-[11px] font-black uppercase text-slate-600">Sesiones / Tokens Activos de este Usuario</p>
+                <template x-if="!selectedUser.tokens || selectedUser.tokens.length === 0">
+                  <p class="text-[11px] text-slate-400">No tiene tokens activos en curso.</p>
+                </template>
+                <div class="space-y-1">
+                  <template x-for="t in (selectedUser.tokens || [])" :key="t.id">
+                    <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                      <div>
+                        <span class="font-mono font-bold text-slate-900" x-text="'Código: ' + t.code"></span>
+                        <span class="text-[10px] text-slate-500 ml-2" x-text="'Expira ' + t.expires_at"></span>
+                      </div>
+                      <button type="button"
+                              @click="asyncPost(selectedUser.action_url, { action: 'revoke_token', token_id: t.id }, () => { selectedUser.tokens = selectedUser.tokens.filter(x => x.id !== t.id); })"
+                              class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-[10px]">
+                        Revocar
+                      </button>
+                    </div>
+                  </template>
+                </div>
               </div>
-              <div>
-                <label class="block font-bold text-slate-500 mb-0.5">Promos</label>
-                <select name="admin_show_promos" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-                  <option value="inherit" {% if biz.admin_show_promos is None %}selected{% endif %}>Plan</option>
-                  <option value="true" {% if biz.admin_show_promos is True %}selected{% endif %}>Sí</option>
-                  <option value="false" {% if biz.admin_show_promos is False %}selected{% endif %}>No</option>
-                </select>
-              </div>
-              <div>
-                <label class="block font-bold text-slate-500 mb-0.5">Ped. Web</label>
-                <select name="admin_show_orders" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-                  <option value="inherit" {% if biz.admin_show_orders is None %}selected{% endif %}>Plan</option>
-                  <option value="true" {% if biz.admin_show_orders is True %}selected{% endif %}>Sí</option>
-                  <option value="false" {% if biz.admin_show_orders is False %}selected{% endif %}>No</option>
-                </select>
-              </div>
-              <div>
-                <label class="block font-bold text-slate-500 mb-0.5">Ped. Mesas</label>
-                <select name="admin_show_table_orders" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-                  <option value="inherit" {% if biz.admin_show_table_orders is None %}selected{% endif %}>Plan</option>
-                  <option value="true" {% if biz.admin_show_table_orders is True %}selected{% endif %}>Sí</option>
-                  <option value="false" {% if biz.admin_show_table_orders is False %}selected{% endif %}>No</option>
-                </select>
-              </div>
-              <div>
-                <label class="block font-bold text-slate-500 mb-0.5">Garzones</label>
-                <select name="admin_show_waiter_panel" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-                  <option value="inherit" {% if biz.admin_show_waiter_panel is None %}selected{% endif %}>Plan</option>
-                  <option value="true" {% if biz.admin_show_waiter_panel is True %}selected{% endif %}>Sí</option>
-                  <option value="false" {% if biz.admin_show_waiter_panel is False %}selected{% endif %}>No</option>
-                </select>
-              </div>
-              <div class="flex items-end">
-                <button type="submit" class="w-full py-1.5 px-2 rounded-lg bg-slate-900 text-white font-bold">
-                  Guardar
+
+              <div class="flex justify-end">
+                <button type="submit" :disabled="userSaving"
+                        class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-extrabold">
+                  Guardar Cambios de Usuario
                 </button>
               </div>
             </form>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <!-- Resumen de Sesiones en Vivo -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h2 class="font-black uppercase tracking-wider text-slate-700">📊 Sesiones en Vivo</h2>
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+              <div class="text-lg font-black text-emerald-700 tabular-nums">{{ user_stats.active_sessions_count }}</div>
+              <div class="text-[10px] font-semibold text-emerald-900">Sesiones Iniciadas</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+              <div class="text-lg font-black text-sky-700 tabular-nums">{{ user_stats.active_tokens_count }}</div>
+              <div class="text-[10px] font-semibold text-sky-900">Turnos / Tokens Activos</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-sm font-black text-slate-900 tabular-nums">{{ user_stats.active_user_tokens_count }}</div>
+              <div class="text-[10px] text-slate-500">Locatarios / Admin</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-sm font-black text-slate-900 tabular-nums">{{ user_stats.active_staff_tokens_count }}</div>
+              <div class="text-[10px] text-slate-500">Garzones en Turno</div>
+            </div>
           </div>
-        {% endfor %}
+          <p class="text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+            Cuentas activas: <strong class="text-slate-800">{{ user_stats.active }}/{{ user_stats.total }}</strong> · Solo clave: <strong class="text-amber-800">{{ user_stats.no_token_count }}</strong>
+          </p>
+        </div>
+
+        <!-- Alertas de Seguridad / Tokens Sospechosos -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-black uppercase tracking-wider text-slate-700">🚨 Alertas de Tokens</h2>
+            {% if security_token_alerts %}
+              <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black">{{ security_token_alerts|length }} alerta(s)</span>
+            {% else %}
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Sin alertas</span>
+            {% endif %}
+          </div>
+          <div class="divide-y divide-slate-100">
+            {% for tok in security_token_alerts %}
+              <div class="py-2 flex items-center justify-between gap-2" x-data="{ revoked: false }" x-show="!revoked">
+                <div class="min-w-0">
+                  <p class="font-bold text-rose-800 truncate">
+                    {% if tok.staff %}{{ tok.staff.username }} ({{ tok.staff.business.name }}){% elif tok.user %}@{{ tok.user.username }}{% endif %}
+                  </p>
+                  <p class="text-[11px] text-slate-600">
+                    ⚠️ <strong>{{ tok.failed_attempts }} intentos fallidos</strong> · Código {{ tok.code }}
+                  </p>
+                </div>
+                <button type="button"
+                        @click="asyncPost('{% url 'superadmin_user_action' 0 %}', { action: 'revoke_token', token_id: '{{ tok.id }}' }, () => { revoked = true; })"
+                        class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shrink-0">
+                  Revocar
+                </button>
+              </div>
+            {% empty %}
+              <p class="py-3 text-center text-[11px] text-slate-400">
+                No se detectan tokens con intentos fallidos sospechosos (≥ 3).
+              </p>
+            {% endfor %}
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- SECCIÓN 1B: CONTROL DE MÓDULOS Y VERSIONES EN ADMINISTRACIÓN -->
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 3: MÓDULOS, CREDENCIALES OAUTH E IDENTIDAD DE PLATAFORMA      -->
+    <!-- ===================================================================== -->
     <section x-show="section === 'modulos'" x-cloak class="space-y-4">
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-        <div>
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">🧩 Registro y Control de Módulos y Versiones</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Administra qué versión corre en producción, qué módulos están consolidados, cuáles están en desarrollo y cuáles quedan planificados para el futuro.</p>
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewMod: false }">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">🧩 Control de Módulos y Versiones</h2>
+            <p class="text-xs text-slate-500">Activa o pausa funciones globales al instante sin recargar la consola.</p>
+          </div>
+          <button type="button" @click="openNewMod = !openNewMod"
+                  class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold">
+            + Nuevo Módulo
+          </button>
         </div>
 
-        <form method="post" action="{% url 'superadmin_module_action' 0 %}" class="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
+        <form x-show="openNewMod" x-cloak method="post" action="{% url 'superadmin_module_action' 0 %}"
+              class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
           {% csrf_token %}
-          <input type="text" name="name" required placeholder="Nombre del módulo (ej. Panel Garzones)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300">
-          <input type="text" name="code" placeholder="Código (ej. waiter_panel)" class="px-3 py-2 rounded-xl border border-slate-300">
-          <input type="text" name="active_version" value="v3.5" required placeholder="Versión (ej. v3.5)" class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
+          <input type="text" name="name" required placeholder="Nombre del módulo" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300">
+          <input type="text" name="code" placeholder="Código (slug)" class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="text" name="active_version" value="v3.6" required class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
           <select name="stage" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
             {% for st_val, st_lbl in module_stages %}
               <option value="{{ st_val }}">{{ st_lbl }}</option>
             {% endfor %}
           </select>
-          <button type="submit" class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold">
-            + Registrar Módulo
-          </button>
-          <input type="text" name="notes" placeholder="Notas de versión o alcance del módulo (opcional)" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300">
+          <button type="submit" class="py-2 px-3 rounded-xl bg-slate-900 text-white font-extrabold">Registrar</button>
+          <input type="text" name="notes" placeholder="Notas de alcance (opcional)" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300">
           <label class="inline-flex items-center gap-1.5 font-bold text-slate-700 px-2">
             <input type="checkbox" name="is_enabled_globally" checked>
             <span>Activo global</span>
           </label>
         </form>
+
+        <div class="space-y-2 pt-1">
+          {% for mod in system_modules %}
+            <form @submit.prevent="asyncForm($event, (d) => { enabled = d.is_enabled_globally; pilotCount = d.pilot_count; stageLabel = d.stage_label; })"
+                  action="{% url 'superadmin_module_action' mod.id %}"
+                  x-data="{ enabled: {% if mod.is_enabled_globally %}true{% else %}false{% endif %}, pilotCount: {{ mod.pilot_ids|length }}, stageLabel: '{{ mod.get_stage_display|escapejs }}', openPilot: false, deleted: false }"
+                  x-show="!deleted"
+                  class="border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
+              {% csrf_token %}
+              <input type="hidden" name="pilot_businesses_submitted" value="1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-extrabold text-sm text-slate-900">{{ mod.name }}</span>
+                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px]">{{ mod.code }}</span>
+                    {% if mod.is_connected %}
+                      <span class="px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold">🔌 Conectado</span>
+                    {% else %}
+                      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">📋 Sin código</span>
+                    {% endif %}
+                    <span class="px-2 py-0.5 rounded text-[10px] font-extrabold"
+                          :class="enabled ? 'bg-emerald-100 text-emerald-800' : (pilotCount > 0 ? 'bg-amber-100 text-amber-900' : 'bg-slate-200 text-slate-600')"
+                          x-text="enabled ? ('🌍 Global · ' + stageLabel) : (pilotCount > 0 ? ('🧪 Piloto (' + pilotCount + ') · ' + stageLabel) : ('⏸️ Pausado · ' + stageLabel))"></span>
+                  </div>
+                  {% if mod.notes %}
+                    <p class="text-[11px] text-slate-500 mt-0.5">{{ mod.notes }}</p>
+                  {% endif %}
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  <input type="text" name="active_version" value="{{ mod.active_version }}"
+                         class="w-16 px-2 py-1 rounded-lg border border-slate-300 font-bold text-center">
+                  <select name="stage" class="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold">
+                    {% for st_val, st_lbl in module_stages %}
+                      <option value="{{ st_val }}" {% if mod.stage == st_val %}selected{% endif %}>{{ st_lbl }}</option>
+                    {% endfor %}
+                  </select>
+                  <label class="inline-flex items-center gap-1 font-bold text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="is_enabled_globally" {% if mod.is_enabled_globally %}checked{% endif %}>
+                    <span>Global</span>
+                  </label>
+                  <button type="button" @click="openPilot = !openPilot"
+                          class="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold">
+                    🧪 Piloto (<span x-text="pilotCount"></span>)
+                  </button>
+                  <button type="submit" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold">
+                    Guardar
+                  </button>
+                  <button type="button"
+                          @click="if (confirm('¿Eliminar módulo?')) asyncPost('{% url 'superadmin_module_action' mod.id %}', { action: 'delete' }, () => { deleted = true; })"
+                          class="px-2 py-1 text-rose-600 font-bold">✕</button>
+                </div>
+              </div>
+
+              <div x-show="openPilot" x-cloak
+                   x-data="{ pilotQuery: '', onlySelected: false }"
+                   class="pt-3 border-t border-slate-100 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-[11px] font-bold text-slate-600">
+                    🧪 Selecciona comercios en modo prueba (activos aunque <code class="font-mono">Global</code> esté desactivado):
+                  </p>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" @click="onlySelected = !onlySelected"
+                            :class="onlySelected ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-white text-slate-600 border-slate-300'"
+                            class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold transition">
+                      <span x-text="onlySelected ? '✓ Viendo seleccionados' : 'Ver solo seleccionados'"></span>
+                    </button>
+                    <button type="submit"
+                            class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black transition">
+                      Guardar Piloto
+                    </button>
+                  </div>
+                </div>
+
+                <div class="relative">
+                  <input type="text" x-model="pilotQuery"
+                         placeholder="Buscar comercio por nombre, comuna, RUT o cliente/usuario..."
+                         class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:outline-none focus:border-amber-500">
+                  <button type="button" x-show="pilotQuery" @click="pilotQuery = ''"
+                          class="absolute right-2.5 top-2 text-xs font-bold text-slate-400 hover:text-slate-700">✕</button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                  {% for pb in all_businesses_for_pilot %}
+                    <label x-data="{ checked: {% if pb.id in mod.pilot_ids %}true{% else %}false{% endif %} }"
+                           data-search="{{ pb.name|lower }} {{ pb.commune|lower }} {{ pb.rut|default:''|lower }} {{ pb.owner.username|lower }} {{ pb.owner.first_name|default:''|lower }} {{ pb.owner.email|default:''|lower }} {% if pb.owner.profile %}{{ pb.owner.profile.rut|default:''|lower }}{% endif %}"
+                           x-show="(!onlySelected || checked) && (!pilotQuery.trim() || $el.dataset.search.includes(pilotQuery.trim().toLowerCase()))"
+                           :class="checked ? 'bg-amber-50 border-amber-400 ring-1 ring-amber-200' : 'bg-white border-slate-200 hover:border-slate-300'"
+                           class="flex items-start gap-2 p-2 rounded-xl border cursor-pointer transition">
+                      <input type="checkbox" name="pilot_businesses" value="{{ pb.id }}"
+                             x-model="checked"
+                             class="mt-0.5 accent-amber-600 shrink-0">
+                      <div class="min-w-0 flex-1 leading-tight">
+                        <p class="text-[11px] font-extrabold text-slate-900 truncate">{{ pb.name }}</p>
+                        <p class="text-[10px] text-slate-500 truncate mt-0.5">
+                          {{ pb.commune }}{% if pb.rut %} · RUT {{ pb.rut }}{% endif %}
+                        </p>
+                        <p class="text-[10px] text-slate-400 truncate">
+                          Cliente: {{ pb.owner.first_name|default:pb.owner.username }} (@{{ pb.owner.username }})
+                        </p>
+                      </div>
+                    </label>
+                  {% empty %}
+                    <p class="col-span-full text-center text-xs text-slate-400 py-3">No hay comercios activos disponibles.</p>
+                  {% endfor %}
+                </div>
+              </div>
+            </form>
+          {% endfor %}
+        </div>
       </div>
 
-      <div class="space-y-2.5">
-        {% for mod in system_modules %}
-          <form method="post" action="{% url 'superadmin_module_action' mod.id %}"
-                class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
-            {% csrf_token %}
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-extrabold text-sm text-slate-900">{{ mod.name }}</span>
-                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px]">{{ mod.code }}</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold
-                  {% if mod.stage == 'consolidated' %}bg-emerald-100 text-emerald-800
-                  {% elif mod.stage == 'production' %}bg-sky-100 text-sky-800
-                  {% elif mod.stage == 'development' %}bg-amber-100 text-amber-800
-                  {% else %}bg-slate-100 text-slate-600{% endif %}">
-                  {{ mod.get_stage_display }}
-                </span>
+      <!-- Identidad, Footer y Credenciales Google OAuth -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">🎨 Identidad, Footer y Credenciales Google OAuth</h2>
+            <p class="text-[11px] text-slate-500">Configuración global de marca, contacto y acceso rápido con Google.</p>
+          </div>
+          {% if platform_settings and platform_settings.logo_url %}
+            <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name }}" class="h-9 w-auto rounded-lg border border-slate-200 bg-slate-50 p-1">
+          {% endif %}
+        </div>
+
+        <form @submit.prevent="asyncForm($event)" action="{% url 'superadmin_platform_settings' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
+          {% csrf_token %}
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Nombre de la Plataforma</label>
+              <input type="text" name="site_name" value="{{ platform_settings.site_name|default:'Market City App' }}" required
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Subtítulo / Bajada</label>
+              <input type="text" name="site_tagline" value="{{ platform_settings.site_tagline|default:'Directorio Hiperlocal en Vivo' }}"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="block font-bold text-slate-700">Logo (PNG/SVG/WEBP)</label>
+                {% if platform_settings and platform_settings.logo_url %}
+                  <a href="{{ platform_settings.logo_url }}" target="_blank" rel="noopener"
+                     class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold hover:underline">
+                    ✓ Logo guardado · Ver ↗
+                  </a>
+                {% endif %}
               </div>
-              {% if mod.notes %}
-                <p class="text-[11px] text-slate-500 mt-1">{{ mod.notes }}</p>
+              <input type="file" name="logo" accept="image/*"
+                     class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+            </div>
+            {% if platform_settings and platform_settings.logo_url %}
+              <div class="flex items-center gap-3 pt-4">
+                <img src="{{ platform_settings.logo_url }}" alt="Logo plataforma" class="h-10 w-auto rounded-lg border border-slate-200 bg-white p-1">
+                <label class="inline-flex items-center gap-2 font-bold text-rose-700">
+                  <input type="checkbox" name="remove_logo">
+                  <span>Quitar logo actual</span>
+                </label>
+              </div>
+            {% endif %}
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Descripción en Footer</label>
+            <textarea name="footer_description" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300">{{ platform_settings.footer_description|default:'' }}</textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input type="email" name="support_email" value="{{ platform_settings.support_email|default:'' }}" placeholder="Correo de soporte"
+                   class="px-3 py-2 rounded-xl border border-slate-300">
+            <input type="text" name="support_whatsapp" value="{{ platform_settings.support_whatsapp|default:'' }}" placeholder="WhatsApp soporte (ej: 56912345678)"
+                   class="px-3 py-2 rounded-xl border border-slate-300">
+            <input type="url" name="instagram_url" value="{{ platform_settings.instagram_url|default:'' }}" placeholder="URL Instagram"
+                   class="px-3 py-2 rounded-xl border border-slate-300">
+            <input type="url" name="facebook_url" value="{{ platform_settings.facebook_url|default:'' }}" placeholder="URL Facebook"
+                   class="px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Texto de Copyright</label>
+            <input type="text" name="copyright_text" value="{{ platform_settings.copyright_text|default:'© 2026 Market City App · Todos los derechos reservados.' }}"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+
+          <div class="pt-3 mt-2 border-t border-slate-200 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-black uppercase tracking-wider text-slate-800">🔐 Credenciales Google OAuth (Clientes)</h3>
+                <p class="text-[11px] text-slate-500">Para activarlo, guarda ambas credenciales y habilita el módulo <code class="font-mono">google_oauth</code> arriba.</p>
+              </div>
+              {% if google_oauth_config.is_operational %}
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">Operativo</span>
+              {% elif google_oauth_config.has_credentials %}
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase">Credenciales OK · Módulo pausado</span>
+              {% else %}
+                <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-black uppercase">Sin configurar</span>
               {% endif %}
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <input type="text" name="active_version" value="{{ mod.active_version }}"
-                     class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-center">
-              <select name="stage" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
-                {% for st_val, st_lbl in module_stages %}
-                  <option value="{{ st_val }}" {% if mod.stage == st_val %}selected{% endif %}>{{ st_lbl }}</option>
-                {% endfor %}
-              </select>
-              <label class="inline-flex items-center gap-1 font-bold text-slate-700">
-                <input type="checkbox" name="is_enabled_globally" {% if mod.is_enabled_globally %}checked{% endif %}>
-                <span>Activo</span>
-              </label>
-              <button type="submit" name="action" value="update" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">
-                Actualizar
-              </button>
-              <button type="submit" name="action" value="delete"
-                      onclick="return confirm('¿Eliminar este registro de módulo?');"
-                      class="px-2 py-1.5 text-rose-600 font-bold">✕</button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Google OAuth Client ID</label>
+                <input type="text" name="google_oauth_client_id"
+                       value="{{ platform_settings.google_oauth_client_id|default:'' }}"
+                       placeholder="xxxx.apps.googleusercontent.com"
+                       class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px]">
+              </div>
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block font-bold text-slate-700">Google OAuth Client Secret</label>
+                  {% if platform_settings.google_oauth_client_secret %}
+                    <span class="text-[10px] font-bold text-emerald-700">✓ Secret guardado</span>
+                  {% endif %}
+                </div>
+                <input type="password" name="google_oauth_client_secret" value="" autocomplete="new-password"
+                       placeholder="{% if platform_settings.google_oauth_client_secret %}Dejar vacío para conservar el secret actual{% else %}Ingresa el Client Secret{% endif %}"
+                       class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px]">
+                {% if platform_settings.google_oauth_client_secret %}
+                  <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-700 mt-1.5">
+                    <input type="checkbox" name="clear_google_oauth_client_secret">
+                    <span>Borrar Client Secret guardado</span>
+                  </label>
+                {% endif %}
+              </div>
             </div>
-          </form>
-        {% empty %}
-          <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-500">
-            Aún no has registrado módulos en el control de versiones. Usa el formulario superior para catalogar tus módulos activos, en desarrollo o futuros.
           </div>
-        {% endfor %}
+
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold">
+            Guardar Configuración de Plataforma
+          </button>
+        </form>
       </div>
     </section>
 
-    <!-- SECCIÓN 2: PUBLICIDAD SEGMENTADA POR ESPACIO Y FORMATO DUAL 50%/50% -->
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 4: PLANES DE MEMBRESÍA Y CATÁLOGOS                            -->
+    <!-- ===================================================================== -->
+    <section x-show="section === 'mantenedores'" x-cloak class="space-y-4 text-xs">
+      <!-- Matriz Editable de Planes -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewPlan: false }">
+        <div class="flex items-center justify-between">
+          <h2 class="font-black uppercase tracking-wider text-slate-700">💎 Planes de Membresía y Permisos (Capa 1)</h2>
+          <button type="button" @click="openNewPlan = !openNewPlan" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white font-bold">+ Nuevo Plan</button>
+        </div>
+
+        <form x-show="openNewPlan" x-cloak method="post" action="{% url 'superadmin_catalog_action' %}" class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+          {% csrf_token %}
+          <input type="hidden" name="entity" value="plan">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="text" name="name" required placeholder="Nombre Plan (ej. Nivel 2 Pro)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+            <input type="number" name="tier_level" value="1" placeholder="Nivel" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+            <button type="submit" class="py-1.5 rounded-lg bg-slate-900 text-white font-bold">Crear Plan</button>
+          </div>
+          <div class="flex flex-wrap gap-3 font-semibold">
+            <label><input type="checkbox" name="can_use_catalog" checked> Catálogo</label>
+            <label><input type="checkbox" name="can_use_prices" checked> Precios</label>
+            <label><input type="checkbox" name="can_use_promos" checked> Promos</label>
+            <label><input type="checkbox" name="can_use_orders" checked> Ped. Web</label>
+            <label><input type="checkbox" name="allow_table_orders"> Mesas</label>
+            <label><input type="checkbox" name="allow_waiter_panel"> Garzones</label>
+            <label><input type="checkbox" name="hide_ads"> Sin Ads</label>
+          </div>
+        </form>
+
+        <div class="space-y-2">
+          {% for pl in plans %}
+            <form @submit.prevent="asyncForm($event)" action="{% url 'superadmin_catalog_action' %}"
+                  class="p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              {% csrf_token %}
+              <input type="hidden" name="entity" value="plan_update">
+              <input type="hidden" name="plan_id" value="{{ pl.id }}">
+              <span class="font-extrabold text-slate-900 min-w-[140px]">{{ pl.name }} (N{{ pl.tier_level }})</span>
+              <div class="flex flex-wrap items-center gap-2.5 font-semibold text-[11px]">
+                <label><input type="checkbox" name="can_use_catalog" {% if pl.can_use_catalog %}checked{% endif %}> Catálogo</label>
+                <label><input type="checkbox" name="can_use_prices" {% if pl.can_use_prices %}checked{% endif %}> Precios</label>
+                <label><input type="checkbox" name="can_use_promos" {% if pl.can_use_promos %}checked{% endif %}> Promos</label>
+                <label><input type="checkbox" name="can_use_orders" {% if pl.can_use_orders %}checked{% endif %}> Ped. Web</label>
+                <label><input type="checkbox" name="allow_table_orders" {% if pl.allow_table_orders %}checked{% endif %}> Mesas</label>
+                <label><input type="checkbox" name="allow_waiter_panel" {% if pl.allow_waiter_panel %}checked{% endif %}> Garzones</label>
+                <label><input type="checkbox" name="hide_ads" {% if pl.hide_ads %}checked{% endif %}> Sin Ads</label>
+                <label><input type="checkbox" name="is_active" {% if pl.is_active %}checked{% endif %}> Activo</label>
+              </div>
+              <button type="submit" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-bold">Guardar</button>
+            </form>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+          <h3 class="font-extrabold uppercase text-slate-600">Rubros / Categorías</h3>
+          <form method="post" action="{% url 'superadmin_catalog_action' %}" class="flex gap-1.5">
+            {% csrf_token %}
+            <input type="hidden" name="entity" value="category">
+            <input type="text" name="icon" value="🏪" class="w-12 px-2 py-1.5 rounded-lg border border-slate-300 text-center">
+            <input type="text" name="name" required placeholder="Nuevo rubro" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300">
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">+</button>
+          </form>
+          <div class="divide-y divide-slate-100">
+            {% for c in categories %}
+              <div class="py-1.5 flex items-center justify-between" x-data="{ active: {% if c.is_active %}true{% else %}false{% endif %} }">
+                <span>{{ c.icon }} {{ c.name }}</span>
+                <button type="button"
+                        @click="asyncPost('{% url 'superadmin_catalog_action' %}', { entity: 'category_toggle', item_id: '{{ c.id }}' }, (d) => { active = d.is_active; })"
+                        :class="active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'"
+                        class="px-2 py-0.5 rounded font-bold text-[10px]"
+                        x-text="active ? 'Activo' : 'Oculto'"></button>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+          <h3 class="font-extrabold uppercase text-slate-600">Modalidades Operativas</h3>
+          <form method="post" action="{% url 'superadmin_catalog_action' %}" class="flex flex-wrap gap-2 items-center">
+            {% csrf_token %}
+            <input type="hidden" name="entity" value="operation_type">
+            <input type="text" name="name" required placeholder="Ej: Food Truck" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300">
+            <label class="flex items-center gap-1 font-semibold"><input type="checkbox" name="is_dynamic_gps"> GPS</label>
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">+</button>
+          </form>
+          <div class="divide-y divide-slate-100">
+            {% for op in operation_types %}
+              <div class="py-1.5 flex items-center justify-between" x-data="{ active: {% if op.is_active %}true{% else %}false{% endif %} }">
+                <span>{{ op.name }} {% if op.is_dynamic_gps %}<span class="text-sky-600 font-bold">(GPS)</span>{% endif %}</span>
+                <button type="button"
+                        @click="asyncPost('{% url 'superadmin_catalog_action' %}', { entity: 'op_toggle', item_id: '{{ op.id }}' }, (d) => { active = d.is_active; })"
+                        :class="active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'"
+                        class="px-2 py-0.5 rounded font-bold text-[10px]"
+                        x-text="active ? 'Activa' : 'Oculta'"></button>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Mantenedor de Regiones y Comunas de Chile -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
+           x-data="{
+             items: {{ territory_items_json|default:'[]'|safe }},
+             filterRegion: '{{ territory_regions.0|default:'Biobío'|escapejs }}',
+             newRegion: '{{ territory_regions.0|default:'Biobío'|escapejs }}',
+             newCommune: '',
+             syncing: false,
+             get regions() {
+               return [...new Set(this.items.map(i => i.region))];
+             },
+             get filtered() {
+               return this.items.filter(i => !this.filterRegion || i.region === this.filterRegion);
+             }
+           }">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-extrabold uppercase text-slate-600">🗺️ Regiones y Comunas de Chile</h3>
+            <p class="text-[11px] text-slate-500">
+              Catálogo territorial usado para registro de locales y auto-detección de direcciones (<span x-text="items.length"></span> comunas).
+            </p>
+          </div>
+          <button type="button" :disabled="syncing"
+                  @click="syncing = true; asyncPost('{% url 'superadmin_territory_action' %}', { action: 'sync_chile' }, (d) => { if (d.items) items = d.items; syncing = false; }).finally(() => syncing = false)"
+                  class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-bold text-[11px] transition">
+            🔄 Sincronizar Regiones de Chile
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <select x-model="filterRegion" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold">
+            <option value="">Todas las regiones</option>
+            <template x-for="r in regions" :key="r">
+              <option :value="r" x-text="r"></option>
+            </template>
+          </select>
+          <input type="text" x-model="newRegion" placeholder="Región (ej: Biobío)"
+                 class="px-2.5 py-1.5 rounded-lg border border-slate-300">
+          <input type="text" x-model="newCommune" placeholder="Nueva comuna / ciudad"
+                 class="px-2.5 py-1.5 rounded-lg border border-slate-300">
+          <button type="button"
+                  @click="if (!newRegion.trim() || !newCommune.trim()) return; asyncPost('{% url 'superadmin_territory_action' %}', { action: 'add', region: newRegion.trim(), commune: newCommune.trim() }, (d) => { if (d.item) { const ex = items.find(x => x.id === d.item.id); if (ex) { ex.is_active = d.item.is_active; } else { items.push(d.item); } filterRegion = d.item.region; newCommune = ''; } })"
+                  class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold">
+            + Agregar Comuna
+          </button>
+        </div>
+
+        <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl px-3">
+          <template x-for="t in filtered" :key="t.id">
+            <div class="py-1.5 flex items-center justify-between gap-2">
+              <div>
+                <span class="font-bold text-slate-800" x-text="t.commune"></span>
+                <span class="text-[10px] text-slate-500 ml-1" x-text="'(' + t.region + ')'"></span>
+              </div>
+              <button type="button"
+                      @click="asyncPost('{% url 'superadmin_territory_action' %}', { action: 'toggle', item_id: t.id }, (d) => { t.is_active = d.is_active; })"
+                      :class="t.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'"
+                      class="px-2 py-0.5 rounded font-bold text-[10px]"
+                      x-text="t.is_active ? 'Habilitada' : 'Oculta'"></button>
+            </div>
+          </template>
+          <p x-show="filtered.length === 0" class="py-3 text-center text-slate-400">Sin comunas registradas en esta región. Usa Sincronizar Regiones de Chile.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 5: PUBLICIDAD SEGMENTADA                                      -->
+    <!-- ===================================================================== -->
     <section x-show="section === 'banners'" x-cloak class="space-y-4">
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Nuevo Banner Publicitario</h2>
-        <form method="post" action="{% url 'superadmin_banner_action' 0 %}" enctype="multipart/form-data" class="space-y-2.5 text-xs">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewAd: false }">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">📢 Banners Publicitarios ({{ banners|length }})</h2>
+          <button type="button" @click="openNewAd = !openNewAd" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold">+ Nuevo Banner</button>
+        </div>
+
+        <form x-show="openNewAd" x-cloak method="post" action="{% url 'superadmin_banner_action' 0 %}" enctype="multipart/form-data" class="pt-3 border-t border-slate-100 space-y-2.5 text-xs">
           {% csrf_token %}
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input type="text" name="title" required placeholder="Título del anuncio" class="px-3 py-2 rounded-xl border border-slate-300">
@@ -306,37 +1218,20 @@
             <input type="text" name="target_commune" placeholder="Comuna objetivo (opcional)" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="datetime-local" name="valid_until" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="file" name="image" accept="image/*"
-                   class="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold">
+                   class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
           </div>
-          <label class="inline-flex items-center gap-2 font-bold text-slate-700">
-            <input type="checkbox" name="is_dual_split">
-            <span>Incluir en Barra Fija Dual (2 anuncios ocupando 50% horizontal cada uno)</span>
-          </label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
-              <label class="block font-bold text-slate-500 mb-1">Mostrar solo en rubros (opcional):</label>
-              <select name="target_categories" multiple class="w-full px-2 py-1.5 rounded-xl border border-slate-300 h-20">
-                {% for cat in categories %}
-                  <option value="{{ cat.id }}">{{ cat.name }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div>
-              <label class="block font-bold text-slate-500 mb-1">Excluir de rubros (evitar competencia):</label>
-              <select name="excluded_categories" multiple class="w-full px-2 py-1.5 rounded-xl border border-slate-300 h-20">
-                {% for cat in categories %}
-                  <option value="{{ cat.id }}">{{ cat.name }}</option>
-                {% endfor %}
-              </select>
-            </div>
+          <div class="flex flex-wrap gap-4 font-bold text-slate-700">
+            <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="is_dual_split"> Dual 50%</label>
+            <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="is_national"> Nacional</label>
           </div>
-          <button type="submit" class="px-4 py-2.5 rounded-xl bg-sky-600 text-white font-extrabold">Publicar Banner</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 text-white font-extrabold">Publicar Banner</button>
         </form>
       </div>
 
       <div class="space-y-2">
         {% for b in banners %}
-          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3 text-xs">
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3 text-xs"
+               x-data="{ active: {% if b.is_active %}true{% else %}false{% endif %}, deleted: false }" x-show="!deleted">
             <div>
               <p class="font-bold text-slate-900">
                 {{ b.title }}
@@ -347,179 +1242,617 @@
               <p class="text-slate-500">Vigente hasta: {{ b.valid_until|date:"d/m/Y H:i" }}</p>
             </div>
             <div class="flex gap-1.5">
-              <form method="post" action="{% url 'superadmin_banner_action' b.id %}">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="toggle">
-                <button type="submit" class="px-2.5 py-1 rounded-lg border font-bold">{% if b.is_active %}Pausar{% else %}Activar{% endif %}</button>
-              </form>
-              <form method="post" action="{% url 'superadmin_banner_action' b.id %}"
-                    onsubmit="return confirm('¿Eliminar este anuncio?');">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="delete">
-                <button type="submit" class="px-2 py-1 text-rose-600 font-bold">✕</button>
-              </form>
+              <button type="button"
+                      @click="asyncPost('{% url 'superadmin_banner_action' b.id %}', { action: 'toggle' }, (d) => { active = d.is_active; })"
+                      :class="active ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'"
+                      class="px-2.5 py-1 rounded-lg border font-bold"
+                      x-text="active ? 'Activo' : 'Pausado'"></button>
+              <button type="button"
+                      @click="if (confirm('¿Eliminar este anuncio?')) asyncPost('{% url 'superadmin_banner_action' b.id %}', { action: 'delete' }, () => { deleted = true; })"
+                      class="px-2 py-1 text-rose-600 font-bold">✕</button>
             </div>
           </div>
         {% endfor %}
       </div>
     </section>
 
-    <!-- SECCIÓN 3: MANTENEDORES DINÁMICOS -->
-    <section x-show="section === 'mantenedores'" x-cloak class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-        <h3 class="font-extrabold uppercase text-slate-600">Rubros / Categorías</h3>
-        <form method="post" action="{% url 'superadmin_catalog_action' %}" class="flex gap-1.5">
-          {% csrf_token %}
-          <input type="hidden" name="entity" value="category">
-          <input type="text" name="icon" value="🏪" class="w-12 px-2 py-1.5 rounded-lg border border-slate-300 text-center">
-          <input type="text" name="name" required placeholder="Nuevo rubro" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300">
-          <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">+</button>
-        </form>
-        <ul class="space-y-1">
-          {% for c in categories %}
-            <li class="py-1 border-b border-slate-100">{{ c.icon }} {{ c.name }}</li>
-          {% endfor %}
-        </ul>
-      </div>
-
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-        <h3 class="font-extrabold uppercase text-slate-600">Modalidades Operativas</h3>
-        <form method="post" action="{% url 'superadmin_catalog_action' %}" class="space-y-2">
-          {% csrf_token %}
-          <input type="hidden" name="entity" value="operation_type">
-          <input type="text" name="name" required placeholder="Ej: Food Truck / Carrito" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300">
-          <label class="flex items-center gap-1.5 font-semibold">
-            <input type="checkbox" name="is_dynamic_gps"> Usa GPS dinámico en vivo
-          </label>
-          <button type="submit" class="w-full py-1.5 rounded-lg bg-slate-900 text-white font-bold">Agregar Modalidad</button>
-        </form>
-        <ul class="space-y-1">
-          {% for op in operation_types %}
-            <li class="py-1 border-b border-slate-100">{{ op.name }} {% if op.is_dynamic_gps %}(GPS){% endif %}</li>
-          {% endfor %}
-        </ul>
-      </div>
-
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-        <h3 class="font-extrabold uppercase text-slate-600">Planes de Membresía</h3>
-        <form method="post" action="{% url 'superadmin_catalog_action' %}" class="space-y-1.5">
-          {% csrf_token %}
-          <input type="hidden" name="entity" value="plan">
-          <input type="text" name="name" required placeholder="Nombre Plan (ej. Nivel 0 Gratis)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300">
-          <div class="grid grid-cols-2 gap-1 font-semibold">
-            <label><input type="checkbox" name="can_use_catalog" checked> Catálogo</label>
-            <label><input type="checkbox" name="can_use_prices" checked> Precios</label>
-            <label><input type="checkbox" name="can_use_promos" checked> Promos</label>
-            <label><input type="checkbox" name="can_use_orders" checked> Pedidos Web</label>
-            <label><input type="checkbox" name="allow_table_orders"> Pedidos Mesas</label>
-            <label><input type="checkbox" name="allow_waiter_panel"> Panel Garzones</label>
-            <label class="col-span-2"><input type="checkbox" name="hide_ads"> Oculta Publicidad</label>
-          </div>
-          <button type="submit" class="w-full py-1.5 rounded-lg bg-sky-600 text-white font-bold">Crear Plan</button>
-        </form>
-        <ul class="space-y-1">
-          {% for pl in plans %}
-            <li class="py-1 border-b border-slate-100 font-semibold">{{ pl.name }}</li>
-          {% endfor %}
-        </ul>
-      </div>
-    </section>
-
-    <!-- SECCIÓN 4: SUPERVISIÓN DE PEDIDOS Y PROMOS -->
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 6: SUPERVISIÓN DE PEDIDOS Y PROMOCIONES                       -->
+    <!-- ===================================================================== -->
     <section x-show="section === 'supervision'" x-cloak class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
         <h3 class="font-extrabold uppercase text-slate-600">Últimos Pedidos Globales</h3>
         {% for o in orders %}
-          <div class="py-2 border-b border-slate-100 flex justify-between">
-            <span><strong>{{ o.short_code }}</strong> · {{ o.business.name }}</span>
-            <span class="font-bold">${{ o.total_amount }} ({{ o.get_status_display }})</span>
+          <div class="py-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2"
+               x-data="{ paid: {% if o.is_paid %}true{% else %}false{% endif %} }">
+            <div>
+              <span class="font-bold text-slate-900">{{ o.short_code }}</span> · {{ o.business.name }}
+              <span class="block text-[10px] text-slate-500">${{ o.total_amount }} · {{ o.created_at|date:"d/m H:i" }}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button"
+                      @click="asyncPost('{% url 'superadmin_order_action' o.id %}', { action: 'toggle_paid' }, (d) => { paid = d.is_paid; })"
+                      :class="paid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+                      class="px-2 py-0.5 rounded font-bold text-[10px]"
+                      x-text="paid ? 'Pagado' : 'Pendiente'"></button>
+              <select @change="asyncPost('{% url 'superadmin_order_action' o.id %}', { action: 'set_status', status: $event.target.value })"
+                      class="px-2 py-0.5 rounded border border-slate-300 bg-white font-bold text-[10px]">
+                {% for st_v, st_l in order_statuses %}
+                  <option value="{{ st_v }}" {% if o.status == st_v %}selected{% endif %}>{{ st_l }}</option>
+                {% endfor %}
+              </select>
+            </div>
           </div>
         {% endfor %}
       </div>
+
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
-        <h3 class="font-extrabold uppercase text-slate-600">Promociones Activas</h3>
+        <h3 class="font-extrabold uppercase text-slate-600">Promociones Recientes</h3>
         {% for pr in promotions %}
-          <div class="py-2 border-b border-slate-100 flex items-center justify-between">
-            <span><strong>{{ pr.title }}</strong> · {{ pr.business.name }} (${{ pr.promo_price }})</span>
-            <form method="post" action="{% url 'superadmin_promo_action' pr.id %}">
-              {% csrf_token %}
-              <button type="submit" class="px-2 py-0.5 rounded border font-bold">{% if pr.is_active %}Pausar{% else %}Activar{% endif %}</button>
-            </form>
+          <div class="py-2 border-b border-slate-100 flex items-center justify-between gap-2"
+               x-data="{ active: {% if pr.is_active %}true{% else %}false{% endif %} }">
+            <span class="truncate"><strong>{{ pr.title }}</strong> · {{ pr.business.name }} (${{ pr.promo_price }})</span>
+            <button type="button"
+                    @click="asyncPost('{% url 'superadmin_promo_action' pr.id %}', { action: 'toggle' }, (d) => { active = d.is_active; })"
+                    :class="active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'"
+                    class="px-2.5 py-0.5 rounded font-bold text-[10px] shrink-0"
+                    x-text="active ? 'Activa' : 'Pausada'"></button>
           </div>
         {% endfor %}
       </div>
-    </section>
-
-    <!-- SECCIÓN 5: IDENTIDAD DE LA PLATAFORMA (LOGO, NOMBRE Y FOOTER) -->
-    <section class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <h2 class="text-sm font-black uppercase tracking-wider text-slate-800">🎨 Identidad de la Plataforma (Logo, Nombre y Footer)</h2>
-          <p class="text-xs text-slate-500">Se refleja automáticamente en la cabecera y pie de página de todo el sitio.</p>
-        </div>
-        {% if platform_settings and platform_settings.logo_url %}
-          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name }}" class="h-10 w-auto rounded-lg border border-slate-200 bg-slate-50 p-1">
-        {% endif %}
-      </div>
-
-      <form method="post" action="{% url 'superadmin_platform_settings' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
-        {% csrf_token %}
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Nombre de la Plataforma</label>
-            <input type="text" name="site_name" value="{{ platform_settings.site_name|default:'Market City App' }}" required
-                   class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Subtítulo / Bajada</label>
-            <input type="text" name="site_tagline" value="{{ platform_settings.site_tagline|default:'Directorio Hiperlocal en Vivo' }}"
-                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Logo de Cabecera y Footer (PNG/SVG/WEBP)</label>
-            <input type="file" name="logo" accept="image/*"
-                   class="w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold">
-          </div>
-          {% if platform_settings and platform_settings.logo_url %}
-            <label class="inline-flex items-center gap-2 font-bold text-rose-700 pt-4">
-              <input type="checkbox" name="remove_logo">
-              <span>Quitar logo actual (volver al ícono "M")</span>
-            </label>
-          {% endif %}
-        </div>
-
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Descripción en Footer</label>
-          <textarea name="footer_description" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300">{{ platform_settings.footer_description|default:'' }}</textarea>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input type="email" name="support_email" value="{{ platform_settings.support_email|default:'' }}" placeholder="Correo de soporte"
-                 class="px-3 py-2 rounded-xl border border-slate-300">
-          <input type="text" name="support_whatsapp" value="{{ platform_settings.support_whatsapp|default:'' }}" placeholder="WhatsApp soporte (ej: 56912345678)"
-                 class="px-3 py-2 rounded-xl border border-slate-300">
-          <input type="url" name="instagram_url" value="{{ platform_settings.instagram_url|default:'' }}" placeholder="URL Instagram (opcional)"
-                 class="px-3 py-2 rounded-xl border border-slate-300">
-          <input type="url" name="facebook_url" value="{{ platform_settings.facebook_url|default:'' }}" placeholder="URL Facebook (opcional)"
-                 class="px-3 py-2 rounded-xl border border-slate-300">
-        </div>
-
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Texto de Copyright</label>
-          <input type="text" name="copyright_text" value="{{ platform_settings.copyright_text|default:'© 2026 Market City App · Todos los derechos reservados.' }}"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300">
-        </div>
-
-        <button type="submit" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold">
-          Guardar Identidad y Footer
-        </button>
-      </form>
     </section>
   </main>
 
+  <!-- MODAL DE EDICIÓN COMPLETA DE COMERCIO -->
+  <div x-show="bizModalOpen" x-cloak
+       class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+       @keydown.escape.window="bizModalOpen = false">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto p-5 shadow-2xl space-y-4 text-xs"
+         @click.outside="bizModalOpen = false">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black uppercase">Edición Completa</span>
+          <h3 class="text-base font-black text-slate-900 mt-1" x-text="editingBiz.name"></h3>
+          <p class="text-[11px] text-slate-500" x-text="'Dueño: @' + editingBiz.owner_username + (editingBiz.owner_email ? ' · ' + editingBiz.owner_email : '')"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <a :href="editingBiz.profile_url" target="_blank" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px]">Ver Vitrina ↗</a>
+          <button type="button" @click="bizModalOpen = false" class="text-slate-400 hover:text-slate-800 font-bold text-base px-1">✕</button>
+        </div>
+      </div>
+
+      <form @submit.prevent="saveBusinessFull()" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-0.5">Nombre del Comercio *</label>
+            <input type="text" x-model="editingBiz.name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">RUT Empresa</label>
+            <input type="text" x-model="editingBiz.rut" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-0.5">Razón Social</label>
+            <input type="text" x-model="editingBiz.legal_name" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Cantidad Mesas</label>
+            <input type="number" min="0" x-model="editingBiz.table_count" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Rubro</label>
+            <select x-model="editingBiz.category_id" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="">-- Sin rubro --</option>
+              {% for cat in categories %}
+                <option value="{{ cat.id }}">{{ cat.icon }} {{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Modalidad</label>
+            <select x-model="editingBiz.operation_type_id" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="">-- Sin modalidad --</option>
+              {% for op in operation_types %}
+                <option value="{{ op.id }}">{{ op.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Plan (Capa 1)</label>
+            <select x-model="editingBiz.membership_plan_id" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              <option value="">-- Sin plan --</option>
+              {% for pl in plans %}
+                <option value="{{ pl.id }}">{{ pl.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Región</label>
+            <input type="text" x-model="editingBiz.region" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Comuna</label>
+            <input type="text" x-model="editingBiz.commune" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">WhatsApp</label>
+            <input type="text" x-model="editingBiz.phone_whatsapp" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-0.5">Dirección</label>
+            <input type="text" x-model="editingBiz.address" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">Web / Instagram</label>
+            <input type="url" x-model="editingBiz.website" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-4 p-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-700">
+          <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.is_approved"> ✓ Aprobado</label>
+          <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.is_featured"> ★ Destacado</label>
+          <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.is_active"> Comercio Activo</label>
+          <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.allow_appeal_upload"> 📎 Permitir adjuntar archivo en apelación</label>
+        </div>
+
+        <template x-if="editingBiz.doc_url">
+          <div class="p-3 bg-sky-50 border border-sky-200 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span class="font-black text-sky-900 block">📄 Documento de Respaldo / Inicio de Actividades</span>
+              <span x-show="editingBiz.doc_uploaded_at" class="text-[11px] text-sky-700" x-text="'Adjuntado el ' + editingBiz.doc_uploaded_at"></span>
+            </div>
+            <a :href="editingBiz.doc_url" target="_blank" rel="noopener"
+               class="px-3 py-1.5 rounded-xl bg-white border border-sky-300 text-sky-800 font-bold hover:bg-sky-100">
+              Ver Documento ↗
+            </a>
+          </div>
+        </template>
+
+        <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+          <p class="text-[11px] font-black uppercase text-slate-600">Permisos Personalizados (Overrides Capa 2)</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+            <div>
+              <label class="block font-bold text-slate-500 mb-0.5">Catálogo</label>
+              <select x-model="editingBiz.admin_show_catalog" class="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white">
+                <option value="inherit">Plan</option><option value="true">Sí</option><option value="false">No</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-500 mb-0.5">Precios</label>
+              <select x-model="editingBiz.admin_show_prices" class="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white">
+                <option value="inherit">Plan</option><option value="true">Sí</option><option value="false">No</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-500 mb-0.5">Promos</label>
+              <select x-model="editingBiz.admin_show_promos" class="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white">
+                <option value="inherit">Plan</option><option value="true">Sí</option><option value="false">No</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-500 mb-0.5">Ped. Web</label>
+              <select x-model="editingBiz.admin_show_orders" class="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white">
+                <option value="inherit">Plan</option><option value="true">Sí</option><option value="false">No</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-500 mb-0.5">Ped. Mesas</label>
+              <select x-model="editingBiz.admin_show_table_orders" class="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white">
+                <option value="inherit">Plan</option><option value="true">Sí</option><option value="false">No</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-500 mb-0.5">Garzones</label>
+              <select x-model="editingBiz.admin_show_waiter_panel" class="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white">
+                <option value="inherit">Plan</option><option value="true">Sí</option><option value="false">No</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-500 mb-0.5">Publicidad</label>
+              <select x-model="editingBiz.admin_show_ads" class="w-full px-2 py-1 rounded-lg border border-slate-300 bg-white">
+                <option value="inherit">Plan</option><option value="true">Sí</option><option value="false">No</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" @click="bizModalOpen = false" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700">Cancelar</button>
+          <button type="submit" :disabled="bizSaving" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-extrabold">
+            Guardar Cambios
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL DE REVISIÓN RÁPIDA DE POSTULACIÓN -->
+  <div x-show="appModalOpen" x-cloak
+       class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+       @keydown.escape.window="appModalOpen = false">
+    <div class="bg-white rounded-3xl max-w-xl w-full max-h-[90dvh] overflow-y-auto p-5 shadow-2xl space-y-4 text-xs"
+         @click.outside="appModalOpen = false">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase" x-text="selectedApp.status_label"></span>
+          <h3 class="text-base font-black text-slate-900 mt-1" x-text="selectedApp.business_name"></h3>
+          <p class="text-[11px] text-slate-500" x-text="'Postulado el ' + selectedApp.created_at"></p>
+        </div>
+        <button type="button" @click="appModalOpen = false" class="text-slate-400 hover:text-slate-800 font-bold text-base px-1">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-3">
+        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Propietario</span><strong x-text="selectedApp.owner_full_name || '-'"></strong></div>
+        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">RUT Propietario</span><strong x-text="selectedApp.owner_rut || '-'"></strong></div>
+        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Correo</span><strong x-text="selectedApp.email || '-'"></strong></div>
+        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Teléfono / WA</span><strong x-text="selectedApp.phone || '-'"></strong></div>
+        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Usuario</span><strong x-text="selectedApp.username || '-'"></strong></div>
+        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Rubro / Modalidad</span><strong x-text="selectedApp.category + ' · ' + selectedApp.operation_type"></strong></div>
+        <div class="sm:col-span-2"><span class="text-slate-400 block text-[10px] font-bold uppercase">Dirección</span><strong x-text="selectedApp.address + ' (' + selectedApp.commune + ', ' + selectedApp.region + ')'"></strong></div>
+        <template x-if="selectedApp.doc_url">
+          <div class="sm:col-span-2 pt-1">
+            <a :href="selectedApp.doc_url" target="_blank" rel="noopener"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 font-bold hover:bg-sky-100">
+              📎 Ver Documento de Respaldo Adjunto ↗
+            </a>
+          </div>
+        </template>
+      </div>
+
+      <template x-if="selectedApp.appeal_message">
+        <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 space-y-1">
+          <p class="text-[10px] font-black uppercase tracking-wider text-indigo-700"
+             x-text="'📩 Apelación / Reenvío' + (selectedApp.appealed_at ? ' (' + selectedApp.appealed_at + ')' : '')"></p>
+          <p class="text-xs whitespace-pre-line" x-text="selectedApp.appeal_message"></p>
+        </div>
+      </template>
+
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">Motivo / Mensaje al correo del postulante (obligatorio para Solicitar Info o Rechazar)</label>
+        <textarea x-model="appAdminNotes" rows="3" placeholder="Explica el motivo y las acciones a seguir..."
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:border-sky-600"></textarea>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1" x-show="!selectedApp.is_direct_business">
+        <button type="button" :disabled="appSubmitting"
+                @click="submitAppDecision('approve')"
+                class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold">
+          ✓ Dar de Alta
+        </button>
+        <button type="button" :disabled="appSubmitting"
+                @click="submitAppDecision('request_info')"
+                class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold">
+          📧 Pedir Info
+        </button>
+        <button type="button" :disabled="appSubmitting"
+                @click="submitAppDecision('reject')"
+                class="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-extrabold">
+          ✕ Rechazar
+        </button>
+      </div>
+      <div x-show="selectedApp.is_direct_business" class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+        <label class="inline-flex items-center gap-2 font-bold text-slate-700">
+          <input type="checkbox" x-model="selectedApp.allow_appeal_upload">
+          <span>📎 Habilitar al locatario subir documento de respaldo en su apelación</span>
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-1" x-show="selectedApp.is_direct_business">
+        <button type="button" @click="appModalOpen = false" class="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-700">
+          Cancelar
+        </button>
+        <button type="button" :disabled="appSubmitting"
+                @click="submitDirectBizReject()"
+                class="py-2 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-extrabold">
+          ✕ Rechazar / Dar de Baja y Enviar Correo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST FLOTANTE SIN RECARGA -->
+  <div x-show="toast.visible" x-cloak
+       x-transition
+       :class="toast.isError ? 'bg-rose-700 text-white' : 'bg-slate-900 text-white'"
+       class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2 max-w-sm">
+    <span x-text="toast.message"></span>
+  </div>
+
   {% include 'partials/site_footer.html' %}
+
+  <script>
+    const REGIONS_COMMUNES = {{ regions_communes_json|safe }};
+
+    function getCookie(name) {
+      const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+      return match ? decodeURIComponent(match[2]) : '';
+    }
+
+    function superadminApp() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const validTabs = ['resumen', 'comercios', 'usuarios', 'modulos', 'mantenedores', 'banners', 'supervision'];
+      const initialTab = validTabs.includes(urlParams.get('tab')) ? urlParams.get('tab') : 'resumen';
+
+      return {
+        section: initialTab,
+        pendingAppsCount: {{ pending_applications_count|default:0 }},
+        appealsCount: {{ appeals_count|default:0 }},
+        unlinkedAttentionBusinesses: {{ unlinked_attention_businesses_json|safe }},
+        bizQuery: '',
+        bizRegion: '',
+        bizCommune: '',
+        bizStatus: '',
+        bizCategory: '',
+        bizSort: '',
+        bizResults: [],
+        bizLoading: false,
+        bizSearched: false,
+        bizModalOpen: false,
+        bizSaving: false,
+        editingBiz: {},
+        userQuery: '',
+        userRole: '',
+        userResults: [],
+        userLoading: false,
+        userSearched: false,
+        selectedUser: null,
+        userSaving: false,
+        appModalOpen: false,
+        appSubmitting: false,
+        selectedApp: {},
+        appAdminNotes: '',
+        toast: { visible: false, message: '', isError: false, timer: null },
+
+        async searchUsers() {
+          const q = (this.userQuery || '').trim();
+          const role = (this.userRole || '').trim();
+          if (!q && !role) {
+            this.userResults = [];
+            this.userSearched = false;
+            this.selectedUser = null;
+            return;
+          }
+          this.userLoading = true;
+          this.userSearched = true;
+          try {
+            const url = `{% url 'superadmin_search_users' %}?q=${encodeURIComponent(q)}&role=${encodeURIComponent(role)}`;
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+            if (data && data.ok) {
+              this.userResults = data.results || [];
+              if (this.userResults.length === 1) {
+                this.selectUser(this.userResults[0]);
+              }
+            }
+          } catch (_) {
+            this.showToast('Error al buscar usuarios.', true);
+          } finally {
+            this.userLoading = false;
+          }
+        },
+
+        selectUser(uObj) {
+          this.selectedUser = Object.assign({}, uObj, { tokens: (uObj.tokens || []).slice() });
+          this.userQuery = uObj.username;
+          this.userResults = [];
+          this.userSearched = false;
+        },
+
+        syncSelectedUser(updated) {
+          const idx = this.userResults.findIndex((item) => item.id === updated.id);
+          if (idx !== -1) this.userResults[idx] = updated;
+          if (this.selectedUser && this.selectedUser.id === updated.id) {
+            this.selectUser(updated);
+          }
+        },
+
+        async saveSelectedUser() {
+          if (!this.selectedUser) return;
+          this.userSaving = true;
+          const payload = Object.assign({}, this.selectedUser, { action: 'update_full' });
+          delete payload.tokens;
+          const data = await this.asyncPost(this.selectedUser.action_url, payload, (d) => {
+            if (d.user) this.syncSelectedUser(d.user);
+          });
+          this.userSaving = false;
+          return data;
+        },
+
+        getCommunesForRegion(reg) {
+          if (!reg) return [];
+          return REGIONS_COMMUNES[reg] || [];
+        },
+
+        async searchBusinesses() {
+          const q = (this.bizQuery || '').trim();
+          const reg = (this.bizRegion || '').trim();
+          const com = (this.bizCommune || '').trim();
+          const st = (this.bizStatus || '').trim();
+          const cat = (this.bizCategory || '').trim();
+          const sort = (this.bizSort || '').trim();
+          if (!q && !reg && !com && !st && !cat) {
+            this.bizResults = [];
+            this.bizSearched = false;
+            return;
+          }
+          this.bizLoading = true;
+          this.bizSearched = true;
+          try {
+            const url = `{% url 'superadmin_search_businesses' %}?q=${encodeURIComponent(q)}&region=${encodeURIComponent(reg)}&commune=${encodeURIComponent(com)}&status=${encodeURIComponent(st)}&category=${encodeURIComponent(cat)}&sort=${encodeURIComponent(sort)}`;
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+            if (data && data.ok) {
+              this.bizResults = data.results || [];
+            }
+          } catch (_) {
+            this.showToast('Error al buscar comercios.', true);
+          } finally {
+            this.bizLoading = false;
+          }
+        },
+
+        openBizModal(bizObj) {
+          this.editingBiz = Object.assign({}, bizObj);
+          this.bizModalOpen = true;
+        },
+
+        async saveBusinessFull() {
+          this.bizSaving = true;
+          const payload = Object.assign({}, this.editingBiz, { action: 'update_full' });
+          const data = await this.asyncPost(this.editingBiz.action_url, payload, (d) => {
+            if (d.business) {
+              const idx = this.bizResults.findIndex((item) => item.id === d.business.id);
+              if (idx !== -1) this.bizResults[idx] = d.business;
+            }
+            this.bizModalOpen = false;
+          });
+          this.bizSaving = false;
+          return data;
+        },
+
+        setTab(tab) {
+          this.section = tab;
+          const url = new URL(window.location);
+          url.searchParams.set('tab', tab);
+          window.history.replaceState({}, '', url);
+        },
+
+        showToast(msg, isError = false) {
+          if (this.toast.timer) clearTimeout(this.toast.timer);
+          this.toast.message = msg || (isError ? 'Ocurrió un error.' : 'Guardado.');
+          this.toast.isError = isError;
+          this.toast.visible = true;
+          this.toast.timer = setTimeout(() => { this.toast.visible = false; }, 3500);
+        },
+
+        async asyncPost(url, payload, onSuccess) {
+          const fd = new FormData();
+          Object.entries(payload || {}).forEach(([k, v]) => fd.append(k, v));
+          return this._sendFetch(url, fd, onSuccess);
+        },
+
+        async asyncForm(event, onSuccess) {
+          const form = event.target;
+          const fd = new FormData(form);
+          return this._sendFetch(form.action, fd, onSuccess);
+        },
+
+        async _sendFetch(url, formData, onSuccess) {
+          try {
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: {
+                'X-CSRFToken': getCookie('csrftoken'),
+                'X-Requested-With': 'fetch',
+                'Accept': 'application/json',
+              },
+              body: formData,
+            });
+            const data = await res.json();
+            if (!res.ok || data.ok === false) {
+              this.showToast(data.message || 'No se pudo completar la acción.', true);
+              return null;
+            }
+            if (onSuccess) onSuccess(data);
+            this.showToast(data.message || 'Actualizado correctamente.');
+            return data;
+          } catch (_) {
+            this.showToast('Error de conexión al guardar.', true);
+            return null;
+          }
+        },
+
+        openAppModal(appObj) {
+          this.selectedApp = Object.assign({ is_direct_business: false }, appObj);
+          this.appAdminNotes = appObj.admin_notes || '';
+          this.appModalOpen = true;
+        },
+
+        openBizRejectModal(ub) {
+          this.selectedApp = {
+            id: ub.id,
+            actionUrl: ub.action_url,
+            is_direct_business: true,
+            business_name: ub.name,
+            owner_full_name: ub.owner_name || ub.owner_username,
+            owner_rut: ub.rut || '-',
+            email: ub.owner_email || 'Sin correo',
+            phone: ub.phone_whatsapp || '-',
+            username: ub.owner_username || '-',
+            category: ub.category_name || 'Sin rubro',
+            operation_type: ub.operation_type_name || 'Sin modalidad',
+            address: ub.address || '-',
+            commune: ub.commune || '-',
+            region: ub.region || '-',
+            status_label: !ub.is_active ? 'Local Pausado' : 'Pendiente Aprobación',
+            created_at: 'Alta directa desde panel',
+            doc_url: ub.doc_url || '',
+            allow_appeal_upload: ub.allow_appeal_upload !== false,
+            admin_notes: ub.admin_notes || '',
+            appeal_pending: !!ub.appeal_pending,
+            appeal_message: ub.appeal_message || '',
+            appealed_at: ub.appealed_at || '',
+          };
+          this.appAdminNotes = ub.admin_notes || '';
+          this.appModalOpen = true;
+        },
+
+        async submitDirectBizReject() {
+          if (!this.appAdminNotes.trim()) {
+            this.showToast('Escribe el motivo y las acciones a seguir para enviar el correo.', true);
+            return;
+          }
+          this.appSubmitting = true;
+          const data = await this.asyncPost(
+            this.selectedApp.actionUrl,
+            {
+              action: 'reject_with_email',
+              admin_notes: this.appAdminNotes.trim(),
+              allow_appeal_upload: this.selectedApp.allow_appeal_upload ? 'true' : 'false',
+            },
+            (d) => {
+              if (this.selectedApp.appeal_pending) {
+                this.appealsCount = Math.max(0, this.appealsCount - 1);
+              }
+              if (d.business) {
+                const idx = this.unlinkedAttentionBusinesses.findIndex((x) => x.id === d.business.id);
+                if (idx !== -1) this.unlinkedAttentionBusinesses[idx] = d.business;
+              }
+              this.appModalOpen = false;
+            }
+          );
+          this.appSubmitting = false;
+          return data;
+        },
+
+        async submitAppDecision(action) {
+          if ((action === 'reject' || action === 'request_info') && !this.appAdminNotes.trim()) {
+            this.showToast('Escribe el motivo y las acciones a seguir para enviar el correo.', true);
+            return;
+          }
+          this.appSubmitting = true;
+          const data = await this.asyncPost(
+            this.selectedApp.actionUrl,
+            { action, admin_notes: this.appAdminNotes.trim() },
+            (d) => {
+              if (this.selectedApp.status === 'appealed') {
+                this.appealsCount = Math.max(0, this.appealsCount - 1);
+              }
+              this.pendingAppsCount = d.pending_count;
+              window.dispatchEvent(new CustomEvent('app-updated', { detail: d }));
+              this.appModalOpen = false;
+            }
+          );
+          this.appSubmitting = false;
+          return data;
+        },
+      };
+    }
+  </script>
 </body>
 </html>

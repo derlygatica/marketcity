@@ -13,6 +13,7 @@ urlpatterns = [
     path('auth/google/login/', views.google_oauth_login, name='google_oauth_login'),
     path('auth/google/callback/', views.google_oauth_callback, name='google_oauth_callback'),
     path('registro/', views.register_business, name='register_business'),
+    path('registro/apelar/<uuid:app_id>/', views.appeal_application, name='appeal_application'),
     path('registro/verificar-correo/<str:token>/', views.verify_application_email, name='verify_application_email'),
     path('panel/login/', views.RoleBasedLoginView.as_view(), name='panel_login'),
     path('panel/login/verificar-codigo/', views.verify_turn_login_code, name='verify_turn_login_code'),
@@ -21,6 +22,7 @@ urlpatterns = [
 
     # Panel Operativo del Locatario (Multi-Local)
     path('panel/', views.owner_dashboard, name='owner_dashboard'),
+    path('panel/apelar/', views.appeal_business_status, name='appeal_business_status'),
     path('panel/nuevo-local/', views.register_additional_business, name='register_additional_business'),
     path('panel/switch-business/', views.switch_active_business, name='switch_active_business'),
     path('panel/update-status/', views.update_status, name='update_status'),
@@ -63,11 +65,17 @@ urlpatterns = [
     # Consola Visual SuperAdmin MarketCity
     path('superadmin/', views.superadmin_dashboard, name='superadmin_dashboard'),
     path('superadmin/plataforma/', views.superadmin_platform_settings, name='superadmin_platform_settings'),
+    path('superadmin/postulacion/<uuid:app_id>/accion/', views.superadmin_application_action, name='superadmin_application_action'),
+    path('superadmin/comercios/buscar/', views.superadmin_search_businesses, name='superadmin_search_businesses'),
     path('superadmin/comercio/<uuid:business_id>/accion/', views.superadmin_business_action, name='superadmin_business_action'),
     path('superadmin/promo/<int:promo_id>/accion/', views.superadmin_promo_action, name='superadmin_promo_action'),
     path('superadmin/banner/<int:banner_id>/accion/', views.superadmin_banner_action, name='superadmin_banner_action'),
     path('superadmin/catalogo/accion/', views.superadmin_catalog_action, name='superadmin_catalog_action'),
+    path('superadmin/territorios/accion/', views.superadmin_territory_action, name='superadmin_territory_action'),
     path('superadmin/modulo/<int:module_id>/accion/', views.superadmin_module_action, name='superadmin_module_action'),
+    path('superadmin/usuarios/buscar/', views.superadmin_search_users, name='superadmin_search_users'),
+    path('superadmin/usuario/<int:user_id>/accion/', views.superadmin_user_action, name='superadmin_user_action'),
+    path('superadmin/pedido/<uuid:order_id>/accion/', views.superadmin_order_action, name='superadmin_order_action'),
 
     # APIs JSON, Geocodificación & Telemetría Silenciosa
     path('api/geocode/suggest/', views.api_geocode_suggest, name='api_geocode_suggest'),

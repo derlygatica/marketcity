@@ -1,4 +1,16 @@
-from .models import Business, PlatformSettings
+import os
+from django.conf import settings
+from .models import Business, PlatformSettings, SystemModuleVersion
+
+
+def _ctx_module_enabled(code: str, default: bool = True) -> bool:
+    try:
+        mod = SystemModuleVersion.objects.filter(code=code).first()
+        if mod is None:
+            return default
+        return bool(mod.is_enabled_globally)
+    except Exception:
+        return default
 
 
 def platform_settings(request):
@@ -20,7 +32,29 @@ def platform_settings(request):
             except Exception:
                 can_access_panel = False
 
+    client_auth_enabled = _ctx_module_enabled('client_auth', default=True)
+    google_oauth_enabled = _ctx_module_enabled('google_oauth', default=False)
+    isolated_staff_auth_enabled = _ctx_module_enabled('isolated_staff_auth', default=True)
+
+    g_client_id = (
+        (settings_obj.google_oauth_client_id if settings_obj else '')
+        or os.environ.get('GOOGLE_OAUTH_CLIENT_ID', '')
+        or getattr(settings, 'GOOGLE_OAUTH_CLIENT_ID', '')
+    ).strip()
+    g_client_secret = (
+        (settings_obj.google_oauth_client_secret if settings_obj else '')
+        or os.environ.get('GOOGLE_OAUTH_CLIENT_SECRET', '')
+        or getattr(settings, 'GOOGLE_OAUTH_CLIENT_SECRET', '')
+    ).strip()
+    google_oauth_operational = bool(
+        client_auth_enabled and google_oauth_enabled and g_client_id and g_client_secret
+    )
+
     return {
         'platform_settings': settings_obj,
         'user_can_access_panel': can_access_panel,
+        'client_auth_enabled': client_auth_enabled,
+        'google_oauth_enabled': google_oauth_enabled,
+        'google_oauth_operational': google_oauth_operational,
+        'isolated_staff_auth_enabled': isolated_staff_auth_enabled,
     }

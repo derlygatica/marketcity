@@ -16,6 +16,7 @@
         gpsLoading: false,
         showAddBusinessModal: false
       }">
+  {% include 'partials/session_bar.html' with bar_max_width='max-w-4xl' %}
   <!-- Cabecera Multi-Local -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
     <div class="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
@@ -55,7 +56,7 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        {% if business and business.has_active_waiter_panel %}
+        {% if business and business.has_active_waiter_panel and isolated_staff_auth_enabled %}
           <a href="{% url 'waiter_dashboard' business.slug %}"
              class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">
             🍽️ Garzones
@@ -89,6 +90,81 @@
             {{ message }}
           </div>
         {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if business and not business.is_approved or business and not business.is_active %}
+      <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-2">
+        <p class="font-black">
+          ⚠️ {{ business.name }} se encuentra {% if not business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %} por administración.
+        </p>
+        {% if business.admin_notes %}
+          <p class="text-[11px] bg-white border border-rose-200 rounded-xl p-2.5 text-slate-800">
+            <strong>Motivo registrado{% if business.reviewed_at %} ({{ business.reviewed_at|date:"d/m/Y H:i" }}){% endif %}:</strong> {{ business.admin_notes }}
+          </p>
+        {% endif %}
+        {% if business.appeal_pending %}
+          <p class="text-[11px] bg-indigo-50 border border-indigo-200 rounded-xl p-2.5 text-indigo-900">
+            <strong>📩 Apelación enviada{% if business.appealed_at %} ({{ business.appealed_at|date:"d/m/Y H:i" }}){% endif %}:</strong> {{ business.appeal_message }}
+          </p>
+        {% else %}
+          <form method="post" action="{% url 'appeal_business_status' %}" enctype="multipart/form-data" class="bg-white border border-rose-200 rounded-xl p-2.5 space-y-2">
+            {% csrf_token %}
+            <label class="block text-[11px] font-bold text-slate-700">Enviar descargo o solicitud de reactivación a administración</label>
+            <textarea name="appeal_message" rows="2" required placeholder="Indica las correcciones realizadas para solicitar revisión..." class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-900"></textarea>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              {% if business.allow_appeal_upload %}
+                <input type="file" name="supporting_document" class="w-full sm:flex-1 text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+              {% else %}
+                <span class="text-[11px] text-slate-400">Adjunto de archivo deshabilitado por administración</span>
+              {% endif %}
+              <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-[11px] font-extrabold hover:bg-slate-800 shrink-0">Enviar apelación</button>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if my_applications %}
+      <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2 text-xs">
+        <p class="text-[11px] font-black uppercase tracking-wider text-slate-600">📋 Estado de tus Postulaciones de Locales</p>
+        <div class="divide-y divide-slate-100">
+          {% for app in my_applications %}
+            <div class="py-1.5 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-slate-800">{{ app.business_name }}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold
+                  {% if app.status == 'approved' %}bg-emerald-100 text-emerald-800
+                  {% elif app.status == 'rejected' %}bg-rose-100 text-rose-800
+                  {% elif app.status == 'needs_info' %}bg-sky-100 text-sky-900
+                  {% elif app.status == 'appealed' %}bg-indigo-100 text-indigo-900
+                  {% else %}bg-amber-100 text-amber-900{% endif %}">
+                  {{ app.get_status_display }}
+                </span>
+              </div>
+              {% if app.admin_notes %}
+                <p class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <strong>Mensaje:</strong> {{ app.admin_notes }}
+                </p>
+              {% endif %}
+              {% if app.status == 'appealed' and app.appeal_message %}
+                <p class="text-[11px] text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5">
+                  <strong>Tu apelación{% if app.appealed_at %} ({{ app.appealed_at|date:"d/m/Y H:i" }}){% endif %}:</strong> {{ app.appeal_message }}
+                </p>
+              {% elif app.status == 'rejected' or app.status == 'needs_info' %}
+                <form method="post" action="{% url 'appeal_application' app.id %}" enctype="multipart/form-data" class="mt-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{% url 'owner_dashboard' %}">
+                  <textarea name="appeal_message" rows="2" required placeholder="Responder o apelar con nuevos antecedentes..." class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white focus:outline-none focus:border-slate-900"></textarea>
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <input type="file" name="supporting_document" class="w-full sm:flex-1 text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+                    <button type="submit" class="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-extrabold hover:bg-slate-800 shrink-0">Enviar apelación</button>
+                  </div>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
       </div>
     {% endif %}
 
@@ -133,13 +209,12 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {% for card in business_cards %}
-            <form method="post" action="{% url 'switch_active_business' %}">
-              {% csrf_token %}
-              <input type="hidden" name="business_id" value="{{ card.business.id }}">
-              <input type="hidden" name="tab" value="operacion">
-              <button type="submit"
-                      class="w-full text-left bg-white hover:bg-sky-50 border-2 {% if business and business.id == card.business.id %}border-sky-600{% else %}border-slate-200{% endif %} rounded-3xl p-5 shadow-sm transition space-y-3">
-                <div class="flex items-center justify-between gap-3">
+            <div class="bg-white border-2 {% if not card.business.is_active or not card.business.is_approved %}border-rose-300{% elif business and business.id == card.business.id %}border-sky-600{% else %}border-slate-200{% endif %} rounded-3xl p-5 shadow-sm space-y-3 flex flex-col justify-between">
+              <form method="post" action="{% url 'switch_active_business' %}" class="space-y-3">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ card.business.id }}">
+                <input type="hidden" name="tab" value="operacion">
+                <div class="flex items-start justify-between gap-2">
                   <div class="flex items-center gap-3 min-w-0">
                     <img src="{{ card.business.logo_url_or_default }}" alt="{{ card.business.name }}"
                          class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
@@ -149,10 +224,19 @@
                       <p class="text-xs text-slate-500 truncate">{{ card.business.address|default:card.business.commune }}</p>
                     </div>
                   </div>
-                  <span class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold shrink-0
-                    {% if card.live.is_open %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
-                    {{ card.live.label }}
-                  </span>
+                  <div class="flex flex-col items-end gap-1 shrink-0">
+                    {% if not card.business.is_active %}
+                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">⏸️ Pausado / Baja</span>
+                    {% elif not card.business.is_approved %}
+                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">⏳ Pendiente aprobación</span>
+                    {% else %}
+                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">✓ Aprobado</span>
+                    {% endif %}
+                    <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold
+                      {% if card.live.is_open %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                      {{ card.live.label }}
+                    </span>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center text-xs">
@@ -170,11 +254,42 @@
                   </div>
                 </div>
 
-                <div class="w-full py-2.5 rounded-2xl bg-sky-600 text-white text-center font-extrabold text-xs">
+                <button type="submit" class="w-full py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-center font-extrabold text-xs transition">
                   Administrar Local →
+                </button>
+              </form>
+
+              {% if not card.business.is_approved or not card.business.is_active %}
+                <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-2">
+                  <p class="font-black text-[11px]">
+                    ⚠️ No visible en el explorador ({% if not card.business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %}).
+                  </p>
+                  {% if card.business.admin_notes %}
+                    <p class="text-[11px] bg-white border border-rose-200 rounded-xl p-2 text-slate-800">
+                      <strong>Motivo{% if card.business.reviewed_at %} ({{ card.business.reviewed_at|date:"d/m/Y H:i" }}){% endif %}:</strong> {{ card.business.admin_notes }}
+                    </p>
+                  {% endif %}
+                  {% if card.business.appeal_pending %}
+                    <p class="text-[11px] bg-indigo-50 border border-indigo-200 rounded-xl p-2 text-indigo-900">
+                      <strong>📩 Apelación enviada:</strong> {{ card.business.appeal_message }}
+                    </p>
+                  {% else %}
+                    <form method="post" action="{% url 'appeal_business_status' %}" enctype="multipart/form-data" class="space-y-1.5">
+                      {% csrf_token %}
+                      <input type="hidden" name="business_id" value="{{ card.business.id }}">
+                      <input type="hidden" name="next" value="{% url 'owner_dashboard' %}?vista=locales">
+                      <textarea name="appeal_message" rows="2" required placeholder="Enviar descargo o solicitud de aprobación..." class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] text-slate-900 focus:outline-none focus:border-slate-900"></textarea>
+                      {% if card.business.allow_appeal_upload %}
+                        <input type="file" name="supporting_document" class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+                      {% endif %}
+                      <button type="submit" class="w-full py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold">
+                        Enviar apelación a administración
+                      </button>
+                    </form>
+                  {% endif %}
                 </div>
-              </button>
-            </form>
+              {% endif %}
+            </div>
           {% empty %}
             <div class="sm:col-span-2 bg-white border border-dashed border-slate-300 rounded-3xl p-8 text-center space-y-3">
               <p class="text-base font-extrabold text-slate-900">Aún no tienes comercios asignados</p>
@@ -214,7 +329,11 @@
             </div>
           </div>
 
-          {% if live_status.is_open %}
+          {% if not business.is_approved or not business.is_active %}
+            <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+              🔒 No disponible para abrir: este local está {% if not business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %} por administración.
+            </div>
+          {% elif live_status.is_open %}
             <form method="post" action="{% url 'update_status' %}"
                   onsubmit="return confirm('¿Confirmas cerrar la atención de {{ business.name|escapejs }} ahora?');">
               {% csrf_token %}
@@ -443,11 +562,11 @@
       {% if business.has_active_catalog %}
         <section x-show="tab === 'carta'" x-cloak class="space-y-4">
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3"
-               x-data="{ editId: '', editName: '', editDesc: '', editPrice: '', editCat: '', editAvail: true, editStar: false, showNewCat: false }">
+               x-data="{ editId: '', editName: '', editDesc: '', editPrice: '', editCat: '', editAvail: true, editStar: false, editImageUrl: '', showNewCat: false }">
             <div class="flex items-center justify-between">
               <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600"
                   x-text="editId ? 'Editar Producto' : 'Nuevo Producto en Carta'"></h2>
-              <button type="button" x-show="editId" @click="editId=''; editName=''; editDesc=''; editPrice=''; editCat=''; editAvail=true; editStar=false"
+              <button type="button" x-show="editId" @click="editId=''; editName=''; editDesc=''; editPrice=''; editCat=''; editAvail=true; editStar=false; editImageUrl=''"
                       class="text-xs text-sky-600 font-bold">+ Nuevo</button>
             </div>
 
@@ -473,7 +592,13 @@
                     + Categoría
                   </button>
                 </div>
-                <input type="file" name="image" accept="image/*" class="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-50 file:text-sky-700 file:font-bold">
+                <div class="space-y-1.5">
+                  <div x-show="editImageUrl" x-cloak class="flex items-center gap-2 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1">
+                    <img :src="editImageUrl" alt="Actual" class="w-7 h-7 rounded object-cover border border-emerald-200 shrink-0 bg-white">
+                    <span class="font-bold truncate">✓ Imagen guardada (sube otra solo para reemplazar)</span>
+                  </div>
+                  <input type="file" name="image" accept="image/*" class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+                </div>
               </div>
 
               <div x-show="showNewCat" x-cloak class="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
@@ -534,7 +659,7 @@
                         </button>
                       </form>
                       <button type="button"
-                              @click="editId='{{ prod.id }}'; editName='{{ prod.name|escapejs }}'; editDesc='{{ prod.description|escapejs }}'; editPrice='{{ prod.base_price }}'; editCat='{{ prod.category_id|default_if_none:'' }}'; editAvail={{ prod.is_available|yesno:'true,false' }}; editStar={{ prod.is_star_item|yesno:'true,false' }}; window.scrollTo({top:0, behavior:'smooth'})"
+                              @click="editId='{{ prod.id }}'; editName='{{ prod.name|escapejs }}'; editDesc='{{ prod.description|escapejs }}'; editPrice='{{ prod.base_price }}'; editCat='{{ prod.category_id|default_if_none:'' }}'; editAvail={{ prod.is_available|yesno:'true,false' }}; editStar={{ prod.is_star_item|yesno:'true,false' }}; editImageUrl='{% if prod.image %}{{ prod.image.url|escapejs }}{% endif %}'; window.scrollTo({top:0, behavior:'smooth'})"
                               class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold">
                         Editar
                       </button>
@@ -736,7 +861,7 @@
       <!-- =================================================================== -->
       {% if business.has_active_orders or business.has_active_table_orders %}
         <section x-show="tab === 'pedidos'" x-cloak class="space-y-4">
-          {% if business.has_active_waiter_panel %}
+          {% if business.has_active_waiter_panel and isolated_staff_auth_enabled %}
             <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
               <div class="text-xs text-amber-950">
                 <p class="font-extrabold">🍽️ Módulo de Garzones Activo</p>
@@ -795,7 +920,11 @@
                       <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
                         {{ order.get_delivery_type_display }} {% if order.table_number %}(Mesa {{ order.table_number }}){% endif %}
                       </span>
-                      {% if order.waiter %}
+                      {% if order.waiter_staff %}
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
+                          🍽️ Garzón: {{ order.waiter_staff.first_name|default:order.waiter_staff.username }} (@{{ order.waiter_staff.username }})
+                        </span>
+                      {% elif order.waiter %}
                         <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
                           🍽️ Garzón: {{ order.waiter.first_name|default:order.waiter.username }} (@{{ order.waiter.username }})
                         </span>
@@ -952,7 +1081,7 @@
           </form>
         </div>
 
-        {% if business.can_use_waiter_panel %}
+        {% if business.can_use_waiter_panel and isolated_staff_auth_enabled %}
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">👤 Registro de Personal / Garzones</h2>
@@ -1015,17 +1144,70 @@
 
           <form method="post" action="{% url 'update_profile_settings' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
             {% csrf_token %}
-            <div class="grid grid-cols-2 gap-3">
-              <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
-                <span class="block font-bold text-slate-600">Logo Actual</span>
-                <img src="{{ business.logo_url_or_default }}" alt="Logo" class="w-14 h-14 rounded-xl object-cover border bg-white">
-                <input type="file" name="logo" accept="image/*" class="w-full text-[11px]">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-slate-700">Logo Actual</span>
+                  {% if business.logo %}
+                    <a href="{{ business.logo.url }}" target="_blank" rel="noopener"
+                       class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold hover:underline">
+                      ✓ Guardado · Ver ↗
+                    </a>
+                  {% else %}
+                    <span class="text-[10px] font-semibold text-slate-400">Por defecto</span>
+                  {% endif %}
+                </div>
+                <div class="flex items-center gap-2.5">
+                  <img src="{{ business.logo_url_or_default }}" alt="Logo" class="w-14 h-14 rounded-xl object-cover border bg-white shrink-0">
+                  {% if business.logo %}
+                    <span class="text-[11px] text-slate-600 truncate">{{ business.logo.name }}</span>
+                  {% endif %}
+                </div>
+                <input type="file" name="logo" accept="image/*" class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
               </div>
-              <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
-                <span class="block font-bold text-slate-600">Portada Actual</span>
-                <img src="{{ business.cover_url_or_default }}" alt="Portada" class="w-14 h-14 rounded-xl object-cover border bg-white">
-                <input type="file" name="cover_photo" accept="image/*" class="w-full text-[11px]">
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-slate-700">Portada Actual</span>
+                  {% if business.cover_photo %}
+                    <a href="{{ business.cover_photo.url }}" target="_blank" rel="noopener"
+                       class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold hover:underline">
+                      ✓ Guardada · Ver ↗
+                    </a>
+                  {% else %}
+                    <span class="text-[10px] font-semibold text-slate-400">Por defecto</span>
+                  {% endif %}
+                </div>
+                <div class="flex items-center gap-2.5">
+                  <img src="{{ business.cover_url_or_default }}" alt="Portada" class="w-14 h-14 rounded-xl object-cover border bg-white shrink-0">
+                  {% if business.cover_photo %}
+                    <span class="text-[11px] text-slate-600 truncate">{{ business.cover_photo.name }}</span>
+                  {% endif %}
+                </div>
+                <input type="file" name="cover_photo" accept="image/*" class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
               </div>
+            </div>
+
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-bold text-slate-700">📄 Documento de Respaldo / Inicio de Actividades</span>
+                {% if business.supporting_document %}
+                  <a href="{{ business.supporting_document.url }}" target="_blank" rel="noopener"
+                     class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold hover:underline">
+                    ✓ Guardado · Ver documento ↗
+                  </a>
+                {% elif business.source_application and business.source_application.supporting_document %}
+                  <a href="{{ business.source_application.supporting_document.url }}" target="_blank" rel="noopener"
+                     class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold hover:underline">
+                    ✓ De postulación · Ver documento ↗
+                  </a>
+                {% endif %}
+              </div>
+              {% if business.supporting_document %}
+                <p class="text-[11px] text-slate-600 truncate">Archivo actual: <strong>{{ business.supporting_document.name }}</strong>{% if business.supporting_document_uploaded_at %} ({{ business.supporting_document_uploaded_at|date:"d/m/Y H:i" }}){% endif %}</p>
+              {% elif not business.source_application.supporting_document %}
+                <p class="text-[11px] text-amber-700">Aún no hay documento de inicio de actividades / respaldo adjunto.</p>
+              {% endif %}
+              <input type="file" name="supporting_document" class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1267,7 +1449,7 @@
 
         <div>
           <label class="block font-bold text-slate-700 mb-1">Documento de respaldo (opcional)</label>
-          <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="w-full text-xs">
+          <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
         </div>
 
         <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">
