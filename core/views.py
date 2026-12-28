@@ -1361,6 +1361,60 @@ def _process_application_submission(request, existing_owner=None):
     return app_obj, [], form_data
 
 
+def auth_hub_view(request):
+    territories_regions, territories_map = get_all_territories_map()
+    return render(request, 'accesos.html', {
+        'territories_regions_json': json.dumps(territories_regions),
+        'territories_map_json': json.dumps(territories_map),
+    })
+
+
+def api_search_staff_businesses(request):
+    q = (request.GET.get('q') or '').strip()
+    region = (request.GET.get('region') or '').strip()
+    commune = (request.GET.get('commune') or '').strip()
+    lat_raw = (request.GET.get('lat') or '').strip()
+    lng_raw = (request.GET.get('lng') or '').strip()
+
+    try:
+        u_lat = float(lat_raw) if lat_raw else None
+        u_lng = float(lng_raw) if lng_raw else None
+    except ValueError:
+        u_lat, u_lng = None, None
+
+    qs = Business.objects.filter(is_active=True, is_approved=True, show_waiter_panel=True)
+    if region:
+        qs = qs.filter(region__iexact=region)
+    if commune:
+        qs = qs.filter(commune__iexact=commune)
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(commune__icontains=q) | Q(region__iexact=q))
+
+    items = []
+    for b in qs[:50]:
+        dist_km = None
+        dist_label = ''
+        if u_lat is not None and u_lng is not None and b.latitude is not None and b.longitude is not None:
+            dist_km = haversine_km(u_lat, u_lng, b.latitude, b.longitude)
+            dist_label = format_travel_times(dist_km)['distance_label']
+        items.append({
+            'slug': b.slug,
+            'name': b.name,
+            'region': b.region,
+            'commune': b.commune,
+            'distance_km': dist_km if dist_km is not None else 999999.0,
+            'distance_label': dist_label,
+            'staff_login_url': reverse('staff_login', args=[b.slug]),
+        })
+
+    if u_lat is not None and u_lng is not None:
+        items.sort(key=lambda x: (x['distance_km'], x['name'].lower()))
+    else:
+        items.sort(key=lambda x: x['name'].lower())
+
+    return JsonResponse({'ok': True, 'results': items[:20]})
+
+
 def client_login_view(request):
     if not _is_client_auth_enabled():
         messages.info(request, "El acceso de clientes se encuentra temporalmente deshabilitado.")
@@ -2955,7 +3009,11 @@ def toggle_order_paid(request, order_id):
 
 @login_required
 def printable_qr_view(request):
-    business, _ = _get_owner_business(request)
+    user_businesses = _get_user_businesses(request.user)
+    biz_id = request.GET.get('business_id', '').strip()
+    business = user_businesses.filter(pk=biz_id).first() if biz_id else None
+    if not business:
+        business, _ = _get_owner_business(request)
     if not business:
         return redirect('owner_dashboard')
 
@@ -2986,7 +3044,10 @@ def printable_qr_view(request):
         target_url = qr_cards[0]['target_url']
         qr_api_url = qr_cards[0]['qr_api_url']
     else:
-        if piece_type == 'mesa' and table_num:
+        if piece_type == 'personal':
+            target_url = request.build_absolute_uri(reverse('staff_login', args=[business.slug]))
+            table_num = 'Acceso Personal / Garzones'
+        elif piece_type == 'mesa' and table_num:
             target_url = f"{base_menu_url}&mesa={urllib.parse.quote(table_num)}"
         elif piece_type == 'mesa':
             target_url = base_menu_url

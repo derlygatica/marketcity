@@ -1102,6 +1102,7 @@
               <option value="mesa">Formato Mesa (Carta QR)</option>
               <option value="puerta">Formato Puerta / Vitrina</option>
               <option value="meson">Formato Mesón / Caja</option>
+              <option value="personal">Formato Acceso Personal / Garzones</option>
             </select>
             <input type="number" x-show="qrTipo === 'mesa'" name="cantidad_mesas" min="1" max="100"
                    value="{% if business.table_count > 0 %}{{ business.table_count }}{% endif %}"

@@ -10,6 +10,8 @@ urlpatterns = [
     path('t/<slug:slug>/carta/', views.public_menu, name='public_menu'),
 
     # Autenticación y Registro de Locatarios y Clientes
+    path('accesos/', views.auth_hub_view, name='auth_hub'),
+    path('api/personal/buscar-local/', views.api_search_staff_businesses, name='api_search_staff_businesses'),
     path('clientes/login/', views.client_login_view, name='client_login'),
     path('clientes/registro/', views.client_register_view, name='client_register'),
     path('clientes/activar/<str:token>/', views.client_activate_email_view, name='client_activate_email'),
