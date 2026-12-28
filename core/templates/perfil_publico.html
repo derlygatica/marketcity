@@ -80,7 +80,7 @@
 
         <!-- Botones Principales de Acción -->
         <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {% if business.has_active_catalog %}
+          {% if business.has_active_catalog and star_products %}
             <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}"
                class="py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm text-center shadow-sm transition">
               📋 Ver Carta / Catálogo Digital
@@ -280,7 +280,7 @@
   <!-- Barra Flotante Persistente Inferior -->
   <div class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 shadow-lg">
     <div class="max-w-2xl mx-auto flex items-center gap-2">
-      {% if business.has_active_catalog %}
+      {% if business.has_active_catalog and star_products %}
         <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}"
            class="flex-1 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs sm:text-sm text-center shadow-sm transition">
           📋 Ver Carta / Catálogo Digital

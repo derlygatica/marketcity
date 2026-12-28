@@ -540,6 +540,10 @@ class Business(models.Model):
         return self.can_use_catalog and self.show_catalog
 
     @property
+    def has_visible_catalog(self):
+        return self.has_active_catalog and self.products.filter(is_available=True).exists()
+
+    @property
     def has_active_prices(self):
         return self.has_active_catalog and self.can_use_prices and self.show_prices
 
