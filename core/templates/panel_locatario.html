@@ -35,16 +35,19 @@
           <form method="post" action="{% url 'switch_active_business' %}" class="min-w-0">
             {% csrf_token %}
             <input type="hidden" name="tab" :value="tab">
-            <select name="business_id" onchange="this.form.submit()"
+            <select name="business_id" onchange="if(this.value) this.form.submit()"
                     class="bg-slate-800 text-white text-xs font-extrabold rounded-lg px-2.5 py-1.5 border border-slate-700 max-w-[190px] sm:max-w-[260px] truncate">
+              {% if show_hub %}
+                <option value="" selected>-- Seleccionar local --</option>
+              {% endif %}
               {% for b in user_businesses %}
-                <option value="{{ b.id }}" {% if business and b.id == business.id %}selected{% endif %}>
+                <option value="{{ b.id }}" {% if not show_hub and business and b.id == business.id %}selected{% endif %}>
                   {{ b.name }} ({{ b.commune }})
                 </option>
               {% endfor %}
             </select>
           </form>
-        {% elif business %}
+        {% elif business and not show_hub %}
           <span class="font-extrabold text-sm truncate">{{ business.name }}</span>
         {% else %}
           <span class="font-extrabold text-sm">Panel {{ platform_settings.site_name|default:'Market City App' }}</span>
@@ -56,13 +59,13 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        {% if business and business.has_active_waiter_panel and isolated_staff_auth_enabled %}
+        {% if not show_hub and business and business.has_active_waiter_panel and isolated_staff_auth_enabled %}
           <a href="{% url 'waiter_dashboard' business.slug %}"
              class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">
             🍽️ Garzones
           </a>
         {% endif %}
-        {% if business %}
+        {% if not show_hub and business %}
           <a href="{% url 'business_profile' business.slug %}" target="_blank"
              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold hidden sm:inline-block">
             Ver Vitrina ↗
@@ -199,7 +202,7 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {% for card in business_cards %}
-            <div class="bg-white border-2 {% if not card.business.is_active or not card.business.is_approved %}border-rose-300{% elif business and business.id == card.business.id %}border-sky-600{% else %}border-slate-200{% endif %} rounded-3xl p-5 shadow-sm space-y-3 flex flex-col justify-between">
+            <div class="bg-white border-2 {% if not card.business.is_active or not card.business.is_approved %}border-rose-300{% elif not show_hub and business and business.id == card.business.id %}border-sky-600{% else %}border-slate-200{% endif %} rounded-3xl p-5 shadow-sm space-y-3 flex flex-col justify-between">
               <form method="post" action="{% url 'switch_active_business' %}" class="space-y-3">
                 {% csrf_token %}
                 <input type="hidden" name="business_id" value="{{ card.business.id }}">
@@ -246,9 +249,17 @@
                   </div>
                 </div>
 
-                <button type="submit" class="w-full py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-center font-extrabold text-xs transition">
-                  Administrar Local →
-                </button>
+                <div class="flex flex-wrap gap-2">
+                  <button type="submit" class="flex-1 py-2.5 px-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-center font-extrabold text-xs transition">
+                    Administrar Local →
+                  </button>
+                  {% if card.business.has_active_waiter_panel and isolated_staff_auth_enabled %}
+                    <a href="{% url 'waiter_dashboard' card.business.slug %}"
+                       class="py-2.5 px-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-center font-extrabold text-xs transition shrink-0">
+                      🍽️ Garzones →
+                    </a>
+                  {% endif %}
+                </div>
               </form>
 
               {% if not card.business.is_approved or not card.business.is_active %}
