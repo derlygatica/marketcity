@@ -1,0 +1,156 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mis Datos de Usuario · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
+  {% include 'partials/session_bar.html' with bar_max_width='max-w-3xl' %}
+
+  <header class="bg-slate-900 text-white border-b border-slate-800 shadow-sm">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        {% if platform_settings and platform_settings.logo_url %}
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+               class="h-7 w-auto object-contain rounded bg-white/95 p-0.5 shrink-0">
+        {% endif %}
+        <h1 class="text-sm sm:text-base font-black truncate">👤 Mis Datos de Usuario</h1>
+      </div>
+      <div class="flex items-center gap-2 text-xs shrink-0">
+        {% if user_can_access_panel %}
+          <a href="{% url 'owner_dashboard' %}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold">Mi Panel</a>
+        {% endif %}
+        <a href="{% url 'explore_directory' %}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">Directorio</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-3xl mx-auto px-4 py-6 space-y-5 text-xs">
+    {% if messages %}
+      <div class="space-y-1.5">
+        {% for message in messages %}
+          <div class="p-3 rounded-xl {% if message.tags == 'success' %}bg-emerald-50 border border-emerald-200 text-emerald-900{% elif message.tags == 'info' %}bg-sky-50 border border-sky-200 text-sky-900{% else %}bg-rose-50 border border-rose-200 text-rose-800{% endif %} font-bold">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- BLOQUE 1: DATOS PERSONALES E IDENTIDAD -->
+    <form method="post" enctype="multipart/form-data" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="update_profile">
+      <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-sm font-black text-slate-900">Datos Personales e Identidad</h2>
+          <p class="text-[11px] text-slate-500">Usuario: <strong>@{{ request.user.username }}</strong> · Rol: <strong>{{ profile.get_role_display }}</strong></p>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[10px] font-black
+          {% if profile.identity_status == 'approved' %}bg-emerald-100 text-emerald-800
+          {% elif profile.identity_status == 'rejected' %}bg-rose-100 text-rose-800
+          {% elif profile.identity_status == 'pending' %}bg-amber-100 text-amber-900
+          {% else %}bg-slate-100 text-slate-600{% endif %}">
+          🪪 {{ profile.get_identity_status_display }}
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nombre Completo *</label>
+          <input type="text" name="first_name" value="{{ request.user.first_name }}" required
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp (+56 9 ...)</label>
+          <input type="tel" name="phone" value="{{ profile.phone }}" placeholder="+56 9 1234 5678"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">
+          RUT Personal {% if profile.rut %}<span class="text-emerald-700">(🔒 Fijo en cuenta — no editable)</span>{% else %}(Módulo 11 — quedará fijo al guardar){% endif %}
+        </label>
+        {% if profile.rut %}
+          <input type="text" value="{{ profile.rut }}" readonly
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-600 font-bold cursor-not-allowed">
+        {% else %}
+          <input type="text" name="rut" placeholder="Ej: 12.345.678-5"
+                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        {% endif %}
+      </div>
+
+      <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold text-slate-700">🪪 Cédula de Identidad / Certificado</span>
+          {% if profile.identity_document %}
+            <a href="{{ profile.identity_document.url }}" target="_blank" rel="noopener"
+               class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold hover:underline">
+              ✓ Guardado · Ver documento ↗
+            </a>
+          {% endif %}
+        </div>
+        {% if profile.identity_document %}
+          <p class="text-[11px] text-slate-600 truncate">Archivo actual: <strong>{{ profile.identity_document.name }}</strong></p>
+        {% endif %}
+        <input type="file" name="identity_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
+               class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+      </div>
+
+      <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm transition">
+        Guardar Mis Datos
+      </button>
+    </form>
+
+    <!-- BLOQUE 2: CAMBIO DE CORREO CON VALIDACIÓN -->
+    <form method="post" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="request_email_change">
+      <div class="border-b border-slate-100 pb-2.5">
+        <h2 class="text-sm font-black text-slate-900">📧 Correo Electrónico</h2>
+        <p class="text-[11px] text-slate-500">
+          Correo actual: <strong>{{ request.user.email|default:"Sin correo" }}</strong>
+          {% if profile.email_verified %}
+            <span class="text-emerald-700 font-bold">✓ Verificado</span>
+          {% else %}
+            <span class="text-amber-700 font-bold">⏳ Pendiente de verificación</span>
+          {% endif %}
+        </p>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input type="email" name="new_email" required placeholder="Ingresa nuevo correo electrónico..."
+               class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold shrink-0">
+          Enviar enlace de validación
+        </button>
+      </div>
+      <p class="text-[11px] text-slate-500">Tu correo actual se mantendrá activo hasta que abras el enlace enviado al nuevo correo.</p>
+    </form>
+
+    {% if profile.rut %}
+    <!-- BLOQUE 3: SOLICITUD DE CAMBIO DE RUT -->
+    <form method="post" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="request_rut_change">
+      <div class="border-b border-slate-100 pb-2.5">
+        <h2 class="text-sm font-black text-slate-900">🛡️ Solicitar Corrección de RUT</h2>
+        <p class="text-[11px] text-slate-500">El RUT es un dato de identidad fijo. Si hubo un error al registrarlo, envía una solicitud al administrador.</p>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input type="text" name="rut_change_reason" required placeholder="Indica el motivo y el RUT correcto..."
+               class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shrink-0">
+          Solicitar revisión
+        </button>
+      </div>
+    </form>
+    {% endif %}
+  </main>
+
+  {% include 'partials/site_footer.html' %}
+</body>
+</html>

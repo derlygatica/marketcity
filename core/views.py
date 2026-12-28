@@ -1577,6 +1577,122 @@ def client_password_reset_confirm_view(request, token):
     return render(request, 'cliente_reset_password.html', {'reset_mode': 'confirm'})
 
 
+@login_required
+def my_account_view(request):
+    profile, _ = UserProfile.objects.get_or_create(user=request.user, defaults={'role': 'cliente'})
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '').strip()
+
+        if action == 'update_profile':
+            first_name = request.POST.get('first_name', '').strip()
+            phone_raw = request.POST.get('phone', '').strip()
+            rut_raw = request.POST.get('rut', '').strip()
+            id_doc = request.FILES.get('identity_document')
+
+            if not first_name:
+                messages.error(request, "El nombre completo es obligatorio.")
+                return redirect('my_account')
+
+            if phone_raw:
+                try:
+                    profile.phone = validate_chile_phone(phone_raw)
+                except ValidationError as exc:
+                    messages.error(request, exc.message)
+                    return redirect('my_account')
+            else:
+                profile.phone = ''
+
+            if not profile.rut and rut_raw:
+                try:
+                    profile.rut = format_rut(validate_chilean_rut(rut_raw))
+                except ValidationError as exc:
+                    messages.error(request, exc.message)
+                    return redirect('my_account')
+
+            if id_doc:
+                profile.identity_document = id_doc
+                if profile.identity_status != 'approved':
+                    profile.identity_status = 'pending'
+
+            request.user.first_name = first_name[:150]
+            request.user.save(update_fields=['first_name'])
+            profile.save()
+            messages.success(request, "✓ Tus datos personales fueron actualizados.")
+            return redirect('my_account')
+
+        if action == 'request_email_change':
+            new_email_raw = request.POST.get('new_email', '').strip()
+            try:
+                clean_new_email = validate_unique_email(new_email_raw)
+            except ValidationError as exc:
+                messages.error(request, exc.message)
+                return redirect('my_account')
+
+            token = signing.dumps({'uid': request.user.pk, 'new_email': clean_new_email}, salt='user-email-change')
+            confirm_url = request.build_absolute_uri(reverse('confirm_email_change', args=[token]))
+            try:
+                send_mail(
+                    subject="Confirma tu nuevo correo · Market City App",
+                    message=(
+                        f"Hola {request.user.first_name or request.user.username},\n\n"
+                        f"Solicitaste cambiar tu correo en Market City App a: {clean_new_email}\n"
+                        f"Abre este enlace (válido por 24 horas) para confirmar y aplicar el cambio:\n\n"
+                        f"{confirm_url}\n\n"
+                        f"Si no solicitaste este cambio, ignora este mensaje."
+                    ),
+                    from_email=None,
+                    recipient_list=[clean_new_email],
+                    fail_silently=True,
+                )
+            except Exception:
+                pass
+            messages.info(
+                request,
+                f"Te enviamos un enlace de verificación a {clean_new_email}. Tu correo actual no cambiará hasta que lo confirmes."
+            )
+            return redirect('my_account')
+
+        if action == 'request_rut_change':
+            reason = request.POST.get('rut_change_reason', '').strip()
+            if not reason:
+                messages.error(request, "Describe el motivo y el RUT correcto para enviar la solicitud.")
+                return redirect('my_account')
+            profile.identity_notes = f"[Solicitud cambio RUT] {reason}"
+            profile.identity_status = 'pending'
+            profile.save(update_fields=['identity_notes', 'identity_status'])
+            messages.success(request, "✓ Solicitud de revisión de RUT enviada a administración.")
+            return redirect('my_account')
+
+    return render(request, 'mi_cuenta.html', {'profile': profile})
+
+
+@login_required
+def confirm_email_change_view(request, token):
+    try:
+        payload = signing.loads(token, salt='user-email-change', max_age=60 * 60 * 24)
+    except Exception:
+        messages.error(request, "El enlace de confirmación de correo no es válido o expiró.")
+        return redirect('my_account')
+
+    if payload.get('uid') != request.user.pk:
+        messages.error(request, "Este enlace pertenece a otra cuenta.")
+        return redirect('my_account')
+
+    new_email = normalize_email(payload.get('new_email', ''))
+    if not new_email or User.objects.filter(email__iexact=new_email).exclude(pk=request.user.pk).exists():
+        messages.error(request, "Ese correo ya está registrado en otra cuenta.")
+        return redirect('my_account')
+
+    request.user.email = new_email
+    request.user.save(update_fields=['email'])
+    profile, _ = UserProfile.objects.get_or_create(user=request.user, defaults={'role': 'cliente'})
+    profile.email_verified = True
+    profile.save(update_fields=['email_verified'])
+    messages.success(request, f"✓ Correo actualizado y verificado correctamente: {new_email}")
+    return redirect('my_account')
+
+
 def google_oauth_login(request):
     """Inicia flujo OAuth 2.0 con Google para acceso rápido de clientes/vecinos."""
     if not _is_client_auth_enabled():
