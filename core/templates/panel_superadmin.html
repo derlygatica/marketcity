@@ -388,6 +388,9 @@
                         category: '{{ app.category.name|default:"Sin rubro"|escapejs }}',
                         operation_type: '{{ app.operation_type.name|default:"Sin modalidad"|escapejs }}',
                         doc_url: '{% if app.supporting_document %}{{ app.supporting_document.url|escapejs }}{% endif %}',
+                        owner_identity_doc_url: '{% if app.owner_identity_document %}{{ app.owner_identity_document.url|escapejs }}{% elif app.existing_owner and app.existing_owner.profile.identity_document %}{{ app.existing_owner.profile.identity_document.url|escapejs }}{% endif %}',
+                        owner_identity_status: '{% if app.existing_owner and app.existing_owner.profile %}{{ app.existing_owner.profile.identity_status }}{% else %}unverified{% endif %}',
+                        owner_identity_label: '{% if app.existing_owner and app.existing_owner.profile %}{{ app.existing_owner.profile.get_identity_status_display|escapejs }}{% else %}Sin verificar{% endif %}',
                         email_verified: {% if app.email_verified %}true{% else %}false{% endif %},
                         status: st,
                         status_label: stLabel,
@@ -597,6 +600,13 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <h3 class="text-sm font-black text-slate-900" x-text="selectedUser ? ('@' + selectedUser.username) : ''"></h3>
                 <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black" x-text="selectedUser ? selectedUser.role_label : ''"></span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                      :class="selectedUser && selectedUser.identity_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : (selectedUser && selectedUser.identity_status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900')"
+                      x-text="selectedUser ? ('🪪 ' + (selectedUser.identity_status_label || 'Sin verificar')) : ''"></span>
+                <a x-show="selectedUser && selectedUser.identity_doc_url" :href="selectedUser ? selectedUser.identity_doc_url : '#'" target="_blank" rel="noopener"
+                   class="px-2 py-0.5 rounded-full bg-slate-100 text-sky-800 text-[10px] font-bold hover:underline">
+                  Ver Cédula ↗
+                </a>
                 <button type="button" @click="selectedUser = null; userQuery = ''"
                         class="text-[11px] font-bold text-slate-500 hover:text-rose-700 underline ml-1">
                   Cambiar usuario
@@ -605,6 +615,16 @@
               <p class="text-[11px] text-slate-500" x-text="selectedUser && selectedUser.businesses_count ? (selectedUser.businesses_count + ' comercio(s) asociado(s)') : 'Sin comercios asociados'"></p>
             </div>
               <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button"
+                        @click="asyncPost(selectedUser.action_url, { action: 'approve_identity' }, (d) => { if (d.user) syncSelectedUser(d.user); })"
+                        class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition">
+                  ✓ Aprobar RUT/Nombre
+                </button>
+                <button type="button"
+                        @click="asyncPost(selectedUser.action_url, { action: 'reject_identity' }, (d) => { if (d.user) syncSelectedUser(d.user); })"
+                        class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-[11px] transition">
+                  ✕ Rechazar ID
+                </button>
                 <button type="button"
                         @click="asyncPost(selectedUser.action_url, { action: 'toggle_turn_token' }, (d) => { if (d.user) syncSelectedUser(d.user); })"
                         :class="selectedUser && selectedUser.require_turn_token ? 'bg-white border border-slate-300 text-slate-700' : 'bg-amber-100 text-amber-900 border border-amber-300'"
@@ -1495,11 +1515,19 @@
         <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Usuario</span><strong x-text="selectedApp.username || '-'"></strong></div>
         <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Rubro / Modalidad</span><strong x-text="selectedApp.category + ' · ' + selectedApp.operation_type"></strong></div>
         <div class="sm:col-span-2"><span class="text-slate-400 block text-[10px] font-bold uppercase">Dirección</span><strong x-text="selectedApp.address + ' (' + selectedApp.commune + ', ' + selectedApp.region + ')'"></strong></div>
+        <template x-if="selectedApp.owner_identity_doc_url">
+          <div class="sm:col-span-2 pt-1">
+            <a :href="selectedApp.owner_identity_doc_url" target="_blank" rel="noopener"
+               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold hover:bg-indigo-100">
+              🪪 Ver Cédula / Certificado del Propietario ↗
+            </a>
+          </div>
+        </template>
         <template x-if="selectedApp.doc_url">
           <div class="sm:col-span-2 pt-1">
             <a :href="selectedApp.doc_url" target="_blank" rel="noopener"
                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 font-bold hover:bg-sky-100">
-              📎 Ver Documento de Respaldo Adjunto ↗
+              📎 Ver Documento de Respaldo del Local ↗
             </a>
           </div>
         </template>
@@ -1519,6 +1547,12 @@
                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:border-sky-600"></textarea>
       </div>
 
+      <div x-show="!selectedApp.is_direct_business" class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+        <label class="inline-flex items-center gap-2 font-bold text-emerald-950 cursor-pointer">
+          <input type="checkbox" x-model="approveOwnerIdentity">
+          <span>🪪 Valido RUT y Nombre Real del Propietario (obligatorio para dar de alta el local)</span>
+        </label>
+      </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1" x-show="!selectedApp.is_direct_business">
         <button type="button" :disabled="appSubmitting"
                 @click="submitAppDecision('approve')"
@@ -1603,6 +1637,7 @@
         selectedUser: null,
         userSaving: false,
         appModalOpen: false,
+        approveOwnerIdentity: false,
         appSubmitting: false,
         selectedApp: {},
         appAdminNotes: '',
@@ -1769,6 +1804,7 @@
 
         openAppModal(appObj) {
           this.selectedApp = Object.assign({ is_direct_business: false }, appObj);
+          this.approveOwnerIdentity = appObj.owner_identity_status === 'approved';
           this.appAdminNotes = appObj.admin_notes || '';
           this.appModalOpen = true;
         },
@@ -1838,7 +1874,11 @@
           this.appSubmitting = true;
           const data = await this.asyncPost(
             this.selectedApp.actionUrl,
-            { action, admin_notes: this.appAdminNotes.trim() },
+            {
+              action,
+              admin_notes: this.appAdminNotes.trim(),
+              approve_owner_identity: this.approveOwnerIdentity ? 'true' : 'false',
+            },
             (d) => {
               if (this.selectedApp.status === 'appealed') {
                 this.appealsCount = Math.max(0, this.appealsCount - 1);

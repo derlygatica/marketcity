@@ -63,8 +63,10 @@ from .validators import (
     format_rut,
     generate_turn_login_credentials,
     is_turn_token_valid,
+    normalize_chile_phone,
     normalize_email,
     normalize_rut,
+    validate_chile_phone,
     validate_chilean_rut,
     validate_phone_number,
     validate_unique_email,
@@ -2277,7 +2279,39 @@ def update_profile_settings(request):
     business.name = request.POST.get('name', business.name).strip() or business.name
     business.description = request.POST.get('description', '').strip()
     business.search_tags = request.POST.get('search_tags', '').strip()
-    business.phone_whatsapp = request.POST.get('phone_whatsapp', '').strip()
+
+    raw_wa = request.POST.get('phone_whatsapp', '').strip()
+    if raw_wa:
+        try:
+            business.phone_whatsapp = validate_chile_phone(raw_wa)
+        except ValidationError as exc:
+            messages.error(request, f"WhatsApp pedidos: {exc.message}")
+            return redirect('/panel/?tab=mas')
+    else:
+        business.phone_whatsapp = ''
+
+    raw_cphone = request.POST.get('contact_phone', '').strip()
+    if raw_cphone:
+        try:
+            business.contact_phone = validate_chile_phone(raw_cphone)
+        except ValidationError as exc:
+            messages.error(request, f"Teléfono de contacto del local: {exc.message}")
+            return redirect('/panel/?tab=mas')
+    else:
+        business.contact_phone = ''
+
+    business.show_contact_phone = request.POST.get('show_contact_phone') == 'on'
+    raw_cemail = request.POST.get('contact_email', '').strip()
+    if raw_cemail:
+        try:
+            business.contact_email = validate_valid_email(raw_cemail)
+        except ValidationError as exc:
+            messages.error(request, f"Correo del local: {exc.message}")
+            return redirect('/panel/?tab=mas')
+    else:
+        business.contact_email = ''
+    business.show_contact_email = request.POST.get('show_contact_email') == 'on'
+
     business.website = request.POST.get('website', '').strip()
     business.address = request.POST.get('address', '').strip()
     business.commune = request.POST.get('commune', business.commune).strip()
@@ -3381,9 +3415,31 @@ def superadmin_application_action(request, app_id):
         if not _wants_json(request):
             messages.warning(request, msg)
     elif action == 'approve':
+        approve_identity_flag = request.POST.get('approve_owner_identity') == 'true'
+        if app_obj.existing_owner:
+            existing_prof = getattr(app_obj.existing_owner, 'profile', None)
+            if (not existing_prof or existing_prof.identity_status != 'approved') and not approve_identity_flag:
+                return _json_or_redirect(
+                    request,
+                    {
+                        'ok': False,
+                        'message': 'Debes validar primero el RUT y nombre del propietario (marca "Validar identidad del propietario") antes de dar de alta el local.',
+                    },
+                    status=400,
+                )
+
         with transaction.atomic():
             owner_user = app_obj.existing_owner
             if owner_user is None:
+                if not approve_identity_flag:
+                    return _json_or_redirect(
+                        request,
+                        {
+                            'ok': False,
+                            'message': 'Marca "Validar identidad del propietario" (RUT y nombre) antes de dar de alta el local.',
+                        },
+                        status=400,
+                    )
                 base_username = app_obj.username or f"locatario_{str(app_obj.id)[:8]}"
                 final_username = base_username
                 idx = 1
@@ -3404,16 +3460,31 @@ def superadmin_application_action(request, app_id):
                     'phone': app_obj.phone,
                     'role': 'comerciante',
                     'email_verified': True,
+                    'identity_status': 'approved' if approve_identity_flag else 'unverified',
+                    'identity_reviewed_at': timezone.now() if approve_identity_flag else None,
+                    'identity_document': app_obj.owner_identity_document,
                 }
             )
+            prof_updates = []
             if not created and profile.role == 'cliente':
                 profile.role = 'comerciante'
                 profile.email_verified = True
-                if not profile.rut and app_obj.owner_rut:
-                    profile.rut = format_rut(app_obj.owner_rut)
-                if not profile.phone and app_obj.phone:
-                    profile.phone = app_obj.phone
-                profile.save(update_fields=['role', 'email_verified', 'rut', 'phone'])
+                prof_updates.extend(['role', 'email_verified'])
+            if not profile.rut and app_obj.owner_rut:
+                profile.rut = format_rut(app_obj.owner_rut)
+                prof_updates.append('rut')
+            if not profile.phone and app_obj.phone:
+                profile.phone = app_obj.phone
+                prof_updates.append('phone')
+            if approve_identity_flag and profile.identity_status != 'approved':
+                profile.identity_status = 'approved'
+                profile.identity_reviewed_at = timezone.now()
+                prof_updates.extend(['identity_status', 'identity_reviewed_at'])
+            if app_obj.owner_identity_document and not profile.identity_document:
+                profile.identity_document = app_obj.owner_identity_document
+                prof_updates.append('identity_document')
+            if prof_updates:
+                profile.save(update_fields=list(set(prof_updates)))
             default_plan = MembershipPlan.objects.filter(is_active=True).order_by('tier_level').first()
             if app_obj.created_business:
                 biz = app_obj.created_business
@@ -3441,7 +3512,9 @@ def superadmin_application_action(request, app_id):
                     address=app_obj.address,
                     latitude=app_obj.latitude,
                     longitude=app_obj.longitude,
-                    phone_whatsapp=app_obj.phone,
+                    phone_whatsapp=app_obj.whatsapp_orders_phone or app_obj.phone,
+                    contact_phone=app_obj.contact_phone or '',
+                    contact_email=app_obj.contact_email or '',
                     supporting_document=app_obj.supporting_document,
                     supporting_document_uploaded_at=(app_obj.updated_at or app_obj.created_at) if app_obj.supporting_document else None,
                     is_approved=True,
@@ -4014,6 +4087,10 @@ def _serialize_user_for_superadmin(u):
         'role_label': prof.get_role_display() if prof else 'Sin perfil',
         'email_verified': bool(prof.email_verified) if prof else False,
         'require_turn_token': bool(prof.require_turn_token) if prof else True,
+        'identity_status': prof.identity_status if prof else 'unverified',
+        'identity_status_label': prof.get_identity_status_display() if prof else 'Sin verificar',
+        'identity_notes': prof.identity_notes if prof else '',
+        'identity_doc_url': prof.identity_document.url if (prof and prof.identity_document) else '',
         'is_active': bool(u.is_active),
         'is_staff': bool(u.is_staff),
         'is_superuser': bool(u.is_superuser),
@@ -4072,6 +4149,34 @@ def superadmin_user_action(request, user_id):
             'is_active': target_user.is_active,
             'user': _serialize_user_for_superadmin(target_user),
             'message': f"@{target_user.username}: {'Activo' if target_user.is_active else 'Bloqueado'}.",
+        }, '/superadmin/?tab=usuarios')
+
+    if action in ('approve_identity', 'reject_identity'):
+        profile, _ = UserProfile.objects.get_or_create(user=target_user, defaults={'role': 'cliente'})
+        notes = request.POST.get('identity_notes', '').strip()
+        if action == 'approve_identity':
+            if not profile.rut or not target_user.first_name.strip():
+                return _json_or_redirect(
+                    request,
+                    {'ok': False, 'message': 'El usuario debe tener Nombre Completo y RUT antes de aprobar su identidad.'},
+                    '/superadmin/?tab=usuarios',
+                    status=400,
+                )
+            profile.identity_status = 'approved'
+            profile.identity_notes = notes
+            profile.identity_reviewed_at = timezone.now()
+            profile.save(update_fields=['identity_status', 'identity_notes', 'identity_reviewed_at'])
+            msg = f"Identidad (RUT y nombre) aprobada para @{target_user.username}."
+        else:
+            profile.identity_status = 'rejected'
+            profile.identity_notes = notes or 'Documento o RUT no coincide con el nombre registrado.'
+            profile.identity_reviewed_at = timezone.now()
+            profile.save(update_fields=['identity_status', 'identity_notes', 'identity_reviewed_at'])
+            msg = f"Identidad rechazada para @{target_user.username}."
+        return _json_or_redirect(request, {
+            'ok': True,
+            'user': _serialize_user_for_superadmin(target_user),
+            'message': msg,
         }, '/superadmin/?tab=usuarios')
 
     if action == 'toggle_turn_token':

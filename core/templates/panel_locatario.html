@@ -1211,10 +1211,40 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input type="text" name="name" value="{{ business.name }}" required placeholder="Nombre comercial"
-                     class="px-3 py-2 rounded-xl border border-slate-300">
-              <input type="text" name="phone_whatsapp" value="{{ business.phone_whatsapp }}" placeholder="WhatsApp (569...)"
-                     class="px-3 py-2 rounded-xl border border-slate-300">
+              <div>
+                <label class="block font-bold text-slate-600 mb-1">Nombre comercial *</label>
+                <input type="text" name="name" value="{{ business.name }}" required placeholder="Nombre comercial"
+                       class="w-full px-3 py-2 rounded-xl border border-slate-300">
+              </div>
+              <div>
+                <label class="block font-bold text-slate-600 mb-1">WhatsApp exclusivo Pedidos (+569...)</label>
+                <input type="text" name="phone_whatsapp" value="{{ business.phone_whatsapp }}" placeholder="Ej: +56 9 1234 5678"
+                       class="w-full px-3 py-2 rounded-xl border border-slate-300">
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+              <p class="font-extrabold text-slate-700">📞 Contacto Propio de la Empresa (Opcional en Vitrina)</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div class="space-y-1">
+                  <label class="block font-bold text-slate-600">Teléfono de Contacto del Local</label>
+                  <input type="text" name="contact_phone" value="{{ business.contact_phone }}" placeholder="Ej: +56 9 8765 4321"
+                         class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                  <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                    <input type="checkbox" name="show_contact_phone" {% if business.show_contact_phone %}checked{% endif %}>
+                    <span>Mostrar teléfono en perfil público</span>
+                  </label>
+                </div>
+                <div class="space-y-1">
+                  <label class="block font-bold text-slate-600">Correo Electrónico del Local</label>
+                  <input type="email" name="contact_email" value="{{ business.contact_email }}" placeholder="contacto@tuempresa.cl"
+                         class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                  <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                    <input type="checkbox" name="show_contact_email" {% if business.show_contact_email %}checked{% endif %}>
+                    <span>Mostrar correo en perfil público</span>
+                  </label>
+                </div>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">

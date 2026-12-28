@@ -118,6 +118,34 @@ def normalize_phone(raw_phone: str) -> str:
     return cleaned
 
 
+def normalize_chile_phone(raw_phone: str) -> str:
+    """
+    Normaliza un número telefónico chileno al formato '569XXXXXXXX' (11 dígitos).
+    Acepta '+56 9 1234 5678', '56912345678', '912345678' o '0912345678'.
+    """
+    digits = re.sub(r"\D", "", str(raw_phone or ""))
+    if not digits:
+        return ""
+    if digits.startswith("09") and len(digits) == 10:
+        digits = "56" + digits[1:]
+    elif digits.startswith("9") and len(digits) == 9:
+        digits = "56" + digits
+    elif digits.startswith("5609") and len(digits) == 12:
+        digits = "56" + digits[3:]
+    return digits
+
+
+def validate_chile_phone(raw_phone: str) -> str:
+    """
+    Valida formato de teléfono chileno (11 dígitos comenzando con '56').
+    Retorna '569XXXXXXXX' o lanza ValidationError.
+    """
+    normalized = normalize_chile_phone(raw_phone)
+    if not re.match(r"^56\d{9}$", normalized):
+        raise ValidationError("Ingrese un teléfono chileno válido (ej: +56 9 1234 5678).")
+    return normalized
+
+
 def validate_phone_number(raw_phone: str) -> str:
     """
     Valida que el teléfono tenga una longitud razonable (8 a 15 dígitos, compatible con

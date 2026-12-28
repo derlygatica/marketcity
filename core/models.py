@@ -67,12 +67,32 @@ class UserProfile(models.Model):
         ('admin', 'Administrador Market City App'),
         ('cliente', 'Cliente / Vecino'),
     ]
+    IDENTITY_STATUS_CHOICES = [
+        ('unverified', 'Sin verificar'),
+        ('pending', 'En revisión'),
+        ('approved', 'Identidad Aprobada'),
+        ('rejected', 'Identidad Rechazada'),
+    ]
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     rut = models.CharField(max_length=20, blank=True, verbose_name='RUT Propietario / Usuario')
     phone = models.CharField(max_length=20, blank=True, verbose_name='Teléfono')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='comerciante')
     email_verified = models.BooleanField(default=False, verbose_name='Correo verificado')
     require_turn_token = models.BooleanField(default=True, verbose_name='Exigir token de turno por correo')
+    identity_document = models.FileField(
+        upload_to='user_identity_docs/',
+        blank=True,
+        null=True,
+        verbose_name='Cédula de Identidad / Certificado',
+    )
+    identity_status = models.CharField(
+        max_length=20,
+        choices=IDENTITY_STATUS_CHOICES,
+        default='unverified',
+        verbose_name='Estado Verificación Identidad',
+    )
+    identity_notes = models.TextField(blank=True, default='', verbose_name='Observaciones de Identidad')
+    identity_reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name='Fecha revisión identidad')
 
     class Meta:
         verbose_name = 'Perfil de Usuario'
@@ -207,14 +227,21 @@ class BusinessApplication(models.Model):
     business_name = models.CharField(max_length=140, verbose_name='Nombre del Comercio')
     business_rut = models.CharField(max_length=20, blank=True, verbose_name='RUT Empresa (opcional)')
     legal_name = models.CharField(max_length=160, blank=True, verbose_name='Razón Social (opcional)')
+    contact_phone = models.CharField(max_length=25, blank=True, default='', verbose_name='Teléfono del Local')
+    contact_email = models.EmailField(blank=True, default='', verbose_name='Correo del Local')
+    whatsapp_orders_phone = models.CharField(max_length=25, blank=True, default='', verbose_name='WhatsApp Exclusivo Pedidos')
     category = models.ForeignKey(BusinessCategory, on_delete=models.SET_NULL, null=True, blank=True)
     operation_type = models.ForeignKey(OperationType, on_delete=models.SET_NULL, null=True, blank=True)
-    region = models.CharField(max_length=80, default='Biobío', verbose_name='Región')
-    commune = models.CharField(max_length=80, default='Hualpén', verbose_name='Comuna')
+    region = models.CharField(max_length=80, blank=True, default='', verbose_name='Región')
+    commune = models.CharField(max_length=80, blank=True, default='', verbose_name='Comuna')
     address = models.CharField(max_length=220, blank=True, verbose_name='Dirección Validada')
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
 
+    owner_identity_document = models.FileField(
+        upload_to='applications/identity_docs/', blank=True, null=True,
+        verbose_name='Cédula de Identidad / Certificado Propietario'
+    )
     supporting_document = models.FileField(
         upload_to='applications/docs/', blank=True, null=True,
         verbose_name='Documento de Respaldo (Patente / Inicio Actividades / Foto)'
@@ -306,7 +333,11 @@ class Business(models.Model):
     longitude = models.FloatField(null=True, blank=True, verbose_name='Longitud')
     last_gps_update = models.DateTimeField(null=True, blank=True, verbose_name='Última actualización GPS')
 
-    phone_whatsapp = models.CharField(max_length=25, blank=True, verbose_name='WhatsApp (ej: 56912345678)')
+    phone_whatsapp = models.CharField(max_length=25, blank=True, verbose_name='WhatsApp exclusivo pedidos (ej: 56912345678)')
+    contact_phone = models.CharField(max_length=25, blank=True, default='', verbose_name='Teléfono de Contacto del Local')
+    show_contact_phone = models.BooleanField(default=False, verbose_name='Mostrar teléfono en perfil público')
+    contact_email = models.EmailField(blank=True, default='', verbose_name='Correo Electrónico del Local')
+    show_contact_email = models.BooleanField(default=False, verbose_name='Mostrar correo en perfil público')
     website = models.URLField(blank=True, verbose_name='Sitio web o Instagram')
 
     current_status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='closed', verbose_name='Estado Manual')

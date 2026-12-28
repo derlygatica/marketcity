@@ -108,6 +108,16 @@
           {% else %}
             <p class="font-bold">📍 {{ business.commune }}</p>
           {% endif %}
+          {% if business.show_contact_phone and business.contact_phone %}
+            <p class="text-xs font-bold text-slate-700">
+              📞 Teléfono: <a href="tel:+{{ business.contact_phone }}" class="text-sky-700 hover:underline">+{{ business.contact_phone }}</a>
+            </p>
+          {% endif %}
+          {% if business.show_contact_email and business.contact_email %}
+            <p class="text-xs font-bold text-slate-700">
+              ✉️ Correo: <a href="mailto:{{ business.contact_email }}" class="text-sky-700 hover:underline">{{ business.contact_email }}</a>
+            </p>
+          {% endif %}
           {% if business.location_reference %}
             <p class="text-xs text-slate-600">Referencia: {{ business.location_reference }}</p>
           {% endif %}
