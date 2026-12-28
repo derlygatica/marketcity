@@ -1312,16 +1312,47 @@
               </label>
             </div>
 
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <p class="font-extrabold text-slate-700">Modalidades y Pagos Aceptados</p>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <p class="font-extrabold text-slate-700">Modalidades y Medios de Pago por Canal</p>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_dine_in" {% if business.accepts_dine_in %}checked{% endif %}> En Local / Mesa</label>
                 <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_pickup" {% if business.accepts_pickup %}checked{% endif %}> Retiro</label>
                 <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_delivery" {% if business.accepts_delivery %}checked{% endif %}> Delivery Propio</label>
-                <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_cash" {% if business.accepts_cash %}checked{% endif %}> Efectivo</label>
-                <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_transfer" {% if business.accepts_transfer %}checked{% endif %}> Transferencia</label>
-                <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_card" {% if business.accepts_card %}checked{% endif %}> Tarjeta</label>
               </div>
+
+              <div class="p-2.5 rounded-xl bg-white border border-slate-200 space-y-1.5">
+                <p class="text-[11px] font-black uppercase text-slate-600">🏪 En Local Físico / Mesa</p>
+                <div class="flex flex-wrap gap-4">
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_cash" {% if business.accepts_cash %}checked{% endif %}> Efectivo</label>
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_transfer" {% if business.accepts_transfer %}checked{% endif %}> Transferencia</label>
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_card" {% if business.accepts_card %}checked{% endif %}> Tarjeta / POS</label>
+                </div>
+              </div>
+
+              <div class="p-2.5 rounded-xl bg-white border border-sky-200 space-y-2">
+                <p class="text-[11px] font-black uppercase text-sky-800">🌐 Pedido Web (Clientes Registrados)</p>
+                <div class="flex flex-wrap gap-4">
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="web_accepts_cash" {% if business.web_accepts_cash %}checked{% endif %}> Efectivo</label>
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="web_accepts_transfer" {% if business.web_accepts_transfer %}checked{% endif %}> Transferencia</label>
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="web_accepts_card" {% if business.web_accepts_card %}checked{% endif %}> Tarjeta</label>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input type="url" name="web_payment_link_url" value="{{ business.web_payment_link_url }}" placeholder="URL Enlace de Pago (Flow, MercadoPago, Webpay...)"
+                         class="sm:col-span-2 px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50">
+                  <input type="text" name="web_payment_link_label" value="{{ business.web_payment_link_label|default:'Pagar en línea' }}" placeholder="Texto botón"
+                         class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50">
+                </div>
+              </div>
+
+              <div class="p-2.5 rounded-xl bg-white border border-emerald-200 space-y-1.5">
+                <p class="text-[11px] font-black uppercase text-emerald-800">💬 Pedido por WhatsApp</p>
+                <div class="flex flex-wrap gap-4">
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="wa_accepts_cash" {% if business.wa_accepts_cash %}checked{% endif %}> Efectivo</label>
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="wa_accepts_transfer" {% if business.wa_accepts_transfer %}checked{% endif %}> Transferencia</label>
+                  <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="wa_accepts_card" {% if business.wa_accepts_card %}checked{% endif %}> Tarjeta</label>
+                </div>
+              </div>
+
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                 <input type="url" name="uber_eats_url" value="{{ business.uber_eats_url }}" placeholder="URL Uber Eats (opcional)"
                        class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white">

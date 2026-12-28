@@ -2437,6 +2437,14 @@ def update_profile_settings(request):
     business.accepts_cash = request.POST.get('accepts_cash') == 'on'
     business.accepts_transfer = request.POST.get('accepts_transfer') == 'on'
     business.accepts_card = request.POST.get('accepts_card') == 'on'
+    business.web_accepts_cash = request.POST.get('web_accepts_cash') == 'on'
+    business.web_accepts_transfer = request.POST.get('web_accepts_transfer') == 'on'
+    business.web_accepts_card = request.POST.get('web_accepts_card') == 'on'
+    business.web_payment_link_url = request.POST.get('web_payment_link_url', '').strip()
+    business.web_payment_link_label = request.POST.get('web_payment_link_label', '').strip() or 'Pagar en línea'
+    business.wa_accepts_cash = request.POST.get('wa_accepts_cash') == 'on'
+    business.wa_accepts_transfer = request.POST.get('wa_accepts_transfer') == 'on'
+    business.wa_accepts_card = request.POST.get('wa_accepts_card') == 'on'
     business.bank_details = request.POST.get('bank_details', '').strip()
 
     if business.can_use_catalog:
@@ -4622,7 +4630,13 @@ def api_create_order(request, business_id):
 
     payment_method = data.get('payment_method', 'cash')
     if payment_method not in dict(Order.PAYMENT_CHOICES):
-        payment_method = 'cash'
+        payment_method = ''
+    allowed_methods = business.get_allowed_payment_methods(order_channel)
+    if allowed_methods and payment_method not in allowed_methods:
+        return JsonResponse({
+            'ok': False,
+            'error': 'El medio de pago seleccionado no está habilitado para este canal de pedido.',
+        }, status=400)
 
     customer_name = str(data.get('customer_name', '')).strip()[:120]
     customer_phone = str(data.get('customer_phone', '')).strip()[:25]
@@ -4773,6 +4787,7 @@ def api_create_order(request, business_id):
         'total_amount': total_calculated,
         'change_due': order.change_due,
         'order_channel': order_channel,
+        'payment_link_url': business.web_payment_link_url if (order_channel == 'web' and payment_method == 'payment_link') else '',
         'whatsapp_url': wa_url if (order_channel == 'whatsapp' or (order_channel == 'web' and business.has_active_whatsapp_orders)) else '',
         'is_table_order': is_table_flow,
     })

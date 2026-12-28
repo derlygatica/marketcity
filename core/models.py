@@ -356,9 +356,20 @@ class Business(models.Model):
     uber_eats_url = models.URLField(blank=True, verbose_name='Enlace Uber Eats')
     pedidosya_url = models.URLField(blank=True, verbose_name='Enlace PedidosYa')
 
-    accepts_cash = models.BooleanField(default=True, verbose_name='Acepta Efectivo')
-    accepts_transfer = models.BooleanField(default=True, verbose_name='Acepta Transferencia')
-    accepts_card = models.BooleanField(default=True, verbose_name='Acepta Tarjeta / Redcompra')
+    accepts_cash = models.BooleanField(default=True, verbose_name='Local: Acepta Efectivo')
+    accepts_transfer = models.BooleanField(default=True, verbose_name='Local: Acepta Transferencia')
+    accepts_card = models.BooleanField(default=True, verbose_name='Local: Acepta Tarjeta / Redcompra')
+
+    web_accepts_cash = models.BooleanField(default=False, verbose_name='Web: Acepta Efectivo')
+    web_accepts_transfer = models.BooleanField(default=True, verbose_name='Web: Acepta Transferencia')
+    web_accepts_card = models.BooleanField(default=False, verbose_name='Web: Acepta Tarjeta')
+    web_payment_link_url = models.URLField(blank=True, default='', verbose_name='Web: Enlace de Pago Externo')
+    web_payment_link_label = models.CharField(max_length=60, blank=True, default='Pagar en línea', verbose_name='Web: Texto Enlace de Pago')
+
+    wa_accepts_cash = models.BooleanField(default=True, verbose_name='WhatsApp: Acepta Efectivo')
+    wa_accepts_transfer = models.BooleanField(default=True, verbose_name='WhatsApp: Acepta Transferencia')
+    wa_accepts_card = models.BooleanField(default=False, verbose_name='WhatsApp: Acepta Tarjeta')
+
     bank_details = models.TextField(blank=True, verbose_name='Datos de Transferencia (solo uso interno post-confirmación)')
 
     admin_show_catalog = models.BooleanField(null=True, blank=True, verbose_name='Override Admin: Catálogo')
@@ -538,6 +549,33 @@ class Business(models.Model):
     @property
     def has_active_waiter_panel(self):
         return self.can_use_waiter_panel and self.show_waiter_panel
+
+    def get_allowed_payment_methods(self, channel='web'):
+        allowed = []
+        if channel == 'table':
+            if self.accepts_cash:
+                allowed.append('cash')
+            if self.accepts_transfer:
+                allowed.append('transfer')
+            if self.accepts_card:
+                allowed.append('card')
+        elif channel == 'whatsapp':
+            if self.wa_accepts_cash:
+                allowed.append('cash')
+            if self.wa_accepts_transfer:
+                allowed.append('transfer')
+            if self.wa_accepts_card:
+                allowed.append('card')
+        else:
+            if self.web_accepts_cash:
+                allowed.append('cash')
+            if self.web_accepts_transfer:
+                allowed.append('transfer')
+            if self.web_accepts_card:
+                allowed.append('card')
+            if self.web_payment_link_url:
+                allowed.append('payment_link')
+        return allowed
 
     @property
     def should_show_ads(self):
@@ -1008,6 +1046,7 @@ class Order(models.Model):
         ('cash', 'Efectivo'),
         ('transfer', 'Transferencia Bancaria'),
         ('card', 'Tarjeta / Redcompra'),
+        ('payment_link', 'Enlace de Pago Externo (Web)'),
     ]
     STATUS_CHOICES = [
         ('pending', 'Pendiente'),

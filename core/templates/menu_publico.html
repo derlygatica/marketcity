@@ -294,22 +294,45 @@
 
         <div class="space-y-2">
           <label class="block text-xs font-extrabold uppercase text-slate-600">Medio de Pago</label>
-          <div class="grid grid-cols-3 gap-2 text-xs font-bold">
-            {% if business.accepts_cash %}
-              <button type="button" @click="paymentMethod = 'cash'"
-                      :class="paymentMethod === 'cash' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'"
-                      class="py-2 px-2 rounded-xl">💵 Efectivo</button>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold">
+            {% if auto_table_detected and business.has_active_table_orders %}
+              {% if business.accepts_cash %}
+                <button type="button" @click="paymentMethod = 'cash'" :class="paymentMethod === 'cash' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">💵 Efectivo</button>
+              {% endif %}
+              {% if business.accepts_transfer %}
+                <button type="button" @click="paymentMethod = 'transfer'" :class="paymentMethod === 'transfer' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">🏦 Transferencia</button>
+              {% endif %}
+              {% if business.accepts_card %}
+                <button type="button" @click="paymentMethod = 'card'" :class="paymentMethod === 'card' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">💳 Tarjeta</button>
+              {% endif %}
+            {% elif request.user.is_authenticated and business.has_active_web_orders %}
+              {% if business.web_accepts_cash %}
+                <button type="button" @click="paymentMethod = 'cash'" :class="paymentMethod === 'cash' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">💵 Efectivo</button>
+              {% endif %}
+              {% if business.web_accepts_transfer %}
+                <button type="button" @click="paymentMethod = 'transfer'" :class="paymentMethod === 'transfer' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">🏦 Transferencia</button>
+              {% endif %}
+              {% if business.web_accepts_card %}
+                <button type="button" @click="paymentMethod = 'card'" :class="paymentMethod === 'card' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">💳 Tarjeta</button>
+              {% endif %}
+              {% if business.web_payment_link_url %}
+                <button type="button" @click="paymentMethod = 'payment_link'" :class="paymentMethod === 'payment_link' ? 'bg-sky-700 text-white' : 'bg-sky-50 text-sky-900 border border-sky-300'" class="py-2 px-2 rounded-xl">🔗 {{ business.web_payment_link_label|default:'Pagar en línea' }}</button>
+              {% endif %}
+            {% else %}
+              {% if business.wa_accepts_cash %}
+                <button type="button" @click="paymentMethod = 'cash'" :class="paymentMethod === 'cash' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">💵 Efectivo</button>
+              {% endif %}
+              {% if business.wa_accepts_transfer %}
+                <button type="button" @click="paymentMethod = 'transfer'" :class="paymentMethod === 'transfer' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">🏦 Transferencia</button>
+              {% endif %}
+              {% if business.wa_accepts_card %}
+                <button type="button" @click="paymentMethod = 'card'" :class="paymentMethod === 'card' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'" class="py-2 px-2 rounded-xl">💳 Tarjeta</button>
+              {% endif %}
             {% endif %}
-            {% if business.accepts_transfer %}
-              <button type="button" @click="paymentMethod = 'transfer'"
-                      :class="paymentMethod === 'transfer' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'"
-                      class="py-2 px-2 rounded-xl">🏦 Transferencia</button>
-            {% endif %}
-            {% if business.accepts_card %}
-              <button type="button" @click="paymentMethod = 'card'"
-                      :class="paymentMethod === 'card' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'"
-                      class="py-2 px-2 rounded-xl">💳 Tarjeta</button>
-            {% endif %}
+          </div>
+
+          <div x-show="paymentMethod === 'payment_link'" class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
+            🔗 <strong>Pago en línea (Web):</strong> Al confirmar tu pedido se abrirá el enlace de pago del local.
           </div>
 
           <div x-show="paymentMethod === 'cash'" class="pt-1">
@@ -419,7 +442,7 @@
         deliveryType: '{{ prefill_table|yesno:"dine_in,pickup" }}',
         tableNumber: '{{ prefill_table|escapejs }}',
         deliveryAddress: '',
-        paymentMethod: 'cash',
+        paymentMethod: '{% if auto_table_detected and business.has_active_table_orders %}{% if business.accepts_cash %}cash{% elif business.accepts_transfer %}transfer{% elif business.accepts_card %}card{% endif %}{% elif request.user.is_authenticated and business.has_active_web_orders %}{% if business.web_accepts_transfer %}transfer{% elif business.web_payment_link_url %}payment_link{% elif business.web_accepts_cash %}cash{% elif business.web_accepts_card %}card{% endif %}{% else %}{% if business.wa_accepts_transfer %}transfer{% elif business.wa_accepts_cash %}cash{% elif business.wa_accepts_card %}card{% endif %}{% endif %}',
         paymentAmount: 0,
         customerName: '{{ request.user.get_full_name|default:request.user.username|escapejs }}' ? '{% if request.user.is_authenticated %}{{ request.user.get_full_name|default:request.user.username|escapejs }}{% endif %}' : '',
         customerPhone: '{% if request.user.is_authenticated and request.user.profile.phone %}{{ request.user.profile.phone|escapejs }}{% endif %}',
@@ -500,6 +523,9 @@
               this.checkoutModal = false;
               if (data.is_table_order && !{{ business.has_active_orders|yesno:"true,false" }}) {
                 alert('✅ Pedido enviado a cocina con código ' + data.order_code);
+              } else if (data.payment_link_url) {
+                window.open(data.payment_link_url, '_blank', 'noopener');
+                alert('✅ Pedido ' + data.order_code + ' creado. Completa tu pago en el enlace abierto.');
               } else if (data.whatsapp_url) {
                 window.location.href = data.whatsapp_url;
               } else {
