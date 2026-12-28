@@ -920,6 +920,15 @@
                       <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
                         {{ order.get_delivery_type_display }} {% if order.table_number %}(Mesa {{ order.table_number }}){% endif %}
                       </span>
+                      {% if order.order_channel == 'whatsapp' %}
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold {% if order.whatsapp_confirmed %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+                          💬 WhatsApp {% if order.whatsapp_confirmed %}✓ Confirmado{% else %}⏳ Pendiente validar{% endif %}
+                        </span>
+                      {% elif order.order_channel == 'web' %}
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-sky-100 text-sky-900">
+                          🌐 Pedido Web
+                        </span>
+                      {% endif %}
                       {% if order.waiter_staff %}
                         <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
                           🍽️ Garzón: {{ order.waiter_staff.first_name|default:order.waiter_staff.username }} (@{{ order.waiter_staff.username }})
@@ -977,6 +986,27 @@
                     <li class="pt-1 border-t border-slate-200 text-slate-500 italic">Nota: {{ order.notes }}</li>
                   {% endif %}
                 </ul>
+
+                {% if order.order_channel == 'whatsapp' and not order.whatsapp_confirmed %}
+                  <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="text-amber-950 font-bold">⚠️ Pedido por WhatsApp: responde al cliente y valida el pago antes de pasarlo a cocina.</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      {% if order.customer_phone %}
+                        <a href="https://wa.me/{{ order.customer_phone }}?text=Hola%20{{ order.customer_name|urlencode }}%2C%20recibimos%20tu%20pedido%20{{ order.short_code }}%20en%20{{ business.name|urlencode }}."
+                           target="_blank" rel="noopener"
+                           class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">
+                          💬 Abrir WhatsApp
+                        </a>
+                      {% endif %}
+                      <form method="post" action="{% url 'confirm_order_whatsapp' order.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-extrabold">
+                          ✓ Confirmar WhatsApp / Pasar a Cocina
+                        </button>
+                      </form>
+                    </div>
+                  </div>
+                {% endif %}
 
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <form method="post" action="{% url 'update_order_status' order.id %}" class="flex items-center gap-1.5">
@@ -1335,6 +1365,18 @@
                     <span class="text-[11px] text-slate-400 font-bold">No habilitado por administración</span>
                   {% endif %}
                 </label>
+                {% if business.can_use_orders %}
+                  <div class="pl-4 space-y-1.5 border-l-2 border-slate-200 text-xs">
+                    <label class="flex items-center justify-between">
+                      <span>🌐 Permitir Pedido Web (usuarios registrados)</span>
+                      <input type="checkbox" name="show_web_orders" {% if business.show_web_orders %}checked{% endif %}>
+                    </label>
+                    <label class="flex items-center justify-between">
+                      <span>💬 Permitir Pedido por WhatsApp (invitados / confirmación previa)</span>
+                      <input type="checkbox" name="show_whatsapp_orders" {% if business.show_whatsapp_orders %}checked{% endif %}>
+                    </label>
+                  </div>
+                {% endif %}
                 <label class="flex items-center justify-between">
                   <span>Submódulo #2: Pedidos Local / Mesas</span>
                   {% if business.can_use_table_orders %}

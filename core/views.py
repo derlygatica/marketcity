@@ -2447,6 +2447,8 @@ def update_profile_settings(request):
         business.show_promos = request.POST.get('show_promos') == 'on'
     if business.can_use_orders:
         business.show_orders = request.POST.get('show_orders') == 'on'
+        business.show_web_orders = request.POST.get('show_web_orders') == 'on'
+        business.show_whatsapp_orders = request.POST.get('show_whatsapp_orders') == 'on'
     if business.can_use_table_orders:
         business.show_table_orders = request.POST.get('show_table_orders') == 'on'
     if business.can_use_waiter_panel:
@@ -2513,6 +2515,12 @@ def update_order_status(request, order_id):
         order = get_object_or_404(Order, pk=order_id, business=business)
         new_status = request.POST.get('status')
         if new_status in dict(Order.STATUS_CHOICES):
+            if order.order_channel == 'whatsapp' and new_status == 'preparing' and not order.whatsapp_confirmed:
+                messages.error(
+                    request,
+                    f"El pedido {order.short_code} es de WhatsApp: confirma primero por WhatsApp y valida el pago antes de pasarlo a cocina/preparación."
+                )
+                return redirect('/panel/?tab=pedidos')
             now = timezone.now()
             update_fields = ['status']
             if new_status == 'preparing' and not order.preparing_started_at:
@@ -2523,6 +2531,22 @@ def update_order_status(request, order_id):
                 update_fields.append('delivered_at')
             order.status = new_status
             order.save(update_fields=update_fields)
+    return redirect('/panel/?tab=pedidos')
+
+
+@login_required
+@require_POST
+def confirm_order_whatsapp(request, order_id):
+    business, _ = _get_owner_business(request)
+    if business:
+        order = get_object_or_404(Order, pk=order_id, business=business)
+        order.whatsapp_confirmed = True
+        update_fields = ['whatsapp_confirmed']
+        if request.POST.get('mark_paid') == '1':
+            order.is_paid = True
+            update_fields.append('is_paid')
+        order.save(update_fields=update_fields)
+        messages.success(request, f"✓ Pedido {order.short_code} confirmado por WhatsApp. Ya puedes pasarlo a preparación.")
     return redirect('/panel/?tab=pedidos')
 
 
@@ -4571,12 +4595,50 @@ def api_create_order(request, business_id):
     if not business.has_active_orders and not is_table_flow:
         return JsonResponse({'ok': False, 'error': 'Pedidos no habilitados en este local.'}, status=400)
 
+    requested_channel = str(data.get('order_channel', '')).strip()
+    if is_table_flow:
+        order_channel = 'table'
+    elif request.user.is_authenticated:
+        if requested_channel == 'whatsapp' and business.has_active_whatsapp_orders:
+            order_channel = 'whatsapp'
+        elif business.has_active_web_orders:
+            order_channel = 'web'
+        elif business.has_active_whatsapp_orders:
+            order_channel = 'whatsapp'
+        else:
+            return JsonResponse({'ok': False, 'error': 'No hay canales de pedido habilitados en este local.'}, status=400)
+    else:
+        if requested_channel == 'web':
+            return JsonResponse({
+                'ok': False,
+                'error': 'Para hacer un Pedido Web debes iniciar sesión. Como invitado solo puedes enviar pedidos por WhatsApp.',
+            }, status=401)
+        if not business.has_active_whatsapp_orders:
+            return JsonResponse({
+                'ok': False,
+                'error': 'Este local solo acepta pedidos Web. Inicia sesión o regístrate para pedir.',
+            }, status=401)
+        order_channel = 'whatsapp'
+
     payment_method = data.get('payment_method', 'cash')
     if payment_method not in dict(Order.PAYMENT_CHOICES):
         payment_method = 'cash'
 
     customer_name = str(data.get('customer_name', '')).strip()[:120]
     customer_phone = str(data.get('customer_phone', '')).strip()[:25]
+    if request.user.is_authenticated and not is_table_flow:
+        if not customer_name:
+            customer_name = (request.user.get_full_name() or request.user.username)[:120]
+        prof, _ = UserProfile.objects.get_or_create(user=request.user, defaults={'role': 'cliente'})
+        raw_phone = customer_phone or prof.phone
+        try:
+            customer_phone = validate_chile_phone(raw_phone)
+        except ValidationError:
+            return JsonResponse({'ok': False, 'error': 'Ingresa un teléfono chileno válido (+56 9 ...) para registrar tu pedido.'}, status=400)
+        if not prof.phone:
+            prof.phone = customer_phone
+            prof.save(update_fields=['phone'])
+
     delivery_address = str(data.get('delivery_address', '')).strip()[:220]
     notes = str(data.get('notes', '')).strip()[:500]
     payment_amount = int(data.get('payment_amount', 0) or 0)
@@ -4593,6 +4655,9 @@ def api_create_order(request, business_id):
 
     order = Order.objects.create(
         business=business,
+        order_channel=order_channel,
+        customer_user=request.user if request.user.is_authenticated else None,
+        whatsapp_confirmed=(order_channel == 'table'),
         customer=customer_obj,
         customer_name=customer_name,
         customer_phone=customer_phone,
@@ -4707,7 +4772,8 @@ def api_create_order(request, business_id):
         'order_code': order.short_code,
         'total_amount': total_calculated,
         'change_due': order.change_due,
-        'whatsapp_url': wa_url,
+        'order_channel': order_channel,
+        'whatsapp_url': wa_url if (order_channel == 'whatsapp' or (order_channel == 'web' and business.has_active_whatsapp_orders)) else '',
         'is_table_order': is_table_flow,
     })
 

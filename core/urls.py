@@ -41,6 +41,7 @@ urlpatterns = [
     path('panel/update-settings/', views.update_profile_settings, name='update_profile_settings'),
     path('panel/order/<uuid:order_id>/edit/', views.edit_order, name='edit_order'),
     path('panel/order/<uuid:order_id>/status/', views.update_order_status, name='update_order_status'),
+    path('panel/order/<uuid:order_id>/confirm-whatsapp/', views.confirm_order_whatsapp, name='confirm_order_whatsapp'),
     path('panel/order/<uuid:order_id>/toggle-paid/', views.toggle_order_paid, name='toggle_order_paid'),
     path('panel/qr-imprimible/', views.printable_qr_view, name='printable_qr'),
 

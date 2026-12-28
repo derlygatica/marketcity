@@ -373,6 +373,8 @@ class Business(models.Model):
     show_prices = models.BooleanField(default=True, verbose_name='Locatario: Mostrar Precios')
     show_promos = models.BooleanField(default=True, verbose_name='Locatario: Mostrar Promos')
     show_orders = models.BooleanField(default=True, verbose_name='Locatario: Activar Pedidos Web/WA')
+    show_web_orders = models.BooleanField(default=True, verbose_name='Locatario: Activar Pedido Web (usuarios registrados)')
+    show_whatsapp_orders = models.BooleanField(default=True, verbose_name='Locatario: Activar Pedido por WhatsApp')
     show_table_orders = models.BooleanField(default=False, verbose_name='Locatario: Activar Pedidos Local/Mesas')
     show_waiter_panel = models.BooleanField(default=False, verbose_name='Locatario: Activar Panel Garzones')
 
@@ -508,7 +510,26 @@ class Business(models.Model):
 
     @property
     def has_active_orders(self):
-        return self.has_active_prices and self.can_use_orders and self.show_orders
+        return (
+            self.has_active_prices
+            and self.can_use_orders
+            and self.show_orders
+            and (self.show_web_orders or self.show_whatsapp_orders)
+        )
+
+    @property
+    def has_active_web_orders(self):
+        return self.has_active_prices and self.can_use_orders and self.show_orders and self.show_web_orders
+
+    @property
+    def has_active_whatsapp_orders(self):
+        return (
+            self.has_active_prices
+            and self.can_use_orders
+            and self.show_orders
+            and self.show_whatsapp_orders
+            and bool(self.phone_whatsapp)
+        )
 
     @property
     def has_active_table_orders(self):
@@ -994,10 +1015,21 @@ class Order(models.Model):
         ('ready', 'Listo / Entregado'),
         ('cancelled', 'Cancelado'),
     ]
+    CHANNEL_CHOICES = [
+        ('web', 'Pedido Web (Cliente Registrado)'),
+        ('whatsapp', 'Pedido por WhatsApp'),
+        ('table', 'Mesa / Local'),
+    ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     short_code = models.CharField(max_length=12, default=generate_order_code, unique=True)
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='orders')
+    order_channel = models.CharField(max_length=20, choices=CHANNEL_CHOICES, default='web', verbose_name='Canal de Origen')
+    customer_user = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='web_orders', verbose_name='Usuario Cliente'
+    )
+    whatsapp_confirmed = models.BooleanField(default=False, verbose_name='Confirmado por WhatsApp / Pago Validado')
     waiter = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='waiter_orders', verbose_name='Garzón Responsable'

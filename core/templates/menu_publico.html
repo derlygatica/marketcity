@@ -327,6 +327,17 @@
         </div>
 
         {% if not auto_table_detected %}
+          {% if request.user.is_authenticated %}
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold">
+              ✓ Sesión iniciada: <strong>{{ request.user.get_full_name|default:request.user.username }}</strong> ({{ request.user.email|default:request.user.username }})
+            </div>
+          {% else %}
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
+              <p class="font-bold">👤 Estás pidiendo como invitado</p>
+              <p class="text-[11px]">Como invitado tu pedido se valida por <strong>WhatsApp</strong>. Si deseas hacer un <strong>Pedido Web directo</strong>, <a href="{% url 'explore_directory' %}" class="underline font-extrabold">inicia sesión o regístrate</a>.</p>
+            </div>
+          {% endif %}
+
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">Tu Nombre</label>
@@ -334,8 +345,10 @@
                      class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-600 mb-1">Tu WhatsApp (opcional)</label>
-              <input type="tel" x-model="customerPhone" placeholder="Ej: 912345678"
+              <label class="block text-xs font-bold text-slate-600 mb-1">
+                Tu Teléfono / WhatsApp {% if request.user.is_authenticated %}*{% else %}(opcional){% endif %}
+              </label>
+              <input type="tel" x-model="customerPhone" placeholder="Ej: +56 9 1234 5678"
                      class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
             </div>
           </div>
@@ -347,10 +360,38 @@
                  class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
         </div>
 
-        <button type="button" @click="submitOrder()" :disabled="submitting"
-                class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md transition">
-          <span x-text="submitting ? 'Generando orden...' : '{% if auto_table_detected and business.has_active_table_orders %}Enviar Pedido de Mesa{% else %}Enviar Pedido por WhatsApp{% endif %}'"></span>
-        </button>
+        {% if auto_table_detected and business.has_active_table_orders %}
+          <button type="button" @click="submitOrder('table')" :disabled="submitting"
+                  class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md transition">
+            <span x-text="submitting ? 'Generando orden...' : 'Enviar Pedido de Mesa'"></span>
+          </button>
+        {% elif request.user.is_authenticated %}
+          <div class="space-y-2">
+            {% if business.has_active_web_orders %}
+              <button type="button" @click="submitOrder('web')" :disabled="submitting"
+                      class="w-full py-3.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md transition">
+                <span x-text="submitting ? 'Generando orden...' : '🌐 Enviar Pedido Web'"></span>
+              </button>
+            {% endif %}
+            {% if business.has_active_whatsapp_orders %}
+              <button type="button" @click="submitOrder('whatsapp')" :disabled="submitting"
+                      class="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs shadow-sm transition">
+                <span x-text="submitting ? 'Generando orden...' : '💬 Enviar por WhatsApp'"></span>
+              </button>
+            {% endif %}
+          </div>
+        {% else %}
+          {% if business.has_active_whatsapp_orders %}
+            <button type="button" @click="submitOrder('whatsapp')" :disabled="submitting"
+                    class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm shadow-md transition">
+              <span x-text="submitting ? 'Generando orden...' : '💬 Enviar Pedido por WhatsApp'"></span>
+            </button>
+          {% else %}
+            <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold text-center">
+              Este local solo recibe Pedidos Web de usuarios registrados. Inicia sesión para continuar.
+            </div>
+          {% endif %}
+        {% endif %}
       </div>
     </div>
   {% endif %}
@@ -380,8 +421,8 @@
         deliveryAddress: '',
         paymentMethod: 'cash',
         paymentAmount: 0,
-        customerName: '',
-        customerPhone: '',
+        customerName: '{{ request.user.get_full_name|default:request.user.username|escapejs }}' ? '{% if request.user.is_authenticated %}{{ request.user.get_full_name|default:request.user.username|escapejs }}{% endif %}' : '',
+        customerPhone: '{% if request.user.is_authenticated and request.user.profile.phone %}{{ request.user.profile.phone|escapejs }}{% endif %}',
         notes: '',
         init() {
           if (window.__PRELOADED_PROMO__) {
@@ -430,7 +471,7 @@
         formatCLP(val) {
           return Number(val || 0).toLocaleString('es-CL');
         },
-        async submitOrder() {
+        async submitOrder(orderChannel = 'web') {
           if (this.items.length === 0 || this.submitting) return;
           this.submitting = true;
           const productItems = this.items.filter(i => typeof i.product_id === 'number');
@@ -439,6 +480,7 @@
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
+                order_channel: orderChannel,
                 items: productItems,
                 promotions: this.promotions,
                 delivery_type: this.deliveryType,
