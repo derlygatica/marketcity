@@ -335,13 +335,21 @@
           {% endfor %}
         </div>
 
-        <!-- Botón Flotante Fijo para Revisar y Enviar Comanda -->
-        <div x-show="viewMode === 'carta' && totalSelectedItems() > 0" x-cloak
-             class="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:right-6 sm:w-96 z-40">
-          <button type="button" @click="reviewOrderModal = true"
-                  class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl border-2 border-emerald-400 flex items-center justify-between gap-3 font-black text-sm transition">
+        <!-- Barra Flotante Fija: Volver a Categorías + Revisar y Enviar Comanda -->
+        <div x-show="viewMode === 'carta' && (selectedCategory || searchQuery.trim() || totalSelectedItems() > 0)" x-cloak
+             class="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:right-6 sm:w-[430px] z-40 flex items-center gap-2">
+          <button type="button"
+                  x-show="selectedCategory || searchQuery.trim()"
+                  @click="selectedCategory = ''; selectedSubcategory = 'all'; searchQuery = ''; window.scrollTo({ top: 0, behavior: 'smooth' })"
+                  class="py-3.5 px-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border-2 border-slate-700 font-black text-xs shrink-0 transition">
+            📂 Categorías
+          </button>
+          <button type="button"
+                  x-show="totalSelectedItems() > 0"
+                  @click="reviewOrderModal = true"
+                  class="flex-1 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl border-2 border-emerald-400 flex items-center justify-between gap-2 font-black text-sm transition">
             <span>🧾 Revisar y Enviar (<span x-text="totalSelectedItems()"></span>)</span>
-            <span class="px-2.5 py-1 rounded-xl bg-emerald-800 text-white text-xs">$<span x-text="formatCLP(totalSelectedAmount())"></span> →</span>
+            <span class="px-2 py-0.5 rounded-xl bg-emerald-800 text-white text-xs">$<span x-text="formatCLP(totalSelectedAmount())"></span> →</span>
           </button>
         </div>
 
@@ -891,24 +899,10 @@
           this.customTableInput = '';
         },
         toggleCircleQty(prodId, num) {
-          const prev = this.getQty(prodId);
-          const next = prev === num ? 0 : num;
-          this.quantities[prodId] = next;
-          if (next > prev) {
-            this.selectedCategory = '';
-            this.selectedSubcategory = 'all';
-            this.searchQuery = '';
-          }
+          this.quantities[prodId] = this.getQty(prodId) === num ? 0 : num;
         },
         stepQty(prodId, delta) {
-          const prev = this.getQty(prodId);
-          const next = Math.max(0, Math.min(50, prev + delta));
-          this.quantities[prodId] = next;
-          if (delta > 0 && next > prev) {
-            this.selectedCategory = '';
-            this.selectedSubcategory = 'all';
-            this.searchQuery = '';
-          }
+          this.quantities[prodId] = Math.max(0, Math.min(50, this.getQty(prodId) + delta));
         },
         adjustQtyInline(prodId, delta) {
           this.quantities[prodId] = Math.max(0, Math.min(50, this.getQty(prodId) + delta));
