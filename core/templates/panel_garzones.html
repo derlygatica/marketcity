@@ -536,13 +536,13 @@
     {% if is_owner_admin %}
     <!-- VISTA 4: ADMINISTRACIÓN DE PERSONAL (SOLO DUEÑO / ADMIN DEL LOCAL) -->
     <section x-show="viewMode === 'personal'" x-cloak class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4"
-             x-data="{ editUser: '', editName: '', editEmail: '', editRoles: ['waiter'] }">
+             x-data="{ isEditing: false, editUser: '', editName: '', editEmail: '', editRoles: ['waiter'] }">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
           <h2 class="text-sm font-black uppercase text-slate-800">👥 Administración de Personal ({{ business.name }})</h2>
           <p class="text-xs text-slate-500">El usuario es el RUT del trabajador. Si dejas la clave vacía, se genera y envía automáticamente a su correo.</p>
         </div>
-        <button type="button" x-show="editUser" @click="editUser=''; editName=''; editEmail=''; editRoles=['waiter']"
+        <button type="button" x-show="isEditing" @click="isEditing=false; editUser=''; editName=''; editEmail=''; editRoles=['waiter']"
                 class="text-xs font-bold text-sky-600 hover:underline">+ Nuevo Integrante</button>
       </div>
 
@@ -552,8 +552,8 @@
         <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
           <input type="text" name="first_name" x-model="editName" required placeholder="Nombre completo *" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
-          <input type="text" name="username" x-model="editUser" :readonly="!!editUser" required placeholder="RUT (ej: 12.345.678-5) *"
-                 :class="editUser ? 'bg-slate-200 text-slate-600' : 'bg-white'" class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="text" name="username" x-model="editUser" :readonly="isEditing" required placeholder="RUT (ej: 12.345.678-5) *"
+                 :class="isEditing ? 'bg-slate-200 text-slate-600 cursor-not-allowed' : 'bg-white'" class="px-3 py-2 rounded-xl border border-slate-300">
           <input type="email" name="email" x-model="editEmail" required placeholder="Correo electrónico *" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
           <input type="password" name="password" placeholder="Clave (vacío = auto por correo)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
         </div>
@@ -568,7 +568,7 @@
             {% endfor %}
           </div>
           <button type="submit" class="py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold shrink-0"
-                  x-text="editUser ? 'Guardar Cambios' : '+ Agregar Personal'"></button>
+                  x-text="isEditing ? 'Guardar Cambios' : '+ Agregar Personal'"></button>
         </div>
       </form>
 
@@ -588,7 +588,7 @@
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button"
-                      @click="editUser='{{ st.username|escapejs }}'; editName='{{ st.first_name|escapejs }}'; editEmail='{{ st.email|escapejs }}'; editRoles={{ st.roles_list|safe }};"
+                      @click="isEditing=true; editUser='{{ st.username|escapejs }}'; editName='{{ st.first_name|escapejs }}'; editEmail='{{ st.email|escapejs }}'; editRoles={{ st.roles_list|safe }};"
                       class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
                 ✏️ Editar
               </button>
