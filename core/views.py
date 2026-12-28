@@ -3038,16 +3038,28 @@ def save_business_staff(request):
         messages.error(request, "El módulo de personal y garzones no está habilitado para este comercio.")
         return redirect(next_url)
 
-    username = request.POST.get('username', '').strip()
+    username_raw = request.POST.get('username', '').strip()
     password = request.POST.get('password', '').strip()
     first_name = request.POST.get('first_name', '').strip()
     email_raw = request.POST.get('email', '').strip()
-    staff_role = request.POST.get('staff_role', 'waiter').strip()
-    if staff_role not in dict(BusinessStaff.STAFF_ROLE_CHOICES):
-        staff_role = 'waiter'
+    selected_roles = [
+        r.strip() for r in request.POST.getlist('staff_roles')
+        if r.strip() in dict(BusinessStaff.STAFF_ROLE_CHOICES)
+    ]
+    if not selected_roles:
+        fallback_role = request.POST.get('staff_role', 'waiter').strip()
+        selected_roles = [fallback_role if fallback_role in dict(BusinessStaff.STAFF_ROLE_CHOICES) else 'waiter']
+    staff_role = selected_roles[0]
+    extra_roles = ','.join(selected_roles[1:])
 
-    if not username:
-        messages.error(request, "Debes ingresar un nombre de usuario para el personal.")
+    if not first_name:
+        messages.error(request, "Debes ingresar el nombre completo del integrante.")
+        return redirect(next_url)
+
+    try:
+        username = validate_chilean_rut(username_raw)
+    except ValidationError as exc:
+        messages.error(request, f"RUT de usuario inválido: {exc.message}")
         return redirect(next_url)
 
     try:
@@ -3058,23 +3070,50 @@ def save_business_staff(request):
 
     existing_staff = BusinessStaff.objects.filter(business=business, username__iexact=username).first()
     if existing_staff is None:
-        if len(password) < 4:
-            messages.error(request, "Ingresa una contraseña de al menos 4 caracteres para el nuevo integrante.")
+        generated_pw = False
+        if not password:
+            password = secrets.token_urlsafe(6)[:8]
+            generated_pw = True
+        elif len(password) < 4:
+            messages.error(request, "La contraseña debe tener al menos 4 caracteres (o déjala vacía para generarla automáticamente).")
             return redirect(next_url)
-        BusinessStaff.objects.create(
+
+        staff_obj = BusinessStaff.objects.create(
             business=business,
             username=username,
             password_hash=make_password(password),
             first_name=first_name,
             email=normalized_email,
             staff_role=staff_role,
+            extra_roles=extra_roles,
             is_active=True,
         )
-        messages.success(request, f"👤 Personal '{username}' creado de forma aislada en {business.name}.")
+        login_url = request.build_absolute_uri(reverse('staff_login', args=[business.slug]))
+        try:
+            send_mail(
+                subject=f"Acceso de personal en '{business.name}' · Market City App",
+                message=(
+                    f"Hola {first_name},\n\n"
+                    f"Fuiste registrado/a en el equipo de '{business.name}' con el rol: {staff_obj.roles_labels_display}.\n\n"
+                    f"Tus credenciales de acceso son:\n"
+                    f"- Usuario (RUT): {username}\n"
+                    f"- Contraseña temporal: {password}\n"
+                    f"- Enlace de ingreso: {login_url}\n\n"
+                    f"Guarda este correo para iniciar tu turno."
+                ),
+                from_email=None,
+                recipient_list=[normalized_email],
+                fail_silently=True,
+            )
+        except Exception:
+            pass
+        pw_note = " (clave generada y enviada a su correo)" if generated_pw else " (credenciales enviadas a su correo)"
+        messages.success(request, f"👤 Personal '{first_name}' ({username}) creado{pw_note}.")
     else:
         existing_staff.first_name = first_name or existing_staff.first_name
         existing_staff.email = normalized_email
         existing_staff.staff_role = staff_role
+        existing_staff.extra_roles = extra_roles
         existing_staff.is_active = True
         if password:
             if len(password) < 4:
@@ -3082,7 +3121,7 @@ def save_business_staff(request):
                 return redirect(next_url)
             existing_staff.password_hash = make_password(password)
         existing_staff.save()
-        messages.success(request, f"👤 Datos de personal '{existing_staff.username}' actualizados en {business.name}.")
+        messages.success(request, f"👤 Datos de personal '{existing_staff.first_name}' ({existing_staff.username}) actualizados.")
 
     return redirect(next_url)
 
@@ -3245,12 +3284,12 @@ def staff_login_view(request, slug):
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
         password = request.POST.get('password', '').strip()
+        norm_rut_user = normalize_rut(username)
 
         staff = BusinessStaff.objects.filter(
             business=business,
-            username__iexact=username,
             is_active=True,
-        ).first()
+        ).filter(Q(username__iexact=username) | Q(username__iexact=norm_rut_user)).first()
 
         if not staff or not staff.password_hash or not check_password(password, staff.password_hash):
             messages.error(request, "Usuario o contraseña incorrectos para este comercio.")
@@ -3452,6 +3491,69 @@ def waiter_dashboard(request, slug):
     )
     staff_members = business.staff_members.order_by('-is_active', 'username') if is_owner_admin else []
 
+    admin_live_stats = None
+    if is_owner_admin:
+        active_staff_tokens = list(
+            TurnLoginToken.objects.filter(
+                staff__business=business,
+                is_active=True,
+                revoked_at__isnull=True,
+                verified_at__isnull=False,
+                expires_at__gt=timezone.now(),
+            ).select_related('staff').order_by('-verified_at')
+        )
+        seen_staff_ids = set()
+        active_working_staff = []
+        for tok in active_staff_tokens:
+            if tok.staff_id and tok.staff_id not in seen_staff_ids:
+                seen_staff_ids.add(tok.staff_id)
+                active_working_staff.append({
+                    'name': tok.staff.first_name or tok.staff.username,
+                    'username': tok.staff.username,
+                    'role': tok.staff.get_staff_role_display(),
+                    'since': timezone.localtime(tok.verified_at),
+                })
+
+        today_paid = business.orders.filter(
+            created_at__date=now_local.date(),
+            is_paid=True,
+        ).exclude(status='cancelled')
+        channel_stats = {
+            'web': {'count': 0, 'sales': 0},
+            'whatsapp': {'count': 0, 'sales': 0},
+            'table': {'count': 0, 'sales': 0},
+        }
+        for row in today_paid.values('order_channel').annotate(c=Count('id'), s=Sum('total_amount')):
+            ch = row['order_channel'] or 'web'
+            if ch in channel_stats:
+                channel_stats[ch] = {'count': row['c'] or 0, 'sales': row['s'] or 0}
+
+        closed_dine_in = business.orders.filter(
+            created_at__date=now_local.date(),
+            delivery_type='dine_in',
+            delivered_at__isnull=False,
+        ).exclude(status='cancelled')
+        durations_mins = [
+            max(1, int((o.delivered_at - o.created_at).total_seconds() // 60))
+            for o in closed_dine_in
+            if o.delivered_at and o.created_at and o.delivered_at >= o.created_at
+        ]
+        avg_dining_mins = round(sum(durations_mins) / len(durations_mins)) if durations_mins else None
+
+        out_of_stock_products = list(
+            business.products.filter(is_available=False).order_by('name').values_list('name', flat=True)[:25]
+        )
+
+        admin_live_stats = {
+            'active_working_staff': active_working_staff,
+            'channel_stats': channel_stats,
+            'out_of_stock_products': out_of_stock_products,
+            'out_of_stock_count': business.products.filter(is_available=False).count(),
+            'available_tables_count': max(0, len(all_tables) - len(occupied_tables)),
+            'occupied_tables_count': len(occupied_tables),
+            'avg_dining_mins': avg_dining_mins,
+        }
+
     return render(request, 'panel_garzones.html', {
         'business': business,
         'categories': categories,
@@ -3463,6 +3565,7 @@ def waiter_dashboard(request, slug):
         'all_tables': all_tables,
         'staff_link': staff,
         'is_owner_admin': is_owner_admin,
+        'admin_live_stats': admin_live_stats,
         'staff_members': staff_members,
         'staff_roles': BusinessStaff.STAFF_ROLE_CHOICES,
         'initial_vista': request.GET.get('vista', 'mesas'),

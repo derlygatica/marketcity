@@ -79,6 +79,50 @@
       </div>
     {% endif %}
 
+    {% if is_owner_admin and admin_live_stats %}
+      <section class="bg-slate-900 text-white rounded-3xl p-4 sm:p-5 shadow-md space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[11px] font-black uppercase tracking-wider text-cyan-400">📊 Monitor en Vivo del Local (Solo Admin)</span>
+          <span class="text-[11px] text-slate-300">
+            🪑 Mesas disponibles: <strong class="text-emerald-400">{{ admin_live_stats.available_tables_count }}</strong> ·
+            Ocupadas: <strong class="text-rose-400">{{ admin_live_stats.occupied_tables_count }}</strong> ·
+            ⏱️ Promedio en mesa: <strong class="text-amber-300">{% if admin_live_stats.avg_dining_mins %}{{ admin_live_stats.avg_dining_mins }} min{% else %}Sin cierres hoy{% endif %}</strong>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-1">
+            <p class="text-[10px] font-black uppercase text-slate-400">Ventas Hoy por Canal</p>
+            <p>🪑 Mesa: <strong>${{ admin_live_stats.channel_stats.table.sales }}</strong> ({{ admin_live_stats.channel_stats.table.count }})</p>
+            <p>🌐 Web: <strong>${{ admin_live_stats.channel_stats.web.sales }}</strong> ({{ admin_live_stats.channel_stats.web.count }})</p>
+            <p>💬 WhatsApp: <strong>${{ admin_live_stats.channel_stats.whatsapp.sales }}</strong> ({{ admin_live_stats.channel_stats.whatsapp.count }})</p>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-1">
+            <p class="text-[10px] font-black uppercase text-slate-400">
+              🟢 Trabajando Ahora ({{ admin_live_stats.active_working_staff|length }})
+            </p>
+            {% for ws in admin_live_stats.active_working_staff %}
+              <p class="truncate">• <strong>{{ ws.name }}</strong> <span class="text-slate-400">({{ ws.role }} · {{ ws.since|time:"H:i" }})</span></p>
+            {% empty %}
+              <p class="text-slate-400">Sin garzones con turno iniciado.</p>
+            {% endfor %}
+          </div>
+
+          <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-1">
+            <p class="text-[10px] font-black uppercase text-slate-400">
+              ⚠️ Productos Agotados ({{ admin_live_stats.out_of_stock_count }})
+            </p>
+            {% if admin_live_stats.out_of_stock_products %}
+              <p class="text-rose-300 line-clamp-3">{{ admin_live_stats.out_of_stock_products|join:", " }}</p>
+            {% else %}
+              <p class="text-emerald-400 font-bold">✓ Toda la carta con stock.</p>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+    {% endif %}
+
     <!-- Navegación Táctil Principal -->
     <div class="grid grid-cols-2 {% if is_owner_admin %}sm:grid-cols-4{% else %}sm:grid-cols-3{% endif %} gap-3">
       <button type="button" @click="exitAppendMode(); viewMode = 'mesas'"
@@ -113,9 +157,10 @@
     <section x-show="viewMode === 'mesas'" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-black uppercase text-slate-700">🪑 Selecciona o Agrega una Mesa</h2>
+          <h2 class="text-sm font-black uppercase text-slate-700">🪑 Selecciona {% if is_owner_admin %}o Agrega {% endif %}una Mesa</h2>
           <p class="text-xs text-slate-500">Mesa libre → abre la carta. Mesa ocupada → abre directo su detalle en Mis Mesas.</p>
         </div>
+        {% if is_owner_admin %}
         <div class="flex gap-2">
           <input type="text" x-model="customTableInput" placeholder="Nueva mesa (ej: Terraza 2)"
                  class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
@@ -124,6 +169,7 @@
             + Agregar Mesa
           </button>
         </div>
+        {% endif %}
       </div>
 
       <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
@@ -490,32 +536,40 @@
     {% if is_owner_admin %}
     <!-- VISTA 4: ADMINISTRACIÓN DE PERSONAL (SOLO DUEÑO / ADMIN DEL LOCAL) -->
     <section x-show="viewMode === 'personal'" x-cloak class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4"
-             x-data="{ editUser: '', editName: '', editEmail: '', editRole: 'waiter' }">
+             x-data="{ editUser: '', editName: '', editEmail: '', editRoles: ['waiter'] }">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
           <h2 class="text-sm font-black uppercase text-slate-800">👥 Administración de Personal ({{ business.name }})</h2>
-          <p class="text-xs text-slate-500">Registra, edita, asigna roles, da de baja o elimina personal aislado para este local.</p>
+          <p class="text-xs text-slate-500">El usuario es el RUT del trabajador. Si dejas la clave vacía, se genera y envía automáticamente a su correo.</p>
         </div>
-        <button type="button" x-show="editUser" @click="editUser=''; editName=''; editEmail=''; editRole='waiter'"
+        <button type="button" x-show="editUser" @click="editUser=''; editName=''; editEmail=''; editRoles=['waiter']"
                 class="text-xs font-bold text-sky-600 hover:underline">+ Nuevo Integrante</button>
       </div>
 
-      <form method="post" action="{% url 'save_business_staff' %}" class="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3">
+      <form method="post" action="{% url 'save_business_staff' %}" class="space-y-3 text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
         {% csrf_token %}
         <input type="hidden" name="business_id" value="{{ business.id }}">
         <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
-        <input type="text" name="first_name" x-model="editName" placeholder="Nombre" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
-        <input type="text" name="username" x-model="editUser" :readonly="!!editUser" required placeholder="Usuario (único en local)"
-               :class="editUser ? 'bg-slate-200 text-slate-600' : 'bg-white'" class="px-3 py-2 rounded-xl border border-slate-300">
-        <input type="email" name="email" x-model="editEmail" required placeholder="Correo (token turno)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
-        <select name="staff_role" x-model="editRole" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-          {% for r_val, r_lbl in staff_roles %}
-            <option value="{{ r_val }}">{{ r_lbl }}</option>
-          {% endfor %}
-        </select>
-        <input type="password" name="password" placeholder="Clave (mín 4 / opcional al editar)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
-        <button type="submit" class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold"
-                x-text="editUser ? 'Guardar Cambios' : '+ Agregar Personal'"></button>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <input type="text" name="first_name" x-model="editName" required placeholder="Nombre completo *" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          <input type="text" name="username" x-model="editUser" :readonly="!!editUser" required placeholder="RUT (ej: 12.345.678-5) *"
+                 :class="editUser ? 'bg-slate-200 text-slate-600' : 'bg-white'" class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="email" name="email" x-model="editEmail" required placeholder="Correo electrónico *" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          <input type="password" name="password" placeholder="Clave (vacío = auto por correo)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="font-bold text-slate-700">Roles:</span>
+            {% for r_val, r_lbl in staff_roles %}
+              <label class="inline-flex items-center gap-1.5 font-semibold text-slate-800 cursor-pointer">
+                <input type="checkbox" name="staff_roles" value="{{ r_val }}" x-model="editRoles">
+                <span>{{ r_lbl }}</span>
+              </label>
+            {% endfor %}
+          </div>
+          <button type="submit" class="py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold shrink-0"
+                  x-text="editUser ? 'Guardar Cambios' : '+ Agregar Personal'"></button>
+        </div>
       </form>
 
       <div class="divide-y divide-slate-100 text-xs">
@@ -524,8 +578,8 @@
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <strong class="text-slate-900">{{ st.first_name|default:st.username }}</strong>
-                <span class="text-slate-500">@{{ st.username }}</span>
-                <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-extrabold">{{ st.get_staff_role_display }}</span>
+                <span class="text-slate-500">RUT: {{ st.username }}</span>
+                <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-extrabold">{{ st.roles_labels_display }}</span>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold {% if st.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
                   {% if st.is_active %}Activo{% else %}De baja{% endif %}
                 </span>
@@ -534,7 +588,7 @@
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button"
-                      @click="editUser='{{ st.username|escapejs }}'; editName='{{ st.first_name|escapejs }}'; editEmail='{{ st.email|escapejs }}'; editRole='{{ st.staff_role|escapejs }}'"
+                      @click="editUser='{{ st.username|escapejs }}'; editName='{{ st.first_name|escapejs }}'; editEmail='{{ st.email|escapejs }}'; editRoles={{ st.roles_list|safe }};"
                       class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
                 ✏️ Editar
               </button>

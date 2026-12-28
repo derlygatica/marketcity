@@ -793,7 +793,8 @@ class BusinessStaff(models.Model):
     password_hash = models.CharField(max_length=255, blank=True, default='', verbose_name='Hash de Contraseña')
     first_name = models.CharField(max_length=120, blank=True, default='', verbose_name='Nombre')
     email = models.EmailField(blank=True, default='', verbose_name='Correo para Token de Turno')
-    staff_role = models.CharField(max_length=20, choices=STAFF_ROLE_CHOICES, default='waiter', verbose_name='Rol en Local')
+    staff_role = models.CharField(max_length=20, choices=STAFF_ROLE_CHOICES, default='waiter', verbose_name='Rol Principal')
+    extra_roles = models.CharField(max_length=120, blank=True, default='', verbose_name='Roles adicionales')
     is_active = models.BooleanField(default=True, verbose_name='Activo')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -802,6 +803,20 @@ class BusinessStaff(models.Model):
         verbose_name_plural = 'Personal / Garzones del Local'
         unique_together = ('business', 'username')
         ordering = ['business__name', 'username']
+
+    @property
+    def roles_list(self):
+        codes = [self.staff_role] if self.staff_role else []
+        for r in (self.extra_roles or '').split(','):
+            r = r.strip()
+            if r and r not in codes:
+                codes.append(r)
+        return codes
+
+    @property
+    def roles_labels_display(self):
+        labels_map = dict(self.STAFF_ROLE_CHOICES)
+        return ' + '.join(labels_map.get(r, r) for r in self.roles_list) or self.get_staff_role_display()
 
     def __str__(self):
         label = self.username or (self.user.username if self.user else 'Sin usuario')
