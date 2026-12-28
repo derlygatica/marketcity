@@ -1123,6 +1123,11 @@ class Order(models.Model):
         BusinessStaff, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='staff_orders', verbose_name='Personal / Garzón (Aislado)'
     )
+    initial_waiter_staff = models.ForeignKey(
+        BusinessStaff, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='initiated_orders', verbose_name='Garzón que inició la mesa'
+    )
+    handover_notes = models.TextField(blank=True, default='', verbose_name='Historial de relevo de garzón')
     customer = models.ForeignKey(CustomerProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
 
     customer_name = models.CharField(max_length=120, blank=True)

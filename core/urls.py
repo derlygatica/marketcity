@@ -63,6 +63,7 @@ urlpatterns = [
     path('t/<slug:slug>/garzones/login/enlace/<str:link_token>/', views.staff_verify_link, name='staff_verify_link'),
     path('t/<slug:slug>/garzones/logout/', views.staff_logout, name='staff_logout'),
     path('t/<slug:slug>/garzones/', views.waiter_dashboard, name='waiter_dashboard'),
+    path('t/<slug:slug>/garzones/mesa/relevar/', views.waiter_takeover_table, name='waiter_takeover_table'),
     path('t/<slug:slug>/garzones/pedido/crear/', views.waiter_create_order, name='waiter_create_order'),
     path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/editar/', views.waiter_edit_order, name='waiter_edit_order'),
     path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/estado/', views.waiter_update_order_status, name='waiter_update_order_status'),

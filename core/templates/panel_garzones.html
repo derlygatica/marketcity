@@ -69,7 +69,7 @@
     {% endif %}
 
     <!-- Navegación Táctil Principal -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+    <div class="grid grid-cols-2 {% if is_owner_admin %}sm:grid-cols-4{% else %}sm:grid-cols-3{% endif %} gap-3">
       <button type="button" @click="exitAppendMode(); viewMode = 'mesas'"
               :class="viewMode === 'mesas' ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
               class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
@@ -84,10 +84,18 @@
       </button>
       <button type="button" @click="exitAppendMode(); viewMode = 'mis_pedidos'"
               :class="viewMode === 'mis_pedidos' ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-              class="col-span-2 sm:col-span-1 py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
+              class="{% if not is_owner_admin %}col-span-2 sm:col-span-1 {% endif %}py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
         <span class="text-xl">🧾</span>
         <span>Mis Mesas ({{ my_orders|length }})</span>
       </button>
+      {% if is_owner_admin %}
+        <button type="button" @click="exitAppendMode(); viewMode = 'personal'"
+                :class="viewMode === 'personal' ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
+                class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
+          <span class="text-xl">👥</span>
+          <span>Personal ({{ staff_members|length }})</span>
+        </button>
+      {% endif %}
     </div>
 
     <!-- VISTA 1: MESAS (SOLO NÚMEROS + ESTADO OCUPADA) -->
@@ -116,7 +124,9 @@
                     : (selectedTable === '{{ tbl|escapejs }}' ? 'bg-sky-600 text-white border-sky-600 shadow' : 'bg-slate-50 hover:bg-sky-50 text-slate-900 border-slate-200')"
                   class="py-4 px-3 rounded-2xl border-2 font-black text-sm text-center transition flex flex-col items-center gap-0.5">
             <span>Mesa {{ tbl }}</span>
-            <span x-show="isOccupied('{{ tbl|escapejs }}')" class="text-[10px] font-extrabold text-rose-700">Ocupada · Ver</span>
+            <span x-show="isOccupied('{{ tbl|escapejs }}')"
+                  x-text="tableInfo('{{ tbl|escapejs }}') ? ('Ocupada · ' + tableInfo('{{ tbl|escapejs }}').waiter_name) : 'Ocupada'"
+                  class="text-[10px] font-extrabold text-rose-700 truncate max-w-full"></span>
           </button>
         {% endfor %}
         <template x-for="extraTbl in extraTables" :key="extraTbl">
@@ -127,7 +137,9 @@
                     : (selectedTable === extraTbl ? 'bg-sky-600 text-white border-sky-600 shadow' : 'bg-emerald-50 text-emerald-950 border-emerald-300')"
                   class="py-4 px-3 rounded-2xl border-2 font-black text-sm text-center transition flex flex-col items-center gap-0.5">
             <span>Mesa <span x-text="extraTbl"></span></span>
-            <span x-show="isOccupied(extraTbl)" class="text-[10px] font-extrabold text-rose-700">Ocupada · Ver</span>
+            <span x-show="isOccupied(extraTbl)"
+                  x-text="tableInfo(extraTbl) ? ('Ocupada · ' + tableInfo(extraTbl).waiter_name) : 'Ocupada'"
+                  class="text-[10px] font-extrabold text-rose-700 truncate max-w-full"></span>
           </button>
         </template>
       </div>
@@ -367,6 +379,15 @@
                 <span class="ml-2 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-extrabold"
                       data-prep-timer="{{ order.preparing_started_at|default:order.created_at|date:'c' }}">⏱️ En preparación...</span>
               {% endif %}
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                {% if order.initial_waiter_staff %}
+                  Iniciada por: <strong>{{ order.initial_waiter_staff.first_name|default:order.initial_waiter_staff.username }}</strong> ·
+                {% endif %}
+                Atiende: <strong>{% if order.waiter_staff %}{{ order.waiter_staff.first_name|default:order.waiter_staff.username }}{% elif order.waiter %}{{ order.waiter.first_name|default:order.waiter.username }}{% else %}Autoservicio{% endif %}</strong>
+              </p>
+              {% if order.handover_notes %}
+                <p class="text-[10px] text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg px-2 py-1 mt-1 whitespace-pre-line">{{ order.handover_notes }}</p>
+              {% endif %}
             </div>
             <button type="button" @click="expandedOrderId = ''" class="text-xs font-bold text-slate-400 hover:text-slate-700">Cerrar ✕</button>
           </div>
@@ -455,7 +476,113 @@
       {% endfor %}
     </section>
 
+    {% if is_owner_admin %}
+    <!-- VISTA 4: ADMINISTRACIÓN DE PERSONAL (SOLO DUEÑO / ADMIN DEL LOCAL) -->
+    <section x-show="viewMode === 'personal'" x-cloak class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4"
+             x-data="{ editUser: '', editName: '', editEmail: '', editRole: 'waiter' }">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-sm font-black uppercase text-slate-800">👥 Administración de Personal ({{ business.name }})</h2>
+          <p class="text-xs text-slate-500">Registra, edita, asigna roles, da de baja o elimina personal aislado para este local.</p>
+        </div>
+        <button type="button" x-show="editUser" @click="editUser=''; editName=''; editEmail=''; editRole='waiter'"
+                class="text-xs font-bold text-sky-600 hover:underline">+ Nuevo Integrante</button>
+      </div>
+
+      <form method="post" action="{% url 'save_business_staff' %}" class="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3">
+        {% csrf_token %}
+        <input type="hidden" name="business_id" value="{{ business.id }}">
+        <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
+        <input type="text" name="first_name" x-model="editName" placeholder="Nombre" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+        <input type="text" name="username" x-model="editUser" :readonly="!!editUser" required placeholder="Usuario (único en local)"
+               :class="editUser ? 'bg-slate-200 text-slate-600' : 'bg-white'" class="px-3 py-2 rounded-xl border border-slate-300">
+        <input type="email" name="email" x-model="editEmail" required placeholder="Correo (token turno)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+        <select name="staff_role" x-model="editRole" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+          {% for r_val, r_lbl in staff_roles %}
+            <option value="{{ r_val }}">{{ r_lbl }}</option>
+          {% endfor %}
+        </select>
+        <input type="password" name="password" placeholder="Clave (mín 4 / opcional al editar)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+        <button type="submit" class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold"
+                x-text="editUser ? 'Guardar Cambios' : '+ Agregar Personal'"></button>
+      </form>
+
+      <div class="divide-y divide-slate-100 text-xs">
+        {% for st in staff_members %}
+          <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <strong class="text-slate-900">{{ st.first_name|default:st.username }}</strong>
+                <span class="text-slate-500">@{{ st.username }}</span>
+                <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-extrabold">{{ st.get_staff_role_display }}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold {% if st.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+                  {% if st.is_active %}Activo{% else %}De baja{% endif %}
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-500 truncate">{{ st.email }}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button"
+                      @click="editUser='{{ st.username|escapejs }}'; editName='{{ st.first_name|escapejs }}'; editEmail='{{ st.email|escapejs }}'; editRole='{{ st.staff_role|escapejs }}'"
+                      class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
+                ✏️ Editar
+              </button>
+              <form method="post" action="{% url 'toggle_business_staff' st.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ business.id }}">
+                <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
+                <button type="submit" class="px-2.5 py-1.5 rounded-lg font-bold {% if st.is_active %}bg-amber-100 text-amber-900{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                  {% if st.is_active %}Dar de baja{% else %}Dar de alta{% endif %}
+                </button>
+              </form>
+              <form method="post" action="{% url 'delete_business_staff' st.id %}"
+                    onsubmit="return confirm('¿Eliminar definitivamente a @{{ st.username|escapejs }}?');">
+                {% csrf_token %}
+                <input type="hidden" name="business_id" value="{{ business.id }}">
+                <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
+                <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-800 font-bold">✕</button>
+              </form>
+            </div>
+          </div>
+        {% empty %}
+          <p class="py-4 text-center text-slate-400">Aún no hay personal registrado en este local.</p>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
   </main>
+
+  <!-- MODAL DE RELEVO / TOMA DE RESPONSABILIDAD DE MESA -->
+  <div x-show="takeoverModal.open" x-cloak
+       class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 text-xs"
+         @click.outside="takeoverModal.open = false">
+      <div class="space-y-1">
+        <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase">⚠️ Mesa en Atención</span>
+        <h3 class="text-base font-black text-slate-900" x-text="'Mesa ' + takeoverModal.table + ' (' + takeoverModal.shortCode + ')'"></h3>
+        <p class="text-slate-600">
+          Esta mesa ya está siendo atendida por <strong class="text-slate-900" x-text="takeoverModal.waiterName"></strong>.
+        </p>
+        <p class="text-slate-600">
+          Si el garzón anterior no puede continuar, ¿aceptas asumir la responsabilidad de continuar y cerrar este pedido? Quedará registrado quién inició y quién terminó la mesa.
+        </p>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" @click="takeoverModal.open = false"
+                class="flex-1 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-700">
+          Cancelar
+        </button>
+        <form method="post" action="{% url 'waiter_takeover_table' business.slug %}" class="flex-1">
+          {% csrf_token %}
+          <input type="hidden" name="order_id" :value="takeoverModal.orderId">
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black">
+            ✓ Acepto tomar la mesa
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
 
   {% include 'partials/site_footer.html' %}
 
@@ -509,9 +636,11 @@
     function waiterPosApp() {
       const params = new URLSearchParams(window.location.search);
       const focusOrder = params.get('focus_order') || '';
+      const initialVista = params.get('vista') || '{{ initial_vista|default:"mesas"|escapejs }}';
       return {
-        viewMode: focusOrder ? 'mis_pedidos' : 'mesas',
+        viewMode: focusOrder ? 'mis_pedidos' : initialVista,
         expandedOrderId: focusOrder,
+        takeoverModal: { open: false, table: '', orderId: '', shortCode: '', waiterName: '' },
         selectedTable: '',
         customTableInput: '',
         extraTables: [],
@@ -527,10 +656,23 @@
         isOccupied(tbl) {
           return Object.prototype.hasOwnProperty.call(this.occupiedTables, String(tbl));
         },
+        tableInfo(tbl) {
+          return this.occupiedTables[String(tbl)] || null;
+        },
         handleTableClick(tbl) {
           const key = String(tbl);
           if (this.isOccupied(key)) {
             const info = this.occupiedTables[key];
+            if (!info.is_mine) {
+              this.takeoverModal = {
+                open: true,
+                table: key,
+                orderId: info.order_id,
+                shortCode: info.short_code,
+                waiterName: info.waiter_name,
+              };
+              return;
+            }
             this.exitAppendMode();
             this.expandedOrderId = info.order_id;
             this.viewMode = 'mis_pedidos';

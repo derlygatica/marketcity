@@ -3021,17 +3021,22 @@ def printable_qr_view(request):
 @login_required
 @require_POST
 def save_business_staff(request):
-    business, _ = _get_owner_business(request)
+    user_businesses = _get_user_businesses(request.user)
+    biz_id = request.POST.get('business_id', '').strip()
+    business = user_businesses.filter(pk=biz_id).first() if biz_id else None
+    if not business:
+        business, _ = _get_owner_business(request)
+    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
     if not business:
         return redirect('owner_dashboard')
 
     if not _is_isolated_staff_auth_enabled(business=business):
         messages.error(request, "El módulo de personal y garzones aislados está pausado para este comercio.")
-        return redirect('/panel/?tab=mas')
+        return redirect(next_url)
 
     if not business.can_use_waiter_panel:
         messages.error(request, "El módulo de personal y garzones no está habilitado para este comercio.")
-        return redirect('/panel/?tab=mas')
+        return redirect(next_url)
 
     username = request.POST.get('username', '').strip()
     password = request.POST.get('password', '').strip()
@@ -3043,19 +3048,19 @@ def save_business_staff(request):
 
     if not username:
         messages.error(request, "Debes ingresar un nombre de usuario para el personal.")
-        return redirect('/panel/?tab=mas')
+        return redirect(next_url)
 
     try:
         normalized_email = validate_valid_email(email_raw)
     except ValidationError as exc:
         messages.error(request, exc.message)
-        return redirect('/panel/?tab=mas')
+        return redirect(next_url)
 
     existing_staff = BusinessStaff.objects.filter(business=business, username__iexact=username).first()
     if existing_staff is None:
         if len(password) < 4:
             messages.error(request, "Ingresa una contraseña de al menos 4 caracteres para el nuevo integrante.")
-            return redirect('/panel/?tab=mas')
+            return redirect(next_url)
         BusinessStaff.objects.create(
             business=business,
             username=username,
@@ -3074,33 +3079,43 @@ def save_business_staff(request):
         if password:
             if len(password) < 4:
                 messages.error(request, "Si cambias la contraseña, debe tener al menos 4 caracteres.")
-                return redirect('/panel/?tab=mas')
+                return redirect(next_url)
             existing_staff.password_hash = make_password(password)
         existing_staff.save()
         messages.success(request, f"👤 Datos de personal '{existing_staff.username}' actualizados en {business.name}.")
 
-    return redirect('/panel/?tab=mas')
+    return redirect(next_url)
 
 
 @login_required
 @require_POST
 def toggle_business_staff(request, staff_id):
-    business, _ = _get_owner_business(request)
+    user_businesses = _get_user_businesses(request.user)
+    biz_id = request.POST.get('business_id', '').strip()
+    business = user_businesses.filter(pk=biz_id).first() if biz_id else None
+    if not business:
+        business, _ = _get_owner_business(request)
+    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
     if business:
         staff = get_object_or_404(BusinessStaff, pk=staff_id, business=business)
         staff.is_active = not staff.is_active
         staff.save(update_fields=['is_active'])
-    return redirect('/panel/?tab=mas')
+    return redirect(next_url)
 
 
 @login_required
 @require_POST
 def delete_business_staff(request, staff_id):
-    business, _ = _get_owner_business(request)
+    user_businesses = _get_user_businesses(request.user)
+    biz_id = request.POST.get('business_id', '').strip()
+    business = user_businesses.filter(pk=biz_id).first() if biz_id else None
+    if not business:
+        business, _ = _get_owner_business(request)
+    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
     if business:
         BusinessStaff.objects.filter(pk=staff_id, business=business).delete()
         messages.info(request, "Acceso de personal eliminado del local.")
-    return redirect('/panel/?tab=mas')
+    return redirect(next_url)
 
 
 # ==============================================================================
@@ -3387,6 +3402,10 @@ def waiter_dashboard(request, slug):
                 'short_code': ord_obj.short_code,
                 'waiter_id': ord_obj.waiter_staff_id or ord_obj.waiter_id,
                 'waiter_name': w_name,
+                'is_mine': bool(
+                    (staff is not None and ord_obj.waiter_staff_id == staff.id)
+                    or (staff is None and request.user.is_authenticated and (request.user.is_superuser or business.owner_id == request.user.id))
+                ),
                 'total': ord_obj.total_amount,
             }
 
@@ -3428,6 +3447,11 @@ def waiter_dashboard(request, slug):
         if tok and tok.verified_at:
             shift_started_at = timezone.localtime(tok.verified_at)
 
+    is_owner_admin = bool(
+        staff is None and request.user.is_authenticated and (request.user.is_superuser or business.owner_id == request.user.id)
+    )
+    staff_members = business.staff_members.order_by('-is_active', 'username') if is_owner_admin else []
+
     return render(request, 'panel_garzones.html', {
         'business': business,
         'categories': categories,
@@ -3438,10 +3462,50 @@ def waiter_dashboard(request, slug):
         'waiter_day_summary': waiter_day_summary,
         'all_tables': all_tables,
         'staff_link': staff,
+        'is_owner_admin': is_owner_admin,
+        'staff_members': staff_members,
+        'staff_roles': BusinessStaff.STAFF_ROLE_CHOICES,
+        'initial_vista': request.GET.get('vista', 'mesas'),
         'waiter_display_name': _get_waiter_display_name(request, staff),
         'shift_started_at': shift_started_at,
         'now_local': now_local,
     })
+
+
+@staff_or_owner_required
+@require_POST
+def waiter_takeover_table(request, slug):
+    business = request.staff_business
+    staff = request.active_staff
+    order_id = request.POST.get('order_id', '').strip()
+    order = get_object_or_404(Order, pk=order_id, business=business, table_closed=False, is_paid=False)
+
+    if order.waiter_staff:
+        prev_name = order.waiter_staff.first_name or order.waiter_staff.username
+        if order.initial_waiter_staff is None:
+            order.initial_waiter_staff = order.waiter_staff
+    elif order.waiter:
+        prev_name = order.waiter.first_name or order.waiter.username
+    else:
+        prev_name = 'Autoservicio'
+
+    new_name = _get_waiter_display_name(request, staff)
+    now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
+    entry = f"[{now_str}] Relevo: {new_name} tomó la mesa desde {prev_name}."
+    order.handover_notes = f"{order.handover_notes}\n{entry}".strip() if order.handover_notes else entry
+
+    if staff is not None:
+        order.waiter_staff = staff
+    elif request.user.is_authenticated:
+        order.waiter = request.user
+        order.waiter_staff = None
+
+    order.save(update_fields=['waiter', 'waiter_staff', 'initial_waiter_staff', 'handover_notes'])
+    messages.success(
+        request,
+        f"🔄 Tomaste la responsabilidad de la Mesa {order.table_number} ({order.short_code}), iniciada por {prev_name}."
+    )
+    return redirect('waiter_dashboard', slug=business.slug)
 
 
 @staff_or_owner_required
@@ -3479,6 +3543,7 @@ def waiter_create_order(request, slug):
         business=business,
         waiter=request.user if (staff is None and request.user.is_authenticated) else None,
         waiter_staff=staff,
+        initial_waiter_staff=staff,
         customer_name=f"Mesa {table_number} (Garzón: {waiter_label})",
         delivery_type='dine_in',
         table_number=table_number,
