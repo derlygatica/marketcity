@@ -1408,16 +1408,29 @@
     </nav>
   {% endif %}
 
-  <!-- Modal Registrar Nuevo Local desde Cuenta Existente -->
+  <!-- Modal Registrar Nuevo Local desde Cuenta Existente (2 Pasos) -->
   <div x-show="showAddBusinessModal" x-cloak
        class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
+    <div class="bg-white w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl"
+         x-data="{
+           addStep: 1,
+           addRegion: '',
+           addCommune: '',
+           territoriesMap: {{ territories_map_json|default:'{}'|safe }},
+           territoriesRegions: {{ territories_regions_json|default:'[]'|safe }},
+           get addCommunesList() { return this.territoriesMap[this.addRegion] || []; }
+         }">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
-          <h2 class="text-base font-black text-slate-900">🏪 Registrar Nuevo Local en Market City App</h2>
+          <h2 class="text-base font-black text-slate-900">🏪 Registrar Nuevo Local en {{ platform_settings.site_name|default:'Market City App' }}</h2>
           <p class="text-[11px] text-slate-500">Pasará por validación previa antes de activarse en tu cuenta.</p>
         </div>
         <button type="button" @click="showAddBusinessModal = false" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 text-[11px] font-extrabold">
+        <button type="button" @click="addStep = 1" :class="addStep === 1 ? 'bg-slate-900 text-white' : 'text-slate-600'" class="py-1.5 px-2.5 rounded-xl transition">1. Propietario</button>
+        <button type="button" @click="addStep = 2" :class="addStep === 2 ? 'bg-slate-900 text-white' : 'text-slate-600'" class="py-1.5 px-2.5 rounded-xl transition">2. Datos del Local</button>
       </div>
 
       <form method="post" action="{% url 'register_additional_business' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
@@ -1426,65 +1439,130 @@
         <input type="hidden" name="longitude" id="addbiz-lng">
         <input type="hidden" name="address_validated" id="addbiz-addr-validated" value="0">
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <!-- PASO 1 -->
+        <div x-show="addStep === 1" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Nombre Real del Propietario *</label>
+              <input type="text" name="owner_full_name" value="{{ request.user.get_full_name|default:request.user.first_name }}" required
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">
+                RUT Propietario * {% if owner_rut_locked %}<span class="text-emerald-700">(🔒 Fijo)</span>{% endif %}
+              </label>
+              <input type="text" name="owner_rut" value="{{ request.user.profile.rut|default:'' }}" required
+                     {% if owner_rut_locked %}readonly{% endif %}
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 {% if owner_rut_locked %}bg-slate-100 text-slate-600 cursor-not-allowed{% endif %}">
+            </div>
+          </div>
+
           <div>
-            <label class="block font-bold text-slate-700 mb-1">Nombre del Nuevo Local *</label>
-            <input type="text" name="business_name" required placeholder="Ej: Sucursal Centro"
+            <label class="block font-bold text-slate-700 mb-1">Teléfono del Propietario * (+56 9 ...)</label>
+            <input type="tel" name="phone" value="{{ request.user.profile.phone|default:'' }}" required placeholder="+56 9 1234 5678"
                    class="w-full px-3 py-2 rounded-xl border border-slate-300">
           </div>
+
           <div>
-            <label class="block font-bold text-slate-700 mb-1">RUT Propietario * (Módulo 11)</label>
-            <input type="text" name="owner_rut" value="{{ request.user.profile.rut|default:'' }}" required
+            <label class="block font-bold text-slate-700 mb-1">Cédula de Identidad / Certificado del Propietario</label>
+            {% if owner_has_identity_doc %}
+              <p class="text-[11px] text-emerald-700 font-bold mb-1">✓ Ya tienes documento de identidad cargado en tu perfil.</p>
+            {% endif %}
+            <input type="file" name="owner_identity_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
+                   class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+          </div>
+
+          <button type="button" @click="addStep = 2" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs">
+            Siguiente: Datos del Nuevo Local →
+          </button>
+        </div>
+
+        <!-- PASO 2 -->
+        <div x-show="addStep === 2" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Nombre del Nuevo Local *</label>
+              <input type="text" name="business_name" required placeholder="Ej: Sucursal Centro"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">RUT Empresa (opcional)</label>
+              <input type="text" name="business_rut" placeholder="Ej: 76.123.456-7"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Teléfono del Local (opcional)</label>
+              <input type="tel" name="contact_phone" placeholder="+56 9 ..." class="w-full px-3 py-2 rounded-xl border border-slate-300">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Correo del Local (opcional)</label>
+              <input type="email" name="contact_email" placeholder="sucursal@empresa.cl" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Región *</label>
+              <select name="region" id="addbiz-region" x-model="addRegion" @change="addCommune = ''" required
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                <option value="">-- Seleccionar Región --</option>
+                <template x-for="r in territoriesRegions" :key="r">
+                  <option :value="r" x-text="r"></option>
+                </template>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Comuna / Ciudad *</label>
+              <select name="commune" id="addbiz-commune" x-model="addCommune" required
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                <option value="">-- Seleccionar Comuna --</option>
+                <template x-for="c in addCommunesList" :key="c">
+                  <option :value="c" x-text="c"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <label class="block font-bold text-slate-700">Dirección Física del Nuevo Local * (Validada en Mapa)</label>
+            <input type="text" name="address" id="addbiz-address" required autocomplete="off"
+                   oninput="buscarDireccionNuevoLocal(this.value)"
+                   placeholder="Escribe calle y número (si no elegiste región/comuna se auto-detectarán)"
                    class="w-full px-3 py-2 rounded-xl border border-slate-300">
+            <p id="addbiz-addr-status" class="text-[11px] font-bold text-amber-700">Selecciona una dirección sugerida para validarla.</p>
+            <div id="addbiz-addr-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-36 overflow-y-auto bg-white"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select name="category_id" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="">-- Rubro --</option>
+              {% for cat in all_categories %}
+                <option value="{{ cat.id }}">{{ cat.icon }} {{ cat.name }}</option>
+              {% endfor %}
+            </select>
+            <select name="operation_type_id" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="">-- Modalidad --</option>
+              {% for op in all_operation_types %}
+                <option value="{{ op.id }}">{{ op.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Inicio de Actividades / Documento de respaldo</label>
+            <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+          </div>
+
+          <div class="flex gap-2">
+            <button type="button" @click="addStep = 1" class="px-4 py-3 rounded-xl border border-slate-300 font-bold text-xs">← Volver</button>
+            <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">
+              Enviar Nuevo Local a Validación
+            </button>
           </div>
         </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp *</label>
-            <input type="tel" name="phone" value="{{ request.user.profile.phone|default:'' }}" required
-                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Comuna *</label>
-            <input type="text" name="commune" id="addbiz-commune" value="Hualpén" required
-                   class="w-full px-3 py-2 rounded-xl border border-slate-300">
-          </div>
-        </div>
-
-        <div class="space-y-1">
-          <label class="block font-bold text-slate-700">Dirección Física del Nuevo Local * (Validada en Mapa)</label>
-          <input type="text" name="address" id="addbiz-address" required autocomplete="off"
-                 oninput="buscarDireccionNuevoLocal(this.value)"
-                 placeholder="Escribe calle y número y selecciona la sugerencia"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300">
-          <p id="addbiz-addr-status" class="text-[11px] font-bold text-amber-700">Selecciona una dirección sugerida para validarla.</p>
-          <div id="addbiz-addr-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-36 overflow-y-auto bg-white"></div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <select name="category_id" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
-            <option value="">-- Rubro --</option>
-            {% for cat in all_categories %}
-              <option value="{{ cat.id }}">{{ cat.icon }} {{ cat.name }}</option>
-            {% endfor %}
-          </select>
-          <select name="operation_type_id" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
-            <option value="">-- Modalidad --</option>
-            {% for op in all_operation_types %}
-              <option value="{{ op.id }}">{{ op.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Documento de respaldo (opcional)</label>
-          <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
-        </div>
-
-        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">
-          Enviar Nuevo Local a Validación
-        </button>
       </form>
     </div>
   </div>
@@ -1579,7 +1657,7 @@
       };
     }
 
-    function attachGeocodeAutocomplete(inputId, communeId, latId, lngId, validId, statusId, boxId) {
+    function attachGeocodeAutocomplete(inputId, communeId, latId, lngId, validId, statusId, boxId, regionId = null) {
       let timer = null;
       return function(rawVal) {
         const validEl = document.getElementById(validId);
@@ -1601,9 +1679,10 @@
         box.classList.remove('hidden');
         timer = setTimeout(async () => {
           try {
-            const commune = document.getElementById(communeId).value.trim();
-            const query = commune && !q.toLowerCase().includes(commune.toLowerCase()) ? `${q}, ${commune}` : q;
-            const res = await fetch(`{% url 'api_geocode_suggest' %}?q=${encodeURIComponent(query)}`);
+            const commune = (document.getElementById(communeId).value || '').trim();
+            const region = regionId ? (document.getElementById(regionId).value || '').trim() : '';
+            const url = `{% url 'api_geocode_suggest' %}?q=${encodeURIComponent(q)}&region=${encodeURIComponent(region)}&commune=${encodeURIComponent(commune)}`;
+            const res = await fetch(url);
             const data = await res.json();
             box.innerHTML = '';
             if (!data.results || data.results.length === 0) {
@@ -1614,10 +1693,23 @@
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.className = 'w-full text-left px-3 py-2 hover:bg-sky-50 block';
-              btn.innerHTML = `<p class="text-xs font-extrabold text-slate-900">${item.address}${item.commune ? ', ' + item.commune : ''}</p><p class="text-[10px] text-slate-500 truncate">${item.display_name}</p>`;
+              btn.innerHTML = `<p class="text-xs font-extrabold text-slate-900">${item.address}${item.commune ? ', ' + item.commune : ''}${item.region ? ' (' + item.region + ')' : ''}</p><p class="text-[10px] text-slate-500 truncate">${item.display_name}</p>`;
               btn.onclick = () => {
                 document.getElementById(inputId).value = item.address;
-                if (item.commune) document.getElementById(communeId).value = item.commune;
+                if (regionId && item.region) {
+                  const regEl = document.getElementById(regionId);
+                  regEl.value = item.region;
+                  regEl.dispatchEvent(new Event('change'));
+                  setTimeout(() => {
+                    if (item.commune) {
+                      const comEl = document.getElementById(communeId);
+                      comEl.value = item.commune;
+                      comEl.dispatchEvent(new Event('change'));
+                    }
+                  }, 30);
+                } else if (item.commune) {
+                  document.getElementById(communeId).value = item.commune;
+                }
                 document.getElementById(latId).value = item.latitude;
                 document.getElementById(lngId).value = item.longitude;
                 if (validEl) validEl.value = '1';
@@ -1640,7 +1732,7 @@
       'owner-address', 'owner-commune', 'owner-lat', 'owner-lng', 'owner-addr-validated', 'owner-addr-status', 'owner-addr-suggestions'
     );
     const buscarDireccionNuevoLocal = attachGeocodeAutocomplete(
-      'addbiz-address', 'addbiz-commune', 'addbiz-lat', 'addbiz-lng', 'addbiz-addr-validated', 'addbiz-addr-status', 'addbiz-addr-suggestions'
+      'addbiz-address', 'addbiz-commune', 'addbiz-lat', 'addbiz-lng', 'addbiz-addr-validated', 'addbiz-addr-status', 'addbiz-addr-suggestions', 'addbiz-region'
     );
 
     function captureLiveGPS() {

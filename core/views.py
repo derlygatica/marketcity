@@ -1100,13 +1100,25 @@ def public_menu(request, slug):
 
 
 def _process_application_submission(request, existing_owner=None):
-    owner_full_name = request.POST.get('owner_full_name', '').strip()
-    owner_rut_raw = request.POST.get('owner_rut', '').strip()
+    owner_profile = getattr(existing_owner, 'profile', None) if existing_owner else None
+    owner_full_name = request.POST.get('owner_full_name', '').strip() or (
+        existing_owner.get_full_name().strip() if existing_owner else ''
+    )
+    if owner_profile and owner_profile.rut:
+        owner_rut_raw = owner_profile.rut
+    else:
+        owner_rut_raw = request.POST.get('owner_rut', '').strip()
+
     phone_raw = request.POST.get('phone', request.POST.get('phone_whatsapp', '')).strip()
     email_raw = request.POST.get('email', '').strip()
     business_name = request.POST.get('business_name', '').strip()
-    commune = request.POST.get('commune', 'Hualpén').strip() or 'Hualpén'
-    region = request.POST.get('region', 'Biobío').strip() or 'Biobío'
+    business_rut_raw = request.POST.get('business_rut', '').strip()
+    legal_name = request.POST.get('legal_name', '').strip()
+    contact_phone_raw = request.POST.get('contact_phone', '').strip()
+    contact_email_raw = request.POST.get('contact_email', '').strip()
+    whatsapp_orders_raw = request.POST.get('whatsapp_orders_phone', '').strip()
+    commune = request.POST.get('commune', '').strip()
+    region = request.POST.get('region', '').strip()
     address = request.POST.get('address', '').strip()
     lat_str = request.POST.get('latitude', '').strip()
     lng_str = request.POST.get('longitude', '').strip()
@@ -1115,6 +1127,7 @@ def _process_application_submission(request, existing_owner=None):
     operation_type_id = request.POST.get('operation_type_id') or None
     username_raw = request.POST.get('username', '').strip()
     password_raw = request.POST.get('password', '').strip()
+    owner_identity_doc = request.FILES.get('owner_identity_document')
     supporting_doc = request.FILES.get('supporting_document')
 
     form_data = {
@@ -1123,6 +1136,11 @@ def _process_application_submission(request, existing_owner=None):
         'phone': phone_raw,
         'email': email_raw,
         'business_name': business_name,
+        'business_rut': business_rut_raw,
+        'legal_name': legal_name,
+        'contact_phone': contact_phone_raw,
+        'contact_email': contact_email_raw,
+        'whatsapp_orders_phone': whatsapp_orders_raw,
         'commune': commune,
         'region': region,
         'address': address,
@@ -1136,9 +1154,16 @@ def _process_application_submission(request, existing_owner=None):
 
     errors = []
     normalized_rut = ''
+    normalized_biz_rut = ''
     normalized_phone = ''
+    normalized_contact_phone = ''
+    normalized_wa_orders = ''
+    normalized_contact_email = ''
     normalized_email = ''
     clean_username = ''
+
+    if not owner_full_name:
+        errors.append("Debes ingresar el nombre completo real del propietario.")
 
     try:
         normalized_rut = validate_chilean_rut(owner_rut_raw)
@@ -1146,9 +1171,33 @@ def _process_application_submission(request, existing_owner=None):
         errors.append(exc.message)
 
     try:
-        normalized_phone = validate_phone_number(phone_raw)
+        normalized_phone = validate_chile_phone(phone_raw)
     except ValidationError as exc:
         errors.append(exc.message)
+
+    if business_rut_raw:
+        try:
+            normalized_biz_rut = validate_chilean_rut(business_rut_raw)
+        except ValidationError as exc:
+            errors.append(f"RUT Empresa: {exc.message}")
+
+    if contact_phone_raw:
+        try:
+            normalized_contact_phone = validate_chile_phone(contact_phone_raw)
+        except ValidationError as exc:
+            errors.append(f"Teléfono de la empresa: {exc.message}")
+
+    if whatsapp_orders_raw:
+        try:
+            normalized_wa_orders = validate_chile_phone(whatsapp_orders_raw)
+        except ValidationError as exc:
+            errors.append(f"WhatsApp pedidos: {exc.message}")
+
+    if contact_email_raw:
+        try:
+            normalized_contact_email = validate_valid_email(contact_email_raw)
+        except ValidationError as exc:
+            errors.append(f"Correo de la empresa: {exc.message}")
 
     active_apps_qs = BusinessApplication.objects.exclude(status='rejected')
     if existing_owner is None:
@@ -1174,6 +1223,8 @@ def _process_application_submission(request, existing_owner=None):
 
     if not business_name:
         errors.append("Debe ingresar el nombre del comercio.")
+    if not region or not commune:
+        errors.append("Debe seleccionar la región y la comuna/ciudad del local.")
 
     lat_val = None
     lng_val = None
@@ -1209,6 +1260,11 @@ def _process_application_submission(request, existing_owner=None):
         username=clean_username if existing_owner is None else existing_owner.username,
         password_hash=make_password(password_raw) if existing_owner is None else '',
         business_name=business_name,
+        business_rut=normalized_biz_rut,
+        legal_name=legal_name,
+        contact_phone=normalized_contact_phone,
+        contact_email=normalized_contact_email,
+        whatsapp_orders_phone=normalized_wa_orders,
         category_id=int(category_id) if str(category_id).isdigit() else None,
         operation_type_id=int(operation_type_id) if str(operation_type_id).isdigit() else None,
         region=region,
@@ -1216,12 +1272,34 @@ def _process_application_submission(request, existing_owner=None):
         address=address,
         latitude=lat_val,
         longitude=lng_val,
+        owner_identity_document=owner_identity_doc,
         supporting_document=supporting_doc,
         email_verification_code=creds['code'],
         email_verification_token=creds['link_token'],
         email_verified=True if existing_owner is not None else (not email_req),
         status='pending_review' if (existing_owner is not None or not email_req) else 'pending_email',
     )
+
+    if existing_owner is not None:
+        prof, _ = UserProfile.objects.get_or_create(user=existing_owner, defaults={'role': 'cliente'})
+        p_updates = []
+        if not prof.rut and normalized_rut:
+            prof.rut = format_rut(normalized_rut)
+            p_updates.append('rut')
+        if not prof.phone and normalized_phone:
+            prof.phone = normalized_phone
+            p_updates.append('phone')
+        if owner_identity_doc:
+            prof.identity_document = owner_identity_doc
+            if prof.identity_status != 'approved':
+                prof.identity_status = 'pending'
+                p_updates.append('identity_status')
+            p_updates.append('identity_document')
+        if p_updates:
+            prof.save(update_fields=list(set(p_updates)))
+        if owner_full_name and not existing_owner.first_name:
+            existing_owner.first_name = owner_full_name[:150]
+            existing_owner.save(update_fields=['first_name'])
 
     if email_req and normalized_email:
         verify_url = request.build_absolute_uri(
@@ -1373,11 +1451,16 @@ def register_business(request):
         return redirect('owner_dashboard')
 
     existing_owner = request.user if request.user.is_authenticated else None
+    owner_profile = getattr(existing_owner, 'profile', None) if existing_owner else None
+    owner_rut_locked = bool(owner_profile and owner_profile.rut)
+    owner_has_identity_doc = bool(owner_profile and owner_profile.identity_document)
     form_data = {
-        'commune': 'Hualpén',
-        'region': 'Biobío',
+        'commune': '',
+        'region': '',
         'address_validated': '0',
         'owner_full_name': existing_owner.get_full_name() if existing_owner else '',
+        'owner_rut': owner_profile.rut if owner_profile else '',
+        'phone': owner_profile.phone if owner_profile else '',
         'email': existing_owner.email if existing_owner else '',
     }
     if request.method == 'POST':
@@ -1405,11 +1488,16 @@ def register_business(request):
             app_filter |= Q(email__iexact=request.user.email)
         my_applications = BusinessApplication.objects.filter(app_filter).order_by('-created_at')[:15]
 
+    territories_regions, territories_map = get_all_territories_map()
     return render(request, 'registro.html', {
         'categories': BusinessCategory.objects.filter(is_active=True),
         'operation_types': OperationType.objects.filter(is_active=True),
         'form_data': form_data,
         'my_applications': my_applications,
+        'owner_rut_locked': owner_rut_locked,
+        'owner_has_identity_doc': owner_has_identity_doc,
+        'territories_regions_json': json.dumps(territories_regions),
+        'territories_map_json': json.dumps(territories_map),
     })
 
 
@@ -1665,6 +1753,11 @@ def owner_dashboard(request):
             'sales_today': s_sum,
         })
 
+    owner_profile = getattr(request.user, 'profile', None)
+    owner_rut_locked = bool(owner_profile and owner_profile.rut)
+    owner_has_identity_doc = bool(owner_profile and owner_profile.identity_document)
+    territories_regions, territories_map = get_all_territories_map()
+
     if not business:
         my_app_filter = Q(existing_owner=request.user)
         if request.user.email:
@@ -1684,6 +1777,10 @@ def owner_dashboard(request):
             'my_applications': my_applications,
             'all_categories': BusinessCategory.objects.filter(is_active=True),
             'all_operation_types': OperationType.objects.filter(is_active=True),
+            'owner_rut_locked': owner_rut_locked,
+            'owner_has_identity_doc': owner_has_identity_doc,
+            'territories_regions_json': json.dumps(territories_regions),
+            'territories_map_json': json.dumps(territories_map),
         })
 
     active_tab = request.GET.get('tab', 'operacion')
@@ -1823,6 +1920,10 @@ def owner_dashboard(request):
         'my_applications': my_applications,
         'all_categories': BusinessCategory.objects.filter(is_active=True),
         'all_operation_types': OperationType.objects.filter(is_active=True),
+        'owner_rut_locked': owner_rut_locked,
+        'owner_has_identity_doc': owner_has_identity_doc,
+        'territories_regions_json': json.dumps(territories_regions),
+        'territories_map_json': json.dumps(territories_map),
     })
 
 
