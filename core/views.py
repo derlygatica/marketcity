@@ -1062,17 +1062,34 @@ def public_menu(request, slug):
     categories = business.product_categories.prefetch_related('products').all()
     uncategorized_products = business.products.filter(category__isnull=True).order_by('-is_star_item', 'name')
     ad_banners = get_contextual_ad_banners(business, slot='menu_banner', limit=5)
-    source = request.GET.get('src', 'qr')
+    source = request.GET.get('src', 'web')
 
     raw_table = request.GET.get('mesa', '').strip()
     session_key = f"mc_qr_table_{business.id}"
-    if raw_table and business.table_qr_auto_register:
+    is_qr_flow = (source == 'qr') or bool(raw_table) or bool(request.session.get(session_key))
+    if raw_table and business.table_qr_auto_register and business.table_count > 0:
         request.session[session_key] = raw_table
         prefill_table = raw_table
-    elif business.table_qr_auto_register and request.session.get(session_key):
+    elif business.table_qr_auto_register and business.table_count > 0 and request.session.get(session_key):
         prefill_table = request.session.get(session_key)
     else:
         prefill_table = raw_table
+
+    occupied_raw = list(
+        business.orders.filter(delivery_type='dine_in', table_closed=False)
+        .exclude(status='cancelled')
+        .exclude(table_number='')
+        .values_list('table_number', flat=True)
+    )
+    occupied_set = {str(t).strip().lower() for t in occupied_raw if str(t).strip()}
+    table_options = [
+        {
+            'number': str(i),
+            'label': f"Mesa {i}",
+            'is_occupied': (str(i) in occupied_set or f"mesa {i}" in occupied_set),
+        }
+        for i in range(1, max(0, business.table_count) + 1)
+    ]
 
     add_promo_id = request.GET.get('add_promo', '').strip()
     preselected_promo = None
@@ -1088,7 +1105,7 @@ def public_menu(request, slug):
 
     live = business.live_status
     can_order_now = bool(
-        (business.has_active_orders or (prefill_table and business.has_active_table_orders))
+        (business.has_active_orders or (is_qr_flow and business.has_active_table_orders))
         and live['state'] in ('open', 'closing_soon')
     )
 
@@ -1103,8 +1120,10 @@ def public_menu(request, slug):
         'ad_banners': ad_banners,
         'ad_banner': ad_banners[0] if ad_banners else None,
         'traffic_source': source,
+        'is_qr_flow': is_qr_flow,
+        'table_options': table_options,
         'prefill_table': prefill_table,
-        'auto_table_detected': bool(prefill_table and business.table_qr_auto_register),
+        'auto_table_detected': bool(prefill_table and business.table_qr_auto_register and business.table_count > 0),
     })
 
 
@@ -2442,8 +2461,21 @@ def update_profile_settings(request):
     if op_id and op_id.isdigit():
         business.operation_type_id = int(op_id)
 
-    business.table_count = int(request.POST.get('table_count', 0) or 0)
-    business.table_qr_auto_register = request.POST.get('table_qr_auto_register') == 'on'
+    business.table_count = max(0, int(request.POST.get('table_count', 0) or 0))
+    req_auto_qr = request.POST.get('table_qr_auto_register') == 'on'
+    req_table_orders = request.POST.get('show_table_orders') == 'on'
+    if business.table_count <= 0:
+        business.table_qr_auto_register = False
+        business.show_table_orders = False
+        if req_auto_qr or req_table_orders:
+            messages.warning(
+                request,
+                "Debes registrar al menos 1 mesa en 'Cantidad de Mesas' para habilitar pedidos en mesa o auto-identificación QR."
+            )
+    else:
+        business.table_qr_auto_register = req_auto_qr
+        if business.can_use_table_orders:
+            business.show_table_orders = req_table_orders
     business.accepts_dine_in = request.POST.get('accepts_dine_in') == 'on'
     business.accepts_pickup = request.POST.get('accepts_pickup') == 'on'
     business.accepts_delivery = request.POST.get('accepts_delivery') == 'on'
@@ -2473,8 +2505,6 @@ def update_profile_settings(request):
         business.show_orders = request.POST.get('show_orders') == 'on'
         business.show_web_orders = request.POST.get('show_web_orders') == 'on'
         business.show_whatsapp_orders = request.POST.get('show_whatsapp_orders') == 'on'
-    if business.can_use_table_orders:
-        business.show_table_orders = request.POST.get('show_table_orders') == 'on'
     if business.can_use_waiter_panel:
         business.show_waiter_panel = request.POST.get('show_waiter_panel') == 'on'
 
@@ -4637,6 +4667,45 @@ def api_create_order(request, business_id):
     table_number = str(data.get('table_number') or session_table or '').strip()[:20]
     if table_number and business.table_qr_auto_register and delivery_type == 'pickup' and session_table:
         delivery_type = 'dine_in'
+
+    if delivery_type == 'dine_in':
+        if not business.has_active_table_orders or business.table_count <= 0:
+            return JsonResponse({'ok': False, 'error': 'Este local no tiene habilitados pedidos en mesa.'}, status=400)
+        if not table_number:
+            return JsonResponse({'ok': False, 'error': 'Indica el número de mesa donde te encuentras.'}, status=400)
+
+        occupied_qs = business.orders.filter(
+            delivery_type='dine_in',
+            table_closed=False,
+        ).exclude(status='cancelled').filter(
+            Q(table_number__iexact=table_number) | Q(table_number__iexact=f"Mesa {table_number}")
+        )
+        if occupied_qs.exists():
+            same_session_table = (session_table and session_table.lower() == table_number.lower())
+            same_user = request.user.is_authenticated and occupied_qs.filter(customer_user=request.user).exists()
+            if not same_session_table and not same_user:
+                return JsonResponse({
+                    'ok': False,
+                    'error': f"La mesa '{table_number}' ya está ocupada en este momento.",
+                }, status=409)
+
+        if business.latitude is not None and business.longitude is not None:
+            c_lat = data.get('client_lat')
+            c_lng = data.get('client_lng')
+            if c_lat is None or c_lng is None:
+                return JsonResponse({
+                    'ok': False,
+                    'error': 'Activa tu ubicación GPS para confirmar que estás en el local antes de pedir en mesa.',
+                }, status=400)
+            try:
+                dist_km = haversine_km(float(c_lat), float(c_lng), business.latitude, business.longitude)
+            except (TypeError, ValueError):
+                return JsonResponse({'ok': False, 'error': 'Coordenadas GPS inválidas.'}, status=400)
+            if dist_km > 0.25:
+                return JsonResponse({
+                    'ok': False,
+                    'error': 'Debes encontrarte físicamente en el local (radio máximo 250 m) para pedir en mesa.',
+                }, status=403)
 
     is_table_flow = bool(delivery_type == 'dine_in' and table_number and business.has_active_table_orders)
     if not business.has_active_orders and not is_table_flow:
