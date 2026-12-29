@@ -582,20 +582,55 @@
                      class="w-40 px-3 py-1.5 rounded-xl border border-emerald-300 bg-white font-bold">
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <select name="payment_method" x-model="paymentMethod" required class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-                <option value="cash">💵 Efectivo</option>
-                <option value="card">💳 Tarjeta / Redcompra</option>
-                <option value="transfer">🏦 Transferencia</option>
-              </select>
-              <input x-show="paymentMethod === 'cash'" type="number" min="0" name="payment_amount" x-model="cashReceived"
-                     placeholder="Monto recibido en efectivo ($)"
-                     class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+            <div class="space-y-2">
+              <span class="block text-[11px] font-black uppercase tracking-wider text-emerald-950">Medio de pago</span>
+              <input type="hidden" name="payment_method" :value="paymentMethod">
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" @click="paymentMethod = 'cash'"
+                        :class="paymentMethod === 'cash' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+                        class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
+                  💵 Efectivo
+                </button>
+                <button type="button" @click="paymentMethod = 'card'"
+                        :class="paymentMethod === 'card' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+                        class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
+                  💳 Tarjeta
+                </button>
+                <button type="button" @click="paymentMethod = 'transfer'"
+                        :class="paymentMethod === 'transfer' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+                        class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
+                  🏦 Transferencia
+                </button>
+              </div>
             </div>
 
-            <p x-show="paymentMethod === 'cash'" class="text-xs font-black text-slate-900">
-              Vuelto / cambio: $<span x-text="changeDue.toLocaleString('es-CL')"></span>
-            </p>
+            <div x-show="paymentMethod === 'cash'" class="space-y-2 pt-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="text" inputmode="numeric" pattern="[0-9]*" name="payment_amount"
+                       x-model="cashReceived"
+                       @input="cashReceived = cashReceived.replace(/[^0-9]/g, '')"
+                       placeholder="Monto recibido ($)"
+                       class="flex-1 min-w-[140px] px-3 py-2.5 rounded-xl border-2 border-emerald-300 bg-white font-black text-sm">
+                <button type="button" @click="cashReceived = String(grandTotal)"
+                        class="px-3.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs whitespace-nowrap">
+                  ✓ Exacto ($<span x-text="grandTotal.toLocaleString('es-CL')"></span>)
+                </button>
+              </div>
+              <div class="grid grid-cols-6 gap-1.5">
+                <template x-for="d in ['1','2','3','4','5','6','7','8','9','0']" :key="d">
+                  <button type="button" @click="cashReceived = (cashReceived === '0' ? d : String(cashReceived || '') + d)"
+                          class="py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-black text-sm text-slate-800"
+                          x-text="d"></button>
+                </template>
+                <button type="button" @click="cashReceived = String(cashReceived || '').slice(0, -1)"
+                        class="py-2 rounded-lg bg-amber-100 border border-amber-300 hover:bg-amber-200 font-black text-xs text-amber-900">⌫</button>
+                <button type="button" @click="cashReceived = ''"
+                        class="py-2 rounded-lg bg-rose-100 border border-rose-300 hover:bg-rose-200 font-black text-xs text-rose-900">C</button>
+              </div>
+              <p class="text-xs font-black text-slate-900">
+                Vuelto / cambio: $<span x-text="changeDue.toLocaleString('es-CL')"></span>
+              </p>
+            </div>
 
             <div class="flex items-center justify-between gap-2">
               <label class="inline-flex items-center gap-2 font-extrabold text-slate-800">
@@ -612,20 +647,12 @@
             {% if order.waiter_staff %}
             <form method="post" action="{% url 'waiter_takeover_table' business.slug %}" class="inline">
               {% csrf_token %}
-              <input type="hidden" name="table_number" value="{{ order.table_number }}">
-              <input type="hidden" name="handover_notes" value="Administración asume la atención de la mesa.">
+              <input type="hidden" name="order_id" value="{{ order.id }}">
               <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs">
                 🔄 Tomar a mi cargo
               </button>
             </form>
             {% endif %}
-            <form method="post" action="{% url 'waiter_admin_table_action' business.slug order.id %}" class="inline" onsubmit="return confirm('¿Liberar esta mesa sin cancelar el pedido?');">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="release">
-              <button type="submit" class="px-3 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-xs">
-                🔓 Liberar Mesa
-              </button>
-            </form>
             <form method="post" action="{% url 'waiter_admin_table_action' business.slug order.id %}" class="inline" onsubmit="return confirm('¿Cancelar este pedido y liberar la mesa?');">
               {% csrf_token %}
               <input type="hidden" name="action" value="cancel">

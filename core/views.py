@@ -3561,7 +3561,8 @@ def _get_waiter_display_name(request, staff):
     if staff is not None:
         return staff.first_name or staff.username
     if request.user.is_authenticated:
-        return request.user.first_name or request.user.username
+        nombre = request.user.get_full_name().strip() or request.user.username
+        return f"Administrador ({nombre})"
     return 'Personal'
 
 
@@ -3773,9 +3774,12 @@ def waiter_takeover_table(request, slug):
     order.save(update_fields=['waiter', 'waiter_staff', 'initial_waiter_staff', 'handover_notes'])
     messages.success(
         request,
-        f"🔄 Tomaste la responsabilidad de la Mesa {order.table_number} ({order.short_code}), iniciada por {prev_name}."
+        f"🔄 {new_name} asumió la responsabilidad de la Mesa {order.table_number} ({order.short_code}), iniciada por {prev_name}."
     )
-    return redirect('waiter_dashboard', slug=business.slug)
+    redirect_url = f"{reverse('waiter_dashboard', kwargs={'slug': business.slug})}?focus_order={order.id}"
+    if staff is None:
+        redirect_url += "&modo=admin"
+    return redirect(redirect_url)
 
 
 @staff_or_owner_required
@@ -3925,10 +3929,15 @@ def waiter_checkout_order(request, slug, order_id):
     else:
         order.tip_amount = 0
 
+    staff = getattr(request, 'active_staff', None)
+    fail_url = f"{reverse('waiter_dashboard', kwargs={'slug': business.slug})}?focus_order={order.id}"
+    if staff is None:
+        fail_url += "&modo=admin"
+
     payment_method = request.POST.get('payment_method', '').strip()
     if payment_method not in ('cash', 'transfer', 'card'):
         messages.error(request, "Selecciona el medio de pago para cerrar la cuenta.")
-        return redirect('waiter_dashboard', slug=business.slug)
+        return redirect(fail_url)
     order.payment_method = payment_method
 
     total_general = subtotal_items + order.tip_amount
@@ -3936,15 +3945,14 @@ def waiter_checkout_order(request, slug, order_id):
     paid_amount = int(paid_raw) if paid_raw.isdigit() else 0
     if payment_method == 'cash':
         if paid_amount < total_general:
-            messages.error(request, "El monto recibido en efectivo debe ser mayor o igual al total general.")
-            return redirect('waiter_dashboard', slug=business.slug)
+            messages.error(request, f"El monto recibido en efectivo (${paid_amount}) debe ser mayor o igual al total (${total_general}). Usa 'Exacto' o ingresa el monto.")
+            return redirect(fail_url)
         order.payment_amount = paid_amount
         order.change_due = paid_amount - total_general
     else:
         order.payment_amount = total_general
         order.change_due = 0
 
-    staff = getattr(request, 'active_staff', None)
     if order.initial_waiter_staff is None and order.waiter_staff is not None:
         order.initial_waiter_staff = order.waiter_staff
     if staff is not None:
@@ -3964,6 +3972,14 @@ def waiter_checkout_order(request, slug, order_id):
         'tip_amount', 'payment_method', 'payment_amount', 'change_due',
         'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
     ])
+    messages.success(
+        request,
+        f"Cobro registrado para {order.short_code} · Total: ${total_general:,} (Propina: ${order.tip_amount:,})".replace(',', '.')
+    )
+    ok_url = reverse('waiter_dashboard', kwargs={'slug': business.slug})
+    if staff is None:
+        ok_url += "?modo=admin"
+    return redirect(ok_url)
 
 
 @staff_or_owner_required
@@ -3984,11 +4000,7 @@ def waiter_admin_table_action(request, slug, order_id):
     order = get_object_or_404(Order, id=order_id, business=business)
     action = request.POST.get('action', '').strip()
 
-    if action == 'release':
-        order.table_closed = True
-        order.save(update_fields=['table_closed'])
-        messages.success(request, f'Mesa {order.table_number or ""} liberada por administración.')
-    elif action == 'cancel':
+    if action == 'cancel':
         order.status = 'cancelled'
         order.table_closed = True
         order.save(update_fields=['status', 'table_closed'])
@@ -3997,11 +4009,6 @@ def waiter_admin_table_action(request, slug, order_id):
         messages.error(request, 'Acción administrativa no reconocida.')
 
     return redirect(f"{reverse('waiter_dashboard', args=[slug])}?modo=admin")
-    messages.success(
-        request,
-        f"Cobro registrado para {order.short_code} · Total: ${total_general:,} (Propina: ${order.tip_amount:,})".replace(',', '.')
-    )
-    return redirect('waiter_dashboard', slug=business.slug)
 
 
 # ==============================================================================
