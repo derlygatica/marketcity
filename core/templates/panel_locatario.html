@@ -61,7 +61,7 @@
 
       <div class="flex items-center gap-2 shrink-0">
         {% if not show_hub and business and business.has_active_waiter_panel and isolated_staff_auth_enabled %}
-          <a href="{% url 'waiter_dashboard' business.slug %}"
+          <a href="{% url 'waiter_dashboard' business.slug %}?modo=admin"
              class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">
             🍽️ Garzones
           </a>
@@ -255,7 +255,7 @@
                     Administrar Local →
                   </button>
                   {% if card.business.has_active_waiter_panel and isolated_staff_auth_enabled %}
-                    <a href="{% url 'waiter_dashboard' card.business.slug %}"
+                    <a href="{% url 'waiter_dashboard' card.business.slug %}?modo=admin"
                        class="py-2.5 px-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-center font-extrabold text-xs transition shrink-0">
                       🍽️ Garzones →
                     </a>
@@ -871,7 +871,7 @@
                 <p class="font-extrabold">🍽️ Módulo de Garzones Activo</p>
                 <p class="text-[11px]">Tus garzones pueden tomar comandas en mesa desde su interfaz móvil aislada.</p>
               </div>
-              <a href="{% url 'waiter_dashboard' business.slug %}" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shrink-0">
+              <a href="{% url 'waiter_dashboard' business.slug %}?modo=admin" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shrink-0">
                 Abrir Panel Garzones ↗
               </a>
             </div>
@@ -1133,7 +1133,7 @@
                 <a href="{% url 'staff_login' business.slug %}" target="_blank" class="text-xs font-bold text-slate-500 hover:text-slate-800 underline">
                   Enlace Login Personal ↗
                 </a>
-                <a href="{% url 'waiter_dashboard' business.slug %}" class="text-xs font-extrabold text-sky-600 hover:underline">Ir al Panel Garzones →</a>
+                <a href="{% url 'waiter_dashboard' business.slug %}?modo=admin" class="text-xs font-extrabold text-sky-600 hover:underline">Ir al Panel Garzones →</a>
               </div>
             </div>
             <p class="text-[11px] text-slate-500">

@@ -3358,6 +3358,10 @@ def staff_or_owner_required(view_func):
             request.user.is_authenticated
             and (request.user.is_superuser or business.owner_id == request.user.id)
         )
+        if request.GET.get('modo') == 'admin' and is_owner_or_admin:
+            if staff is not None:
+                _clear_staff_session(request, business, staff=None)
+                staff = None
 
         if not staff and not is_owner_or_admin:
             return redirect('staff_login', slug=business.slug)

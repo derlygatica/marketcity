@@ -36,7 +36,7 @@
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        {% if request.user.is_superuser or business.owner_id == request.user.id %}
+        {% if is_owner_admin %}
           <a href="{% url 'owner_dashboard' %}" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-extrabold">Panel Local</a>
         {% endif %}
         <form method="post" action="{% url 'staff_logout' business.slug %}">
