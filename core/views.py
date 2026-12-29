@@ -1073,6 +1073,7 @@ def public_menu(request, slug):
 
     raw_table = request.GET.get('mesa', '').strip()
     session_key = f"mc_qr_table_{business.id}"
+    session_order_key = f"mc_qr_order_{business.id}"
     is_qr_flow = (source == 'qr') or bool(raw_table) or bool(request.session.get(session_key))
     if raw_table and business.table_qr_auto_register and business.table_count > 0:
         request.session[session_key] = raw_table
@@ -1082,13 +1083,28 @@ def public_menu(request, slug):
     else:
         prefill_table = raw_table
 
-    occupied_raw = list(
-        business.orders.filter(delivery_type='dine_in', table_closed=False)
-        .exclude(status='cancelled')
-        .exclude(table_number='')
-        .values_list('table_number', flat=True)
-    )
+    open_table_orders_qs = business.orders.filter(
+        delivery_type='dine_in', table_closed=False
+    ).exclude(status='cancelled').exclude(table_number='')
+    occupied_raw = list(open_table_orders_qs.values_list('table_number', flat=True))
     occupied_set = {str(t).strip().lower() for t in occupied_raw if str(t).strip()}
+
+    qr_table_blocked = ''
+    if prefill_table:
+        pt_norm = prefill_table.strip().lower()
+        if pt_norm in occupied_set or f"mesa {pt_norm}" in occupied_set:
+            matching_qs = open_table_orders_qs.filter(
+                Q(table_number__iexact=prefill_table) | Q(table_number__iexact=f"Mesa {prefill_table}")
+            )
+            sess_oid = str(request.session.get(session_order_key, '')).strip()
+            owns_table = bool(
+                (sess_oid and matching_qs.filter(pk=sess_oid).exists())
+                or (request.user.is_authenticated and matching_qs.filter(customer_user=request.user).exists())
+            )
+            if not owns_table:
+                qr_table_blocked = prefill_table
+                prefill_table = ''
+                request.session.pop(session_key, None)
     table_options = [
         {
             'number': str(i),
@@ -1130,6 +1146,7 @@ def public_menu(request, slug):
         'is_qr_flow': is_qr_flow,
         'table_options': table_options,
         'prefill_table': prefill_table,
+        'qr_table_blocked': qr_table_blocked,
         'auto_table_detected': bool(prefill_table and business.table_qr_auto_register and business.table_count > 0),
     })
 
@@ -3598,23 +3615,31 @@ def waiter_dashboard(request, slug):
     for ord_obj in active_orders_qs:
         t_key = (ord_obj.table_number or '').strip()
         if t_key and t_key not in occupied_tables:
+            is_unassigned = (ord_obj.waiter_staff_id is None and ord_obj.waiter_id is None)
             if ord_obj.waiter_staff:
                 w_name = ord_obj.waiter_staff.first_name or ord_obj.waiter_staff.username
             elif ord_obj.waiter:
                 w_name = ord_obj.waiter.first_name or ord_obj.waiter.username
             else:
-                w_name = 'Autoservicio'
+                w_name = 'Pedido QR (Sin garzón)'
             occupied_tables[t_key] = {
                 'order_id': str(ord_obj.id),
                 'short_code': ord_obj.short_code,
                 'waiter_id': ord_obj.waiter_staff_id or ord_obj.waiter_id,
                 'waiter_name': w_name,
+                'unassigned': is_unassigned,
                 'is_mine': bool(
                     (staff is not None and ord_obj.waiter_staff_id == staff.id)
                     or (staff is None and request.user.is_authenticated and (request.user.is_superuser or business.owner_id == request.user.id))
                 ),
                 'total': ord_obj.total_amount,
             }
+
+    unassigned_qr_orders = list(
+        active_orders_qs.filter(waiter_staff__isnull=True, waiter__isnull=True).order_by('created_at')
+    )
+    for uo in unassigned_qr_orders:
+        uo.items_subtotal = sum(i.subtotal for i in uo.items.all())
 
     if is_owner_admin:
         my_orders = list(active_orders_qs.order_by('-created_at'))
@@ -3735,6 +3760,7 @@ def waiter_dashboard(request, slug):
         'categories': categories,
         'products': products,
         'my_orders': my_orders,
+        'unassigned_qr_orders': unassigned_qr_orders,
         'occupied_tables': occupied_tables,
         'occupied_tables_json': json.dumps(occupied_tables),
         'waiter_day_summary': waiter_day_summary,
@@ -5432,12 +5458,13 @@ def api_create_order(request, business_id):
             Q(table_number__iexact=table_number) | Q(table_number__iexact=f"Mesa {table_number}")
         )
         if occupied_qs.exists():
-            same_session_table = (session_table and session_table.lower() == table_number.lower())
+            session_order_id = str(request.session.get(f"mc_qr_order_{business.id}", '')).strip()
+            same_session_order = bool(session_order_id and occupied_qs.filter(pk=session_order_id).exists())
             same_user = request.user.is_authenticated and occupied_qs.filter(customer_user=request.user).exists()
-            if not same_session_table and not same_user:
+            if not same_session_order and not same_user:
                 return JsonResponse({
                     'ok': False,
-                    'error': f"La mesa '{table_number}' ya está ocupada en este momento.",
+                    'error': f"La mesa '{table_number}' ya está ocupada en este momento. Solicita asistencia a un garzón.",
                 }, status=409)
 
         if business.latitude is not None and business.longitude is not None:
@@ -5541,6 +5568,9 @@ def api_create_order(request, business_id):
         payment_amount=max(0, payment_amount),
         notes=notes,
     )
+    if is_table_flow:
+        request.session[f"mc_qr_order_{business.id}"] = str(order.id)
+        request.session[f"mc_qr_table_{business.id}"] = table_number
 
     total_calculated = 0
     lines_for_wa = []

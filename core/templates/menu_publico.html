@@ -36,7 +36,12 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <h1 class="font-extrabold text-lg text-slate-900 truncate">{{ business.name }}</h1>
-          {% if auto_table_detected %}
+          {% if qr_table_blocked %}
+          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 font-bold">
+            ⚠️ La <strong>Mesa {{ qr_table_blocked }}</strong> ya está ocupada en este momento. Selecciona otra mesa libre o solicita ayuda a un garzón.
+          </div>
+        {% endif %}
+        {% if auto_table_detected %}
             <span class="px-2.5 py-0.5 rounded-full bg-sky-600 text-white text-[11px] font-extrabold">
               🪑 Mesa {{ prefill_table }} detectada
             </span>
@@ -214,7 +219,12 @@
         <button type="button" @click="checkoutModal = true"
                 class="w-full py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-between shadow-md transition">
           <span>
-            {% if auto_table_detected %}
+            {% if qr_table_blocked %}
+          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 font-bold">
+            ⚠️ La <strong>Mesa {{ qr_table_blocked }}</strong> ya está ocupada en este momento. Selecciona otra mesa libre o solicita ayuda a un garzón.
+          </div>
+        {% endif %}
+        {% if auto_table_detected %}
               🪑 Pedir desde Mesa {{ prefill_table }} (<span x-text="totalCount"></span> ítems)
             {% else %}
               💬 Revisar y Pedir (<span x-text="totalCount"></span> ítems)
@@ -253,6 +263,11 @@
           </div>
         </div>
 
+        {% if qr_table_blocked %}
+          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 font-bold">
+            ⚠️ La <strong>Mesa {{ qr_table_blocked }}</strong> ya está ocupada en este momento. Selecciona otra mesa libre o solicita ayuda a un garzón.
+          </div>
+        {% endif %}
         {% if auto_table_detected %}
           <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 flex items-center justify-between">
             <span>🪑 <strong>Mesa asignada automáticamente:</strong> Mesa {{ prefill_table }}</span>

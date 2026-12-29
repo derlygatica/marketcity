@@ -233,31 +233,82 @@
         {% endif %}
       </div>
 
+      {% if unassigned_qr_orders %}
+      <div class="mb-4 p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-black uppercase tracking-wider text-amber-950">
+            🔔 Pedidos QR / Mesas Solicitadas sin Garzón ({{ unassigned_qr_orders|length }})
+          </h3>
+          <span class="text-[11px] font-bold text-amber-800">Toma una mesa para atenderla y cerrarla</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {% for uo in unassigned_qr_orders %}
+          <div class="p-3 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-black text-sm text-slate-900">Mesa {{ uo.table_number|default:"-" }}</span>
+                <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-bold">{{ uo.short_code }}</span>
+                <span class="text-[10px] text-slate-500">{{ uo.created_at|time:"H:i" }}</span>
+              </div>
+              <p class="text-xs font-extrabold text-emerald-700 mt-0.5">
+                ${{ uo.items_subtotal }} · {{ uo.items.count }} ítem(s)
+              </p>
+              {% if uo.customer_name %}
+                <p class="text-[11px] text-slate-600 truncate">Cliente: {{ uo.customer_name }}</p>
+              {% endif %}
+            </div>
+            <div class="flex flex-col gap-1 shrink-0">
+              <form method="post" action="{% url 'waiter_takeover_table' business.slug %}">
+                {% csrf_token %}
+                <input type="hidden" name="order_id" value="{{ uo.id }}">
+                <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs whitespace-nowrap">
+                  🙋 Tomar Mesa
+                </button>
+              </form>
+              {% if is_owner_admin %}
+              <button type="button" @click="openOrderDetail('{{ uo.id }}')"
+                      class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">
+                Ver detalle
+              </button>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
       <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
         {% for tbl in all_tables %}
           <button type="button"
                   @click="handleTableClick('{{ tbl|escapejs }}')"
                   :class="isOccupied('{{ tbl|escapejs }}')
-                    ? 'bg-rose-50 text-rose-900 border-rose-300 hover:bg-rose-100'
+                    ? (tableInfo('{{ tbl|escapejs }}')?.unassigned
+                        ? 'bg-amber-50 text-amber-950 border-amber-400 hover:bg-amber-100 ring-2 ring-amber-300/60'
+                        : 'bg-rose-50 text-rose-900 border-rose-300 hover:bg-rose-100')
                     : (selectedTable === '{{ tbl|escapejs }}' ? 'bg-sky-600 text-white border-sky-600 shadow' : 'bg-slate-50 hover:bg-sky-50 text-slate-900 border-slate-200')"
                   class="py-4 px-3 rounded-2xl border-2 font-black text-sm text-center transition flex flex-col items-center gap-0.5">
             <span>Mesa {{ tbl }}</span>
             <span x-show="isOccupied('{{ tbl|escapejs }}')"
-                  x-text="tableInfo('{{ tbl|escapejs }}') ? ('Ocupada · ' + tableInfo('{{ tbl|escapejs }}').waiter_name) : 'Ocupada'"
-                  class="text-[10px] font-extrabold text-rose-700 truncate max-w-full"></span>
+                  x-text="tableInfo('{{ tbl|escapejs }}')?.unassigned ? '🔔 Solicitada (QR)' : (tableInfo('{{ tbl|escapejs }}') ? ('Ocupada · ' + tableInfo('{{ tbl|escapejs }}').waiter_name) : 'Ocupada')"
+                  :class="tableInfo('{{ tbl|escapejs }}')?.unassigned ? 'text-amber-800' : 'text-rose-700'"
+                  class="text-[10px] font-extrabold truncate max-w-full"></span>
           </button>
         {% endfor %}
         <template x-for="extraTbl in extraTables" :key="extraTbl">
           <button type="button"
                   @click="handleTableClick(extraTbl)"
                   :class="isOccupied(extraTbl)
-                    ? 'bg-rose-50 text-rose-900 border-rose-300 hover:bg-rose-100'
+                    ? (tableInfo(extraTbl)?.unassigned
+                        ? 'bg-amber-50 text-amber-950 border-amber-400 hover:bg-amber-100 ring-2 ring-amber-300/60'
+                        : 'bg-rose-50 text-rose-900 border-rose-300 hover:bg-rose-100')
                     : (selectedTable === extraTbl ? 'bg-sky-600 text-white border-sky-600 shadow' : 'bg-emerald-50 text-emerald-950 border-emerald-300')"
                   class="py-4 px-3 rounded-2xl border-2 font-black text-sm text-center transition flex flex-col items-center gap-0.5">
             <span>Mesa <span x-text="extraTbl"></span></span>
             <span x-show="isOccupied(extraTbl)"
-                  x-text="tableInfo(extraTbl) ? ('Ocupada · ' + tableInfo(extraTbl).waiter_name) : 'Ocupada'"
-                  class="text-[10px] font-extrabold text-rose-700 truncate max-w-full"></span>
+                  x-text="tableInfo(extraTbl)?.unassigned ? '🔔 Solicitada (QR)' : (tableInfo(extraTbl) ? ('Ocupada · ' + tableInfo(extraTbl).waiter_name) : 'Ocupada')"
+                  :class="tableInfo(extraTbl)?.unassigned ? 'text-amber-800' : 'text-rose-700'"
+                  class="text-[10px] font-extrabold truncate max-w-full"></span>
           </button>
         </template>
       </div>
