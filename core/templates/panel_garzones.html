@@ -476,6 +476,11 @@
               <span class="text-[10px] font-extrabold opacity-80">{{ order.short_code }}</span>
             </div>
             <div class="text-xs font-extrabold mt-1">${{ order.items_subtotal }} · {{ order.get_status_display }}</div>
+            {% if is_owner_admin %}
+              <div class="text-[10px] opacity-75 mt-0.5 truncate">
+                👤 {% if order.waiter_staff %}{{ order.waiter_staff.name }}{% elif order.waiter %}{{ order.waiter.first_name|default:order.waiter.username }}{% else %}Autoservicio{% endif %}
+              </div>
+            {% endif %}
           </button>
         {% endfor %}
       </div>

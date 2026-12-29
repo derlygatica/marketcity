@@ -3579,6 +3579,9 @@ def _filter_orders_for_actor(qs, request, staff):
 def waiter_dashboard(request, slug):
     business = request.staff_business
     staff = request.active_staff
+    is_owner_admin = bool(
+        staff is None and request.user.is_authenticated and (request.user.is_superuser or business.owner_id == request.user.id)
+    )
 
     now_local = timezone.localtime(timezone.now())
     categories = business.product_categories.prefetch_related('products', 'subcategories__products').all()
@@ -3588,7 +3591,7 @@ def waiter_dashboard(request, slug):
         created_at__date=now_local.date(),
         table_closed=False,
         is_paid=False,
-    ).exclude(status='cancelled').select_related('waiter', 'waiter_staff').prefetch_related('items')
+    ).exclude(status='cancelled').select_related('waiter', 'waiter_staff', 'initial_waiter_staff').prefetch_related('items')
 
     occupied_tables = {}
     for ord_obj in active_orders_qs:
@@ -3612,9 +3615,12 @@ def waiter_dashboard(request, slug):
                 'total': ord_obj.total_amount,
             }
 
-    my_orders = list(
-        _filter_orders_for_actor(active_orders_qs, request, staff).order_by('-created_at')
-    )
+    if is_owner_admin:
+        my_orders = list(active_orders_qs.order_by('-created_at'))
+    else:
+        my_orders = list(
+            _filter_orders_for_actor(active_orders_qs, request, staff).order_by('-created_at')
+        )
     for ord_obj in my_orders:
         subtotal = sum(i.subtotal for i in ord_obj.items.all())
         net_amount = round_half_up_int(subtotal * 100, 119)
@@ -3650,9 +3656,6 @@ def waiter_dashboard(request, slug):
         if tok and tok.verified_at:
             shift_started_at = timezone.localtime(tok.verified_at)
 
-    is_owner_admin = bool(
-        staff is None and request.user.is_authenticated and (request.user.is_superuser or business.owner_id == request.user.id)
-    )
     staff_members = business.staff_members.order_by('-is_active', 'username') if is_owner_admin else []
 
     admin_live_stats = None
