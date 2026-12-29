@@ -3941,6 +3941,15 @@ def waiter_checkout_order(request, slug, order_id):
         order.payment_amount = total_general
         order.change_due = 0
 
+    staff = getattr(request, 'active_staff', None)
+    if order.initial_waiter_staff is None and order.waiter_staff is not None:
+        order.initial_waiter_staff = order.waiter_staff
+    if staff is not None:
+        order.waiter_staff = staff
+    elif request.user.is_authenticated:
+        order.waiter = request.user
+        order.waiter_staff = None
+
     order.total_amount = total_general
     order.is_paid = True
     order.status = 'ready'
@@ -3948,9 +3957,43 @@ def waiter_checkout_order(request, slug, order_id):
     if not order.delivered_at:
         order.delivered_at = timezone.now()
     order.save(update_fields=[
+        'waiter', 'waiter_staff', 'initial_waiter_staff',
         'tip_amount', 'payment_method', 'payment_amount', 'change_due',
         'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
     ])
+
+
+@staff_or_owner_required
+@require_POST
+def waiter_admin_table_action(request, slug, order_id):
+    """Permite al administrador del local liberar una mesa o cancelar un pedido ocupado."""
+    business = get_object_or_404(Business, slug=slug)
+    staff = getattr(request, 'active_staff', None)
+    is_owner_admin = (
+        staff is None
+        and request.user.is_authenticated
+        and (request.user.is_superuser or business.owner_id == request.user.id)
+    )
+    if not is_owner_admin:
+        messages.error(request, 'Solo el administrador del local puede ejecutar esta acción.')
+        return redirect('waiter_dashboard', slug=slug)
+
+    order = get_object_or_404(Order, id=order_id, business=business)
+    action = request.POST.get('action', '').strip()
+
+    if action == 'release':
+        order.table_closed = True
+        order.save(update_fields=['table_closed'])
+        messages.success(request, f'Mesa {order.table_number or ""} liberada por administración.')
+    elif action == 'cancel':
+        order.status = 'cancelled'
+        order.table_closed = True
+        order.save(update_fields=['status', 'table_closed'])
+        messages.warning(request, f'Pedido {order.order_code} cancelado y mesa liberada.')
+    else:
+        messages.error(request, 'Acción administrativa no reconocida.')
+
+    return redirect(f"{reverse('waiter_dashboard', args=[slug])}?modo=admin")
     messages.success(
         request,
         f"Cobro registrado para {order.short_code} · Total: ${total_general:,} (Propina: ${order.tip_amount:,})".replace(',', '.')

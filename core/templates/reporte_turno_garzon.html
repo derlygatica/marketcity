@@ -171,6 +171,7 @@
             <tr>
               <th class="px-3 py-2">Código</th>
               <th class="px-3 py-2">Mesa</th>
+              <th class="px-3 py-2">Cobró / Cerró</th>
               <th class="px-3 py-2">Pago</th>
               <th class="px-3 py-2 text-right">Propina</th>
               <th class="px-3 py-2 text-right">Total</th>
@@ -181,6 +182,18 @@
               <tr>
                 <td class="px-3 py-2 font-mono font-bold">{{ o.short_code }}</td>
                 <td class="px-3 py-2">{{ o.table_number|default:"-" }}</td>
+                <td class="px-3 py-2">
+                  {% if o.waiter_staff %}
+                    <span class="font-semibold text-slate-800">{{ o.waiter_staff.name }}</span>
+                  {% elif o.waiter %}
+                    <span class="font-semibold text-slate-800">{{ o.waiter.get_full_name|default:o.waiter.username }}</span>
+                  {% else %}
+                    <span class="text-slate-400">-</span>
+                  {% endif %}
+                  {% if o.initial_waiter_staff and o.initial_waiter_staff != o.waiter_staff %}
+                    <span class="block text-[10px] text-amber-700">Inició: {{ o.initial_waiter_staff.name }}</span>
+                  {% endif %}
+                </td>
                 <td class="px-3 py-2">{{ o.get_payment_method_display }}</td>
                 <td class="px-3 py-2 text-right text-emerald-700">${{ o.tip_amount }}</td>
                 <td class="px-3 py-2 text-right font-extrabold">${{ o.total_amount }}</td>

@@ -602,6 +602,34 @@
               </button>
             </div>
           </form>
+          {% if is_owner_admin %}
+          <div class="mt-3 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
+            {% if order.waiter_staff %}
+            <form method="post" action="{% url 'waiter_takeover_table' business.slug %}" class="inline">
+              {% csrf_token %}
+              <input type="hidden" name="table_number" value="{{ order.table_number }}">
+              <input type="hidden" name="handover_notes" value="Administración asume la atención de la mesa.">
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs">
+                🔄 Tomar a mi cargo
+              </button>
+            </form>
+            {% endif %}
+            <form method="post" action="{% url 'waiter_admin_table_action' business.slug order.id %}" class="inline" onsubmit="return confirm('¿Liberar esta mesa sin cancelar el pedido?');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="release">
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-xs">
+                🔓 Liberar Mesa
+              </button>
+            </form>
+            <form method="post" action="{% url 'waiter_admin_table_action' business.slug order.id %}" class="inline" onsubmit="return confirm('¿Cancelar este pedido y liberar la mesa?');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="cancel">
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold text-xs">
+                ✕ Cancelar Pedido y Liberar
+              </button>
+            </form>
+          </div>
+          {% endif %}
         </div>
       {% endfor %}
     </section>
