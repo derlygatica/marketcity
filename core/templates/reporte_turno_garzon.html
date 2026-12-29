@@ -184,14 +184,19 @@
                 <td class="px-3 py-2">{{ o.table_number|default:"-" }}</td>
                 <td class="px-3 py-2">
                   {% if o.waiter_staff %}
-                    <span class="font-semibold text-slate-800">{{ o.waiter_staff.name }}</span>
+                    <span class="font-semibold text-slate-800">{{ o.waiter_staff.first_name|default:o.waiter_staff.username }}</span>
+                    <span class="ml-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">{{ o.waiter_staff.get_staff_role_display }}</span>
                   {% elif o.waiter %}
                     <span class="font-semibold text-slate-800">{{ o.waiter.get_full_name|default:o.waiter.username }}</span>
+                    <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">Administración (Rol Admin)</span>
                   {% else %}
-                    <span class="text-slate-400">-</span>
+                    <span class="text-slate-400">Autoservicio / Web</span>
                   {% endif %}
                   {% if o.initial_waiter_staff and o.initial_waiter_staff != o.waiter_staff %}
-                    <span class="block text-[10px] text-amber-700">Inició: {{ o.initial_waiter_staff.name }}</span>
+                    <span class="block text-[10px] text-amber-700">Inició: {{ o.initial_waiter_staff.first_name|default:o.initial_waiter_staff.username }}</span>
+                  {% endif %}
+                  {% if o.handover_notes %}
+                    <span class="block text-[10px] text-slate-500 mt-0.5">{{ o.handover_notes|linebreaksbr }}</span>
                   {% endif %}
                 </td>
                 <td class="px-3 py-2">{{ o.get_payment_method_display }}</td>

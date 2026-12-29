@@ -121,6 +121,66 @@
             {% endif %}
           </div>
         </div>
+
+        {% if admin_live_stats.recent_closed_orders %}
+        <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-2" x-data="{ showClosedLog: false }">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[10px] font-black uppercase text-slate-300">
+              🧾 Registro de Cierres y Cancelaciones de Hoy ({{ admin_live_stats.recent_closed_orders|length }})
+            </p>
+            <button type="button" @click="showClosedLog = !showClosedLog"
+                    class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[11px] font-bold text-cyan-300">
+              <span x-text="showClosedLog ? 'Ocultar detalle' : 'Ver quién cerró'"></span>
+            </button>
+          </div>
+          <div x-show="showClosedLog" x-cloak class="overflow-x-auto">
+            <table class="w-full text-[11px] text-left">
+              <thead class="text-slate-400 border-b border-slate-700">
+                <tr>
+                  <th class="py-1.5 pr-3">Mesa / Cód</th>
+                  <th class="py-1.5 pr-3">Estado</th>
+                  <th class="py-1.5 pr-3">Terminó y Cerró</th>
+                  <th class="py-1.5 pr-3">Inició</th>
+                  <th class="py-1.5 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800">
+                {% for co in admin_live_stats.recent_closed_orders %}
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-white">Mesa {{ co.table_number|default:"-" }} · {{ co.short_code }}</td>
+                  <td class="py-1.5 pr-3">
+                    {% if co.status == 'cancelled' %}
+                      <span class="px-1.5 py-0.5 rounded bg-rose-900/70 text-rose-300 font-bold text-[10px]">Cancelado</span>
+                    {% else %}
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-900/70 text-emerald-300 font-bold text-[10px]">Pagado</span>
+                    {% endif %}
+                  </td>
+                  <td class="py-1.5 pr-3">
+                    {% if co.waiter_staff %}
+                      <span class="font-bold text-sky-300">{{ co.waiter_staff.first_name|default:co.waiter_staff.username }}</span>
+                      <span class="text-slate-400">({{ co.waiter_staff.get_staff_role_display }})</span>
+                    {% elif co.waiter %}
+                      <span class="font-bold text-indigo-300">{{ co.waiter.get_full_name|default:co.waiter.username }}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-indigo-900/80 text-indigo-200 text-[10px] font-bold">Rol Administración</span>
+                    {% else %}
+                      <span class="text-slate-400">Autoservicio</span>
+                    {% endif %}
+                  </td>
+                  <td class="py-1.5 pr-3 text-slate-300">
+                    {% if co.initial_waiter_staff %}
+                      {{ co.initial_waiter_staff.first_name|default:co.initial_waiter_staff.username }}
+                    {% else %}
+                      -
+                    {% endif %}
+                  </td>
+                  <td class="py-1.5 text-right font-extrabold text-emerald-300">${{ co.total_amount }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endif %}
       </section>
     {% endif %}
 

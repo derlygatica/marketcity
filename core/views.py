@@ -3711,6 +3711,13 @@ def waiter_dashboard(request, slug):
         out_of_stock_products = list(
             business.products.filter(is_available=False).order_by('name').values_list('name', flat=True)[:25]
         )
+        recent_closed_orders = list(
+            business.orders.filter(
+                created_at__date=now_local.date(),
+            ).filter(
+                Q(is_paid=True) | Q(status='cancelled')
+            ).select_related('waiter', 'waiter_staff', 'initial_waiter_staff').order_by('-delivered_at', '-created_at')[:12]
+        )
 
         admin_live_stats = {
             'active_working_staff': active_working_staff,
@@ -3720,6 +3727,7 @@ def waiter_dashboard(request, slug):
             'available_tables_count': max(0, len(all_tables) - len(occupied_tables)),
             'occupied_tables_count': len(occupied_tables),
             'avg_dining_mins': avg_dining_mins,
+            'recent_closed_orders': recent_closed_orders,
         }
 
     return render(request, 'panel_garzones.html', {
@@ -3961,6 +3969,11 @@ def waiter_checkout_order(request, slug, order_id):
         order.waiter = request.user
         order.waiter_staff = None
 
+    closer_name = _get_waiter_display_name(request, staff)
+    now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
+    close_note = f"[{now_str}] Cerrado y cobrado por: {closer_name}."
+    order.handover_notes = f"{order.handover_notes}\n{close_note}".strip() if order.handover_notes else close_note
+
     order.total_amount = total_general
     order.is_paid = True
     order.status = 'ready'
@@ -3968,7 +3981,7 @@ def waiter_checkout_order(request, slug, order_id):
     if not order.delivered_at:
         order.delivered_at = timezone.now()
     order.save(update_fields=[
-        'waiter', 'waiter_staff', 'initial_waiter_staff',
+        'waiter', 'waiter_staff', 'initial_waiter_staff', 'handover_notes',
         'tip_amount', 'payment_method', 'payment_amount', 'change_due',
         'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
     ])
@@ -4001,9 +4014,13 @@ def waiter_admin_table_action(request, slug, order_id):
     action = request.POST.get('action', '').strip()
 
     if action == 'cancel':
+        closer_name = _get_waiter_display_name(request, staff)
+        now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
+        cancel_note = f"[{now_str}] Pedido cancelado y mesa liberada por: {closer_name}."
+        order.handover_notes = f"{order.handover_notes}\n{cancel_note}".strip() if order.handover_notes else cancel_note
         order.status = 'cancelled'
         order.table_closed = True
-        order.save(update_fields=['status', 'table_closed'])
+        order.save(update_fields=['status', 'table_closed', 'handover_notes'])
         messages.warning(request, f'Pedido {order.order_code} cancelado y mesa liberada.')
     else:
         messages.error(request, 'Acción administrativa no reconocida.')
@@ -5655,7 +5672,7 @@ def _build_waiter_shift_report(request, business, staff=None, report_type='mi_tu
             shift_ended_at = latest_log.closed_at
 
     base_qs = business.orders.filter(is_paid=True).exclude(status='cancelled').select_related(
-        'waiter', 'waiter_staff'
+        'waiter', 'waiter_staff', 'initial_waiter_staff'
     ).prefetch_related('items')
 
     if staff is not None:
@@ -5706,10 +5723,10 @@ def _build_waiter_shift_report(request, business, staff=None, report_type='mi_tu
 
         if order.waiter_staff:
             s_key = f"staff_{order.waiter_staff_id}"
-            s_label = f"{order.waiter_staff.first_name or order.waiter_staff.username} (@{order.waiter_staff.username})"
+            s_label = f"{order.waiter_staff.first_name or order.waiter_staff.username} ({order.waiter_staff.get_staff_role_display()})"
         elif order.waiter:
             s_key = f"user_{order.waiter_id}"
-            s_label = f"{order.waiter.first_name or order.waiter.username} (Admin)"
+            s_label = f"{order.waiter.get_full_name().strip() or order.waiter.username} (Administración)"
         else:
             s_key = "self"
             s_label = "Autoservicio / Web"
