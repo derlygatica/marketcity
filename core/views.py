@@ -19,6 +19,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
 from django.contrib.sessions.models import Session
 from django.core import signing
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
@@ -29,6 +30,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime, parse_time
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -906,7 +908,7 @@ def explore_directory(request):
         'ad_banner': ad_banners[0] if ad_banners else None,
         'dual_banners': dual_banners,
         'regions_list': regions_list,
-        'communes_by_region_json': json.dumps(communes_by_region),
+        'communes_by_region_json': _safe_json(communes_by_region),
         'available_communes': available_communes,
         'selected_region': selected_region,
         'selected_commune': selected_commune,
@@ -1221,6 +1223,14 @@ def _process_application_submission(request, existing_owner=None):
     if not owner_full_name:
         errors.append("Debes ingresar el nombre completo real del propietario.")
 
+    for f_obj, f_label in (
+        (owner_identity_doc, 'documento de identidad'),
+        (supporting_doc, 'documento de respaldo'),
+    ):
+        f_err = _validate_uploaded_file(f_obj, _ALLOWED_DOC_EXTS, _ALLOWED_DOC_MIMES, max_mb=5, label=f_label)
+        if f_err:
+            errors.append(f_err)
+
     try:
         normalized_rut = validate_chilean_rut(owner_rut_raw)
     except ValidationError as exc:
@@ -1387,8 +1397,8 @@ def _process_application_submission(request, existing_owner=None):
 def auth_hub_view(request):
     territories_regions, territories_map = get_all_territories_map()
     return render(request, 'accesos.html', {
-        'territories_regions_json': json.dumps(territories_regions),
-        'territories_map_json': json.dumps(territories_map),
+        'territories_regions_json': _safe_json(territories_regions),
+        'territories_map_json': _safe_json(territories_map),
     })
 
 
@@ -1442,11 +1452,14 @@ def client_login_view(request):
     if not _is_client_auth_enabled():
         messages.info(request, "El acceso de clientes se encuentra temporalmente deshabilitado.")
         return redirect('explore_directory')
-    next_url = (request.GET.get('next') or request.POST.get('next') or '').strip()
+    next_url = _safe_redirect_url(request, request.GET.get('next') or request.POST.get('next'), '')
     if request.user.is_authenticated:
         return redirect(next_url or 'explore_directory')
 
     if request.method == 'POST':
+        if _rate_limit_exceeded(request, 'client_login', limit=12, window=60):
+            messages.error(request, "Demasiados intentos de inicio de sesión. Espera un minuto antes de reintentar.")
+            return render(request, 'cliente_auth.html', {'initial_mode': 'login', 'next_url': next_url})
         identifier = request.POST.get('identifier', '').strip()
         password = request.POST.get('password', '')
         candidate = User.objects.filter(username__iexact=identifier).first()
@@ -1478,7 +1491,7 @@ def client_register_view(request):
     if not _is_client_auth_enabled():
         messages.info(request, "El registro de clientes se encuentra temporalmente deshabilitado.")
         return redirect('explore_directory')
-    next_url = (request.GET.get('next') or request.POST.get('next') or '').strip()
+    next_url = _safe_redirect_url(request, request.GET.get('next') or request.POST.get('next'), '')
     if request.user.is_authenticated:
         return redirect(next_url or 'explore_directory')
 
@@ -1692,6 +1705,10 @@ def my_account_view(request):
                     return redirect('my_account')
 
             if id_doc:
+                f_err = _validate_uploaded_file(id_doc, _ALLOWED_DOC_EXTS, _ALLOWED_DOC_MIMES, max_mb=5, label='documento de identidad')
+                if f_err:
+                    messages.error(request, f_err)
+                    return redirect('my_account')
                 profile.identity_document = id_doc
                 if profile.identity_status != 'approved':
                     profile.identity_status = 'pending'
@@ -1857,13 +1874,30 @@ def google_oauth_callback(request):
     if not email:
         messages.error(request, "Google no entregó un correo válido para iniciar sesión.")
         return redirect('explore_directory')
+    if info.get('email_verified') is not True:
+        messages.error(request, "Tu cuenta de Google debe tener el correo verificado para iniciar sesión.")
+        return redirect('explore_directory')
 
     first_name = (info.get('given_name') or info.get('name') or '').strip()[:150]
     last_name = (info.get('family_name') or '').strip()[:150]
 
     with transaction.atomic():
         user = User.objects.filter(email__iexact=email).first()
-        if user is None:
+        if user is not None:
+            existing_prof = getattr(user, 'profile', None)
+            is_privileged = (
+                user.is_superuser
+                or user.is_staff
+                or (existing_prof and existing_prof.role in ('admin', 'comerciante'))
+                or user.owned_businesses.exists()
+            )
+            if is_privileged:
+                messages.warning(
+                    request,
+                    "Esta cuenta tiene privilegios administrativos o de locatario. Inicia sesión desde el portal de paneles."
+                )
+                return redirect('panel_login')
+        else:
             base_username = re.sub(r'[^a-zA-Z0-9._-]', '', email.split('@')[0])[:30] or 'vecino'
             final_username = base_username
             idx = 1
@@ -1946,8 +1980,8 @@ def register_business(request):
         'my_applications': my_applications,
         'owner_rut_locked': owner_rut_locked,
         'owner_has_identity_doc': owner_has_identity_doc,
-        'territories_regions_json': json.dumps(territories_regions),
-        'territories_map_json': json.dumps(territories_map),
+        'territories_regions_json': _safe_json(territories_regions),
+        'territories_map_json': _safe_json(territories_map),
     })
 
 
@@ -1960,21 +1994,26 @@ def appeal_application(request, app_id):
     if not owns_by_user and not owns_by_email and not request.user.is_superuser:
         return HttpResponseForbidden("No tienes permiso para apelar esta solicitud.")
 
+    next_url = _safe_redirect_url(request, request.POST.get('next'), reverse('register_business'))
     appeal_msg = request.POST.get('appeal_message', '').strip()
     supporting_doc = request.FILES.get('supporting_document')
     if not appeal_msg and not supporting_doc:
         messages.error(request, "Escribe tus descargos o adjunta un nuevo documento para apelar.")
-        return redirect(request.POST.get('next') or 'register_business')
+        return redirect(next_url)
 
     if appeal_msg:
         app_obj.appeal_message = appeal_msg
     if supporting_doc:
+        f_err = _validate_uploaded_file(supporting_doc, _ALLOWED_DOC_EXTS, _ALLOWED_DOC_MIMES, max_mb=5, label='documento de respaldo')
+        if f_err:
+            messages.error(request, f_err)
+            return redirect(next_url)
         app_obj.supporting_document = supporting_doc
     app_obj.appealed_at = timezone.now()
     app_obj.status = 'appealed'
     app_obj.save()
     messages.success(request, f"📩 Apelación y antecedentes enviados para '{app_obj.business_name}'. Administración lo revisará a la brevedad.")
-    return redirect(request.POST.get('next') or 'register_business')
+    return redirect(next_url)
 
 
 @login_required
@@ -1985,7 +2024,7 @@ def appeal_business_status(request):
     business = user_businesses.filter(pk=biz_id).first() if biz_id else None
     if not business:
         business, _ = _get_owner_business(request)
-    next_url = request.POST.get('next', '').strip() or reverse('owner_dashboard')
+    next_url = _safe_redirect_url(request, request.POST.get('next'), reverse('owner_dashboard'))
     if not business:
         return redirect(next_url)
 
@@ -1999,6 +2038,12 @@ def appeal_business_status(request):
     business.appealed_at = timezone.now()
     update_fields = ['appeal_pending', 'appeal_message', 'appealed_at']
     if business.allow_appeal_upload and request.FILES.get('supporting_document'):
+        f_err = _validate_uploaded_file(
+            request.FILES['supporting_document'], _ALLOWED_DOC_EXTS, _ALLOWED_DOC_MIMES, max_mb=5, label='documento de respaldo'
+        )
+        if f_err:
+            messages.error(request, f_err)
+            return redirect(next_url)
         business.supporting_document = request.FILES['supporting_document']
         business.supporting_document_uploaded_at = timezone.now()
         update_fields.extend(['supporting_document', 'supporting_document_uploaded_at'])
@@ -2239,8 +2284,8 @@ def owner_dashboard(request):
     products_qs = business.products.select_related('category').all().order_by('-is_star_item', 'name')
     if prod_q:
         products_qs = products_qs.filter(Q(name__icontains=prod_q) | Q(description__icontains=prod_q))
-    if prod_cat:
-        products_qs = products_qs.filter(category_id=prod_cat)
+    if prod_cat.isdigit():
+        products_qs = products_qs.filter(category_id=int(prod_cat))
 
     paginator = Paginator(products_qs, 15)
     products_page = paginator.get_page(request.GET.get('page', 1))
@@ -2372,8 +2417,8 @@ def owner_dashboard(request):
         'all_operation_types': OperationType.objects.filter(is_active=True),
         'owner_rut_locked': owner_rut_locked,
         'owner_has_identity_doc': owner_has_identity_doc,
-        'territories_regions_json': json.dumps(territories_regions),
-        'territories_map_json': json.dumps(territories_map),
+        'territories_regions_json': _safe_json(territories_regions),
+        'territories_map_json': _safe_json(territories_map),
     })
 
 
@@ -2632,7 +2677,7 @@ def save_product(request):
     product_id = request.POST.get('product_id')
     name = request.POST.get('name', '').strip()
     description = request.POST.get('description', '').strip()
-    base_price = int(request.POST.get('base_price', 0) or 0)
+    base_price = _safe_int(request.POST.get('base_price', 0) or 0, default=0)
     category_id = request.POST.get('category_id') or None
     new_category_name = request.POST.get('new_category_name', '').strip()
     is_available = request.POST.get('is_available') == 'on'
@@ -2643,12 +2688,14 @@ def save_product(request):
         messages.error(request, "El nombre del producto es obligatorio.")
         return redirect('/panel/?tab=carta')
 
+    category_obj = None
     if new_category_name:
-        cat_obj, _ = ProductCategory.objects.get_or_create(
+        category_obj, _ = ProductCategory.objects.get_or_create(
             business=business,
             name=new_category_name
         )
-        category_id = cat_obj.id
+    elif category_id:
+        category_obj = get_object_or_404(ProductCategory, pk=category_id, business=business)
 
     if product_id:
         product = get_object_or_404(Product, pk=product_id, business=business)
@@ -2658,10 +2705,14 @@ def save_product(request):
     product.name = name
     product.description = description
     product.base_price = max(0, base_price)
-    product.category_id = category_id
+    product.category = category_obj
     product.is_available = is_available
     product.is_star_item = is_star_item
     if image_file:
+        f_err = _validate_uploaded_file(image_file, _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, max_mb=5, label='imagen del producto')
+        if f_err:
+            messages.error(request, f_err)
+            return redirect('/panel/?tab=carta')
         product.image = image_file
     product.save()
 
@@ -2769,11 +2820,13 @@ def save_promotion(request):
     else:
         promo = Promotion(business=business)
 
+    promo_product = get_object_or_404(Product, pk=product_id, business=business) if product_id else None
+
     promo.title = title
     promo.description = description
     promo.promo_type = promo_type
     promo.channel = channel
-    promo.product_id = product_id
+    promo.product = promo_product
     promo.original_price = max(0, original_price)
     promo.discount_pct = min(100, max(0, discount_pct))
     promo.promo_price = max(0, promo_price)
@@ -2922,6 +2975,16 @@ def update_profile_settings(request):
         business.show_whatsapp_orders = request.POST.get('show_whatsapp_orders') == 'on'
     if business.can_use_waiter_panel:
         business.show_waiter_panel = request.POST.get('show_waiter_panel') == 'on'
+
+    for file_key, exts, mimes, label in (
+        ('logo', _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, 'logo'),
+        ('cover_photo', _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, 'foto de portada'),
+        ('supporting_document', _ALLOWED_DOC_EXTS, _ALLOWED_DOC_MIMES, 'documento de respaldo'),
+    ):
+        f_err = _validate_uploaded_file(request.FILES.get(file_key), exts, mimes, max_mb=5, label=label)
+        if f_err:
+            messages.error(request, f_err)
+            return redirect('/panel/?tab=mas')
 
     if request.FILES.get('logo'):
         business.logo = request.FILES['logo']
@@ -3110,7 +3173,7 @@ def save_business_staff(request):
     business = user_businesses.filter(pk=biz_id).first() if biz_id else None
     if not business:
         business, _ = _get_owner_business(request)
-    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '/panel/?tab=mas')
     if not business:
         return redirect('owner_dashboard')
 
@@ -3234,7 +3297,7 @@ def toggle_business_staff_email_token(request):
     business = user_businesses.filter(pk=biz_id).first() if biz_id else None
     if not business:
         business, _ = _get_owner_business(request)
-    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '/panel/?tab=mas')
     if business:
         business.require_staff_email_token = not business.require_staff_email_token
         business.save(update_fields=['require_staff_email_token'])
@@ -3252,7 +3315,7 @@ def toggle_business_staff_user_email_token(request, staff_id):
     business = user_businesses.filter(pk=biz_id).first() if biz_id else None
     if not business:
         business, _ = _get_owner_business(request)
-    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '/panel/?tab=mas')
     if business:
         staff = get_object_or_404(BusinessStaff, pk=staff_id, business=business)
         staff.require_email_token = not staff.require_email_token
@@ -3270,7 +3333,7 @@ def toggle_business_staff(request, staff_id):
     business = user_businesses.filter(pk=biz_id).first() if biz_id else None
     if not business:
         business, _ = _get_owner_business(request)
-    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '/panel/?tab=mas')
     if business:
         staff = get_object_or_404(BusinessStaff, pk=staff_id, business=business)
         staff.is_active = not staff.is_active
@@ -3286,7 +3349,7 @@ def delete_business_staff(request, staff_id):
     business = user_businesses.filter(pk=biz_id).first() if biz_id else None
     if not business:
         business, _ = _get_owner_business(request)
-    next_url = request.POST.get('next', '').strip() or '/panel/?tab=mas'
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '/panel/?tab=mas')
     if business:
         BusinessStaff.objects.filter(pk=staff_id, business=business).delete()
         messages.info(request, "Acceso de personal eliminado del local.")
@@ -3422,6 +3485,9 @@ def staff_login_view(request, slug):
             })
 
     if request.method == 'POST':
+        if _rate_limit_exceeded(request, f'staff_login:{slug}', limit=12, window=60):
+            messages.error(request, "Demasiados intentos de inicio de sesión. Espera un minuto antes de reintentar.")
+            return render(request, 'login_garzones.html', {'business': business})
         username = request.POST.get('username', '').strip()
         password = request.POST.get('password', '').strip()
         norm_rut_user = normalize_rut(username)
@@ -3460,6 +3526,10 @@ def staff_login_view(request, slug):
 @require_POST
 def staff_password_reset_view(request, slug):
     business = get_object_or_404(Business, slug=slug, is_active=True)
+    if _rate_limit_exceeded(request, f'staff_pw_reset:{slug}', limit=5, window=300):
+        messages.error(request, "Demasiados intentos de recuperación. Espera unos minutos antes de reintentar.")
+        return redirect('staff_login', slug=business.slug)
+
     identifier = request.POST.get('identifier', '').strip()
     norm_rut = normalize_rut(identifier)
     staff = BusinessStaff.objects.filter(
@@ -3470,20 +3540,26 @@ def staff_password_reset_view(request, slug):
     ).first()
 
     if staff and staff.email:
-        new_pw = secrets.token_urlsafe(6)[:8]
-        staff.password_hash = make_password(new_pw)
-        staff.save(update_fields=['password_hash'])
-        login_url = request.build_absolute_uri(reverse('staff_login', args=[business.slug]))
+        token = signing.dumps(
+            {
+                'staff_id': staff.id,
+                'business_id': business.id,
+                'pw_prefix': (staff.password_hash or '')[:12],
+            },
+            salt='staff-pw-reset',
+        )
+        confirm_url = request.build_absolute_uri(
+            reverse('staff_password_reset_confirm', args=[business.slug, token])
+        )
         try:
             send_mail(
-                subject=f"Recuperación de contraseña · {business.name}",
+                subject=f"Confirmar recuperación de contraseña · {business.name}",
                 message=(
                     f"Hola {staff.first_name or staff.username},\n\n"
                     f"Solicitaste recuperar tu contraseña de acceso personal para '{business.name}'.\n\n"
-                    f"Tus credenciales actualizadas son:\n"
-                    f"- Usuario (RUT): {staff.username}\n"
-                    f"- Nueva contraseña temporal: {new_pw}\n"
-                    f"- Ingresa aquí: {login_url}"
+                    f"Para confirmar y generar una nueva contraseña temporal, abre este enlace (válido por 30 minutos):\n"
+                    f"{confirm_url}\n\n"
+                    f"Si no solicitaste este cambio, ignora este correo: tu clave actual no ha sido modificada."
                 ),
                 from_email=None,
                 recipient_list=[staff.email],
@@ -3493,7 +3569,38 @@ def staff_password_reset_view(request, slug):
             pass
     messages.success(
         request,
-        "Si tu RUT o correo está registrado en este local, te enviamos tu nueva contraseña por correo."
+        "Si tu RUT o correo está registrado en este local, te enviamos un enlace de confirmación por correo."
+    )
+    return redirect('staff_login', slug=business.slug)
+
+
+def staff_password_reset_confirm(request, slug, token):
+    business = get_object_or_404(Business, slug=slug, is_active=True)
+    try:
+        payload = signing.loads(token, salt='staff-pw-reset', max_age=1800)
+    except signing.BadSignature:
+        messages.error(request, "El enlace de recuperación es inválido o expiró. Solicita uno nuevo.")
+        return redirect('staff_login', slug=business.slug)
+
+    if payload.get('business_id') != business.id:
+        messages.error(request, "El enlace no corresponde a este comercio.")
+        return redirect('staff_login', slug=business.slug)
+
+    staff = BusinessStaff.objects.filter(
+        pk=payload.get('staff_id'),
+        business=business,
+        is_active=True,
+    ).first()
+    if not staff or (staff.password_hash or '')[:12] != payload.get('pw_prefix'):
+        messages.error(request, "Este enlace de recuperación ya fue utilizado o no es válido.")
+        return redirect('staff_login', slug=business.slug)
+
+    new_pw = f"{secrets.token_urlsafe(6)[:7]}{secrets.randbelow(90) + 10}"
+    staff.password_hash = make_password(new_pw)
+    staff.save(update_fields=['password_hash'])
+    messages.success(
+        request,
+        f"Contraseña restablecida para {staff.first_name or staff.username}. Tu nueva clave temporal es: {new_pw}"
     )
     return redirect('staff_login', slug=business.slug)
 
@@ -3762,7 +3869,7 @@ def waiter_dashboard(request, slug):
         'my_orders': my_orders,
         'unassigned_qr_orders': unassigned_qr_orders,
         'occupied_tables': occupied_tables,
-        'occupied_tables_json': json.dumps(occupied_tables),
+        'occupied_tables_json': _safe_json(occupied_tables),
         'waiter_day_summary': waiter_day_summary,
         'all_tables': all_tables,
         'staff_link': staff,
@@ -3891,6 +3998,18 @@ def waiter_create_order(request, slug):
 def waiter_edit_order(request, slug, order_id):
     business = request.staff_business
     order = get_object_or_404(Order, pk=order_id, business=business)
+    staff = getattr(request, 'active_staff', None)
+    if (
+        staff is not None
+        and 'supervisor' not in staff.roles_list
+        and order.waiter_staff_id is not None
+        and order.waiter_staff_id != staff.id
+    ):
+        messages.warning(
+            request,
+            f"La mesa {order.table_number or order.short_code} está asignada a otro garzón. Tómala a tu cargo antes de editarla."
+        )
+        return redirect('waiter_dashboard', slug=business.slug)
 
     for item in order.items.all():
         if request.POST.get(f"deliver_{item.id}") == 'on' and not item.is_delivered:
@@ -3964,6 +4083,18 @@ def waiter_checkout_order(request, slug, order_id):
         order.tip_amount = 0
 
     staff = getattr(request, 'active_staff', None)
+    if (
+        staff is not None
+        and 'supervisor' not in staff.roles_list
+        and order.waiter_staff_id is not None
+        and order.waiter_staff_id != staff.id
+    ):
+        messages.warning(
+            request,
+            f"La mesa {order.table_number or order.short_code} está asignada a otro garzón. Tómala a tu cargo antes de cobrarla."
+        )
+        return redirect('waiter_dashboard', slug=business.slug)
+
     fail_url = f"{reverse('waiter_dashboard', kwargs={'slug': business.slug})}?focus_order={order.id}"
     if staff is None:
         fail_url += "&modo=admin"
@@ -4261,12 +4392,12 @@ def superadmin_dashboard(request):
         'q': q,
         'kpis': kpis,
         'applications': applications_qs[:100],
-        'unlinked_attention_businesses_json': json.dumps(unlinked_attention_serialized),
+        'unlinked_attention_businesses_json': _safe_json(unlinked_attention_serialized),
         'pending_applications_count': pending_applications_count,
         'appeals_count': appeals_count,
         'regions_list': sorted(list(regions_communes_sorted.keys())),
-        'regions_communes_json': json.dumps(regions_communes_sorted),
-        'territory_items_json': json.dumps(territory_items),
+        'regions_communes_json': _safe_json(regions_communes_sorted),
+        'territory_items_json': _safe_json(territory_items),
         'territory_regions': territory_regions,
         'businesses': businesses_qs,
         'business_stats': business_stats,
@@ -4827,6 +4958,11 @@ def superadmin_banner_action(request, banner_id):
         if dt_until and timezone.is_naive(dt_until):
             dt_until = timezone.make_aware(dt_until, timezone.get_current_timezone())
         if title and target_url:
+            banner_img = request.FILES.get('image')
+            f_err = _validate_uploaded_file(banner_img, _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, max_mb=5, label='imagen del banner')
+            if f_err:
+                messages.error(request, f_err)
+                return redirect('/superadmin/?tab=banners')
             banner = AdBanner.objects.create(
                 title=title,
                 subtitle=request.POST.get('subtitle', '').strip(),
@@ -4838,7 +4974,7 @@ def superadmin_banner_action(request, banner_id):
                 target_region=target_region,
                 target_commune=request.POST.get('target_commune', '').strip(),
                 valid_until=dt_until,
-                image=request.FILES.get('image'),
+                image=banner_img,
                 is_active=True
             )
             t_cats = request.POST.getlist('target_categories')
@@ -5256,6 +5392,13 @@ def api_geocode_suggest(request):
     commune_filter = (request.GET.get('commune') or '').strip()
     if len(q) < 3:
         return JsonResponse({'results': []})
+    if _rate_limit_exceeded(request, 'geocode_suggest', limit=30, window=60):
+        return JsonResponse({'results': [], 'error': 'Demasiadas consultas.'}, status=429)
+
+    cache_key = f"geo_sug:{q.lower()}|{region_filter.lower()}|{commune_filter.lower()}"
+    cached_results = cache.get(cache_key)
+    if cached_results is not None:
+        return JsonResponse({'results': cached_results})
 
     try:
         _, territories_map = get_all_territories_map()
@@ -5322,6 +5465,7 @@ def api_geocode_suggest(request):
             if len(results) >= 5:
                 break
 
+        cache.set(cache_key, results, timeout=900)
         return JsonResponse({'results': results})
     except Exception:
         return JsonResponse({'results': []})
@@ -5336,6 +5480,14 @@ def api_geocode_reverse(request):
         lng_val = float(lng_raw)
     except ValueError:
         return JsonResponse({'label': '', 'short_label': ''}, status=400)
+
+    if _rate_limit_exceeded(request, 'geocode_reverse', limit=30, window=60):
+        return JsonResponse({'label': '', 'short_label': ''}, status=429)
+
+    rev_cache_key = f"geo_rev:{lat_val:.4f}:{lng_val:.4f}"
+    cached_rev = cache.get(rev_cache_key)
+    if cached_rev is not None:
+        return JsonResponse(cached_rev)
 
     try:
         params = urllib.parse.urlencode({
@@ -5375,18 +5527,84 @@ def api_geocode_reverse(request):
         parts = [p for p in (road, city) if p]
         label = ', '.join(parts)
         short_label = city or road
-        return JsonResponse({
+        payload_rev = {
             'street': road,
             'city': city,
             'label': label,
             'short_label': short_label,
-        })
+        }
+        cache.set(rev_cache_key, payload_rev, timeout=900)
+        return JsonResponse(payload_rev)
     except Exception:
         return JsonResponse({'label': '', 'short_label': ''})
 
 
+_ALLOWED_IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+_ALLOWED_IMAGE_MIMES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif'}
+_ALLOWED_DOC_EXTS = {'.pdf', '.jpg', '.jpeg', '.png', '.webp'}
+_ALLOWED_DOC_MIMES = {'application/pdf', 'image/jpeg', 'image/png', 'image/webp'}
+
+
+def _validate_uploaded_file(uploaded_file, allowed_exts, allowed_mimes, max_mb=5, label='archivo'):
+    """Valida extensión, MIME reportado y tamaño máximo de un archivo subido."""
+    if not uploaded_file:
+        return None
+    ext = os.path.splitext(uploaded_file.name or '')[1].lower()
+    if ext not in allowed_exts:
+        exts_str = ', '.join(sorted(allowed_exts))
+        return f"El {label} tiene una extensión no permitida ({ext or 'sin extensión'}). Usa: {exts_str}."
+    content_type = (getattr(uploaded_file, 'content_type', '') or '').lower().split(';')[0].strip()
+    if content_type and content_type not in allowed_mimes:
+        return f"El tipo de archivo del {label} ({content_type}) no está permitido."
+    if uploaded_file.size > max_mb * 1024 * 1024:
+        return f"El {label} supera el tamaño máximo permitido de {max_mb} MB."
+    return None
+
+
+_JSON_SCRIPT_ESCAPES = {
+    ord('>'): '\\u003E',
+    ord('<'): '\\u003C',
+    ord('&'): '\\u0026',
+}
+
+
+def _safe_json(data):
+    """Serializa JSON escapando <, > y & para evitar XSS dentro de bloques <script>."""
+    return json.dumps(data).translate(_JSON_SCRIPT_ESCAPES)
+
+
+def _safe_redirect_url(request, candidate, fallback):
+    """Valida que la URL de redirección pertenezca al mismo host."""
+    candidate = (candidate or '').strip()
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return fallback
+
+
+def _safe_int(value, default=0):
+    """Convierte a entero de forma segura evitando HTTP 500 por payloads inválidos."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _rate_limit_exceeded(request, scope, limit=20, window=60):
+    """Rate limit simple en caché por IP y ámbito."""
+    ip = (request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip()
+          or request.META.get('REMOTE_ADDR', 'unknown'))
+    cache_key = f"rl:{scope}:{ip}"
+    count = cache.get(cache_key, 0) + 1
+    cache.set(cache_key, count, timeout=window)
+    return count > limit
+
+
 def api_check_status(request, business_id):
-    business = get_object_or_404(Business, pk=business_id, is_active=True)
+    business = get_object_or_404(Business, pk=business_id, is_active=True, is_approved=True)
     status_data = business.live_status
     response = JsonResponse({
         'business_id': str(business.id),
@@ -5398,10 +5616,12 @@ def api_check_status(request, business_id):
     return response
 
 
-@csrf_exempt
 @require_POST
 def api_telemetry(request, business_id):
-    business = Business.objects.filter(pk=business_id, is_active=True).first()
+    if _rate_limit_exceeded(request, f'telemetry:{business_id}', limit=30, window=60):
+        return JsonResponse({'ok': False, 'error': 'Demasiadas solicitudes.'}, status=429)
+
+    business = Business.objects.filter(pk=business_id, is_active=True, is_approved=True).first()
     if not business:
         return JsonResponse({'ok': False}, status=404)
 
@@ -5421,10 +5641,12 @@ def api_telemetry(request, business_id):
     return JsonResponse({'ok': True})
 
 
-@csrf_exempt
 @require_POST
 def api_create_order(request, business_id):
-    business = get_object_or_404(Business, pk=business_id, is_active=True)
+    if _rate_limit_exceeded(request, 'create_order', limit=15, window=60):
+        return JsonResponse({'ok': False, 'error': 'Demasiados pedidos en poco tiempo. Espera un minuto.'}, status=429)
+
+    business = get_object_or_404(Business, pk=business_id, is_active=True, is_approved=True)
 
     try:
         data = json.loads(request.body.decode('utf-8'))
@@ -5541,7 +5763,7 @@ def api_create_order(request, business_id):
 
     delivery_address = str(data.get('delivery_address', '')).strip()[:220]
     notes = str(data.get('notes', '')).strip()[:500]
-    payment_amount = int(data.get('payment_amount', 0) or 0)
+    payment_amount = _safe_int(data.get('payment_amount', 0) or 0, default=0)
 
     customer_obj = None
     if customer_phone:
@@ -5577,7 +5799,7 @@ def api_create_order(request, business_id):
 
     for entry in raw_items:
         prod_id = entry.get('product_id')
-        qty = max(1, min(50, int(entry.get('quantity', 1) or 1)))
+        qty = max(1, min(50, _safe_int(entry.get('quantity', 1) or 1, default=1)))
         product = business.products.filter(pk=prod_id, is_available=True).first()
         if not product:
             continue
@@ -5602,7 +5824,7 @@ def api_create_order(request, business_id):
     now = timezone.now()
     for p_entry in raw_promos:
         promo_id = p_entry.get('promotion_id')
-        qty = max(1, min(20, int(p_entry.get('quantity', 1) or 1)))
+        qty = max(1, min(20, _safe_int(p_entry.get('quantity', 1) or 1, default=1)))
         promo = business.promotions.filter(
             pk=promo_id, is_active=True, valid_from__lte=now, valid_until__gte=now
         ).first()
@@ -5880,6 +6102,11 @@ def superadmin_platform_settings(request):
     if request.POST.get('remove_logo') == 'on':
         cfg.logo = None
     elif request.FILES.get('logo'):
+        f_err = _validate_uploaded_file(request.FILES['logo'], _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, max_mb=5, label='logo de plataforma')
+        if f_err:
+            if not _wants_json(request):
+                messages.error(request, f_err)
+            return _json_or_redirect(request, {'ok': False, 'error': f_err}, '/superadmin/?tab=modulos', status=400)
         cfg.logo = request.FILES['logo']
 
     cfg.save()

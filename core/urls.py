@@ -64,6 +64,7 @@ urlpatterns = [
     # Panel Aislado de Garzones por Comercio (usando slug del local)
     path('t/<slug:slug>/garzones/login/', views.staff_login_view, name='staff_login'),
     path('t/<slug:slug>/garzones/login/recuperar/', views.staff_password_reset_view, name='staff_password_reset'),
+    path('t/<slug:slug>/garzones/login/recuperar/<str:token>/', views.staff_password_reset_confirm, name='staff_password_reset_confirm'),
     path('t/<slug:slug>/garzones/login/verificar/', views.staff_verify_code, name='staff_verify_code'),
     path('t/<slug:slug>/garzones/login/enlace/<str:link_token>/', views.staff_verify_link, name='staff_verify_link'),
     path('t/<slug:slug>/garzones/logout/', views.staff_logout, name='staff_logout'),

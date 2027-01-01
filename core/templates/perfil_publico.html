@@ -301,15 +301,18 @@
   <script src="{% static 'js/semaforo.js' %}"></script>
   <script>
     function sendMcTelemetry(eventType) {
-      const payload = JSON.stringify({
-        event_type: eventType,
-        source: '{{ traffic_source|escapejs }}'
-      });
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon('/api/telemetry/{{ business.id }}/', payload);
-      } else {
-        fetch('/api/telemetry/{{ business.id }}/', { method: 'POST', body: payload, keepalive: true }).catch(() => {});
-      }
+      fetch('/api/telemetry/{{ business.id }}/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': '{{ csrf_token }}'
+        },
+        body: JSON.stringify({
+          event_type: eventType,
+          source: '{{ traffic_source|escapejs }}'
+        }),
+        keepalive: true
+      }).catch(() => {});
     }
     document.addEventListener('DOMContentLoaded', () => {
       const src = '{{ traffic_source|escapejs }}';
