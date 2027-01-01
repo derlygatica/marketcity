@@ -101,6 +101,27 @@
                 ✓ {{ business.get_institutional_badge_display }}
               </p>
             {% endif %}
+            {% if loyalty_enabled %}
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold">
+                  {{ followers_count }} seguidor{{ followers_count|pluralize:"es" }}
+                </span>
+                {% if request.user.is_authenticated %}
+                  <form method="post" action="{% url 'toggle_follow_business' business.slug %}">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="px-3.5 py-1 rounded-xl text-xs font-black transition {% if is_following %}bg-slate-900 text-white{% else %}bg-sky-600 hover:bg-sky-700 text-white{% endif %}">
+                      {% if is_following %}✓ Siguiendo{% else %}+ Seguir{% endif %}
+                    </button>
+                  </form>
+                {% else %}
+                  <a href="{% url 'client_login' %}?next={{ request.path }}"
+                     class="px-3.5 py-1 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black">
+                    + Seguir (Inicia sesión)
+                  </a>
+                {% endif %}
+              </div>
+            {% endif %}
           </div>
         </div>
 
@@ -142,6 +163,19 @@
             </a>
           {% endif %}
         </div>
+        {% if active_missions %}
+          <div class="mt-3 pt-3 border-t border-slate-100 space-y-2">
+            <p class="text-[11px] font-black uppercase tracking-wider text-emerald-700">Misiones y Premios del Local</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {% for m in active_missions %}
+                <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                  <p class="font-black text-emerald-950">{{ m.title }}</p>
+                  <p class="text-[11px] text-emerald-800">{{ m.target_purchases }} compras sobre ${{ m.min_amount_per_purchase }} → <strong>{% if m.reward_type == 'percent' %}{{ m.reward_value }}%{% else %}${{ m.reward_value }}{% endif %} dcto.</strong></p>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
       </div>
     </div>
     </div>

@@ -383,6 +383,8 @@ class Business(models.Model):
     enable_qr_table_orders = models.BooleanField(default=True, verbose_name='Módulo QR Autoservicio en Mesa activo')
     qr_expiration_minutes = models.PositiveSmallIntegerField(default=20, verbose_name='Expiración pedidos QR (minutos)')
     enable_cashier_module = models.BooleanField(default=False, verbose_name='Módulo Caja / POS de Cobro activo')
+    enable_loyalty_module = models.BooleanField(default=True, verbose_name='Módulo Fidelización (Seguidores, Misiones y Cupones) activo')
+    enable_stories_module = models.BooleanField(default=False, verbose_name='Módulo Historias / Estados activo (próximamente)')
     accepts_dine_in = models.BooleanField(default=True, verbose_name='Consumo en Local / Mesa')
     accepts_pickup = models.BooleanField(default=True, verbose_name='Retiro en Local / Ventanilla')
     accepts_delivery = models.BooleanField(default=False, verbose_name='Despacho a Domicilio Propio')
@@ -583,6 +585,14 @@ class Business(models.Model):
     @property
     def is_cashier_enabled(self):
         return bool(self.enable_cashier_module and self._is_global_module_enabled('mod_cashier', default_val=True))
+
+    @property
+    def is_loyalty_enabled(self):
+        return bool(self.enable_loyalty_module and self._is_global_module_enabled('mod_loyalty', default_val=True))
+
+    @property
+    def is_stories_enabled(self):
+        return bool(self.enable_stories_module and self._is_global_module_enabled('mod_stories', default_val=False))
 
     @property
     def is_service_provider(self):
@@ -1247,6 +1257,8 @@ class Order(models.Model):
     payment_amount = models.PositiveIntegerField(default=0, verbose_name='Con cuánto paga (Efectivo)')
     change_due = models.PositiveIntegerField(default=0, verbose_name='Vuelto calculado')
     tip_amount = models.PositiveIntegerField(default=0, verbose_name='Propina (10% opcional)')
+    discount_amount = models.PositiveIntegerField(default=0, verbose_name='Descuento Cupón (CLP)')
+    applied_coupon_code = models.CharField(max_length=32, blank=True, default='', verbose_name='Código Cupón Aplicado')
     total_amount = models.PositiveIntegerField(default=0, verbose_name='Total Pedido (CLP)')
     is_paid = models.BooleanField(default=False, verbose_name='¿Pagado?')
     cashier_staff = models.ForeignKey(
@@ -1353,6 +1365,99 @@ class OrderItem(models.Model):
 
     def __str__(self):
         return f"{self.quantity}x {self.product_name}"
+
+
+def generate_coupon_code():
+    return 'CUP-' + uuid.uuid4().hex[:6].upper()
+
+
+class BusinessFollower(models.Model):
+    """Seguidor registrado de un comercio (1 usuario = 1 seguidor real)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='followed_businesses')
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='followers')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Seguidor de Comercio'
+        verbose_name_plural = 'Seguidores de Comercios'
+        unique_together = ('user', 'business')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.username} sigue a {self.business.name}"
+
+
+class BusinessMission(models.Model):
+    """Misión de fidelización creada por un comercio para premiar compras recurrentes."""
+    REWARD_TYPE_CHOICES = [
+        ('fixed', 'Descuento Fijo ($)'),
+        ('percent', 'Porcentaje de Descuento (%)'),
+    ]
+    REDEEM_CHANNEL_CHOICES = [
+        ('both', 'Pedido Web y Presencial en Local'),
+        ('web', 'Solo Pedido Web'),
+        ('local', 'Solo Presencial en Local (Caja / Garzón)'),
+    ]
+
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='missions')
+    title = models.CharField(max_length=120, verbose_name='Título de la Misión')
+    description = models.CharField(max_length=220, blank=True, default='', verbose_name='Descripción')
+    target_purchases = models.PositiveSmallIntegerField(default=3, verbose_name='Cantidad de compras meta')
+    min_amount_per_purchase = models.PositiveIntegerField(default=0, verbose_name='Monto mínimo por compra (CLP)')
+    reward_type = models.CharField(max_length=15, choices=REWARD_TYPE_CHOICES, default='fixed')
+    reward_value = models.PositiveIntegerField(default=2000, verbose_name='Valor del Premio ($ o %)')
+    redeem_channel = models.CharField(max_length=15, choices=REDEEM_CHANNEL_CHOICES, default='both', verbose_name='Dónde se canjea')
+    valid_days = models.PositiveSmallIntegerField(default=30, verbose_name='Vigencia del cupón (días)')
+    is_active = models.BooleanField(default=True, verbose_name='Activa')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Misión de Fidelización'
+        verbose_name_plural = 'Misiones de Fidelización'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.business.name} · {self.title}"
+
+
+class CustomerMissionProgress(models.Model):
+    """Progreso de un usuario registrado en una misión específica."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='mission_progress')
+    mission = models.ForeignKey(BusinessMission, on_delete=models.CASCADE, related_name='progress_entries')
+    current_count = models.PositiveSmallIntegerField(default=0)
+    completed_count = models.PositiveSmallIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Progreso de Misión'
+        verbose_name_plural = 'Progresos de Misiones'
+        unique_together = ('user', 'mission')
+
+
+class CustomerCoupon(models.Model):
+    """Cupón único emitido a un usuario por completar una misión."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=20, default=generate_coupon_code, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='coupons')
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='issued_coupons')
+    mission = models.ForeignKey(BusinessMission, on_delete=models.SET_NULL, null=True, blank=True)
+    title = models.CharField(max_length=140)
+    discount_type = models.CharField(max_length=15, choices=BusinessMission.REWARD_TYPE_CHOICES, default='fixed')
+    discount_value = models.PositiveIntegerField(default=0)
+    redeem_channel = models.CharField(max_length=15, choices=BusinessMission.REDEEM_CHANNEL_CHOICES, default='both')
+    expires_at = models.DateTimeField(null=True, blank=True)
+    is_used = models.BooleanField(default=False)
+    used_at = models.DateTimeField(null=True, blank=True)
+    used_order = models.ForeignKey(Order, on_delete=models.SET_NULL, null=True, blank=True, related_name='coupons_used')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Cupón de Cliente'
+        verbose_name_plural = 'Cupones de Clientes'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.code} · {self.user.username} ({self.business.name})"
 
 
 class AdBanner(models.Model):

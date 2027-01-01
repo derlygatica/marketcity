@@ -6,9 +6,13 @@ from .models import (
     Business,
     BusinessApplication,
     BusinessCategory,
+    BusinessFollower,
     BusinessLink,
+    BusinessMission,
     BusinessSchedule,
     BusinessStaff,
+    CustomerCoupon,
+    CustomerMissionProgress,
     CustomerProfile,
     KitchenTicket,
     MembershipPlan,
@@ -219,3 +223,7 @@ admin.site.register(BusinessLink)
 admin.site.register(ProductComponent)
 admin.site.register(PromotionItem)
 admin.site.register(CustomerProfile)
+admin.site.register(BusinessFollower)
+admin.site.register(BusinessMission)
+admin.site.register(CustomerMissionProgress)
+admin.site.register(CustomerCoupon)

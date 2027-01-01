@@ -452,6 +452,13 @@
               {% include 'partials/icon.html' with name='check' class='w-3.5 h-3.5 shrink-0 text-emerald-700' %}
               <span>Sesión iniciada: <strong>{{ request.user.get_full_name|default:request.user.username }}</strong> ({{ request.user.email|default:request.user.username }})</span>
             </div>
+            {% if business.is_loyalty_enabled %}
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Cupón de descuento (opcional)</label>
+              <input type="text" x-model="couponCode" placeholder="Ej: CUP-A1B2C3"
+                     class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono uppercase">
+            </div>
+            {% endif %}
           {% else %}
             <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
               <p class="font-bold inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='user' class='w-3.5 h-3.5 text-amber-800' %} Estás pidiendo como invitado</p>
@@ -549,6 +556,7 @@
         customerName: '{{ request.user.get_full_name|default:request.user.username|escapejs }}' ? '{% if request.user.is_authenticated %}{{ request.user.get_full_name|default:request.user.username|escapejs }}{% endif %}' : '',
         customerPhone: '{% if request.user.is_authenticated and request.user.profile.phone %}{{ request.user.profile.phone|escapejs }}{% endif %}',
         notes: '',
+        couponCode: '',
         qrOutOfRangeMsg: '',
         init() {
           if (window.__PRELOADED_PROMO__) {
@@ -673,7 +681,8 @@
                 payment_amount: this.paymentAmount,
                 customer_name: this.customerName,
                 customer_phone: this.customerPhone,
-                notes: this.notes
+                notes: this.notes,
+                coupon_code: this.couponCode
               })
             });
             const data = await res.json();

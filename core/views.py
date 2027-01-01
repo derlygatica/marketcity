@@ -43,8 +43,12 @@ from .models import (
     Business,
     BusinessApplication,
     BusinessCategory,
+    BusinessFollower,
+    BusinessMission,
     BusinessSchedule,
     BusinessStaff,
+    CustomerCoupon,
+    CustomerMissionProgress,
     CustomerProfile,
     KitchenTicket,
     MembershipPlan,
@@ -1091,6 +1095,13 @@ def business_profile(request, slug):
     ad_banners = get_contextual_ad_banners(business, slot='profile_bar', limit=5)
     dual_banners = get_dual_fixed_banners(business=business)
     source = request.GET.get('src', 'web')
+    followers_count = business.followers.count() if business.is_loyalty_enabled else 0
+    is_following = bool(
+        business.is_loyalty_enabled
+        and request.user.is_authenticated
+        and BusinessFollower.objects.filter(user=request.user, business=business).exists()
+    )
+    active_missions = list(business.missions.filter(is_active=True).order_by('min_amount_per_purchase')) if business.is_loyalty_enabled else []
 
     return render(request, 'perfil_publico.html', {
         'business': business,
@@ -1104,6 +1115,10 @@ def business_profile(request, slug):
         'dual_banners': dual_banners,
         'show_ads': business.should_show_ads,
         'traffic_source': source,
+        'loyalty_enabled': business.is_loyalty_enabled,
+        'followers_count': followers_count,
+        'is_following': is_following,
+        'active_missions': active_missions,
     })
 
 
@@ -1842,7 +1857,28 @@ def my_account_view(request):
             messages.success(request, "✓ Solicitud de revisión de RUT enviada a administración.")
             return redirect('my_account')
 
-    return render(request, 'mi_cuenta.html', {'profile': profile})
+    followed_businesses = list(
+        BusinessFollower.objects.filter(user=request.user).select_related('business').order_by('-created_at')
+    )
+    mission_progress_list = list(
+        CustomerMissionProgress.objects.filter(
+            user=request.user, mission__is_active=True
+        ).select_related('mission', 'mission__business').order_by('-updated_at')
+    )
+    my_coupons = list(
+        CustomerCoupon.objects.filter(user=request.user).select_related('business', 'mission').order_by('is_used', '-created_at')[:20]
+    )
+    purchase_history = list(
+        Order.objects.filter(customer_user=request.user).select_related('business').prefetch_related('items').order_by('-created_at')[:25]
+    )
+
+    return render(request, 'mi_cuenta.html', {
+        'profile': profile,
+        'followed_businesses': followed_businesses,
+        'mission_progress_list': mission_progress_list,
+        'my_coupons': my_coupons,
+        'purchase_history': purchase_history,
+    })
 
 
 @login_required
@@ -2494,6 +2530,7 @@ def owner_dashboard(request):
         'special_closures': business.special_closures.filter(date__gte=now_local.date()),
         'qr_pending_orders': qr_pending_orders,
         'qr_expired_orders': qr_expired_orders,
+        'business_missions': list(business.missions.all().order_by('-created_at')),
         'product_categories': business.product_categories.all(),
         'products_page': products_page,
         'all_products': business.products.all().order_by('name'),
@@ -3093,6 +3130,8 @@ def update_profile_settings(request):
     business.enable_qr_table_orders = request.POST.get('enable_qr_table_orders') == 'on'
     business.qr_expiration_minutes = max(1, min(120, _safe_int(request.POST.get('qr_expiration_minutes', 20) or 20, default=20)))
     business.enable_cashier_module = request.POST.get('enable_cashier_module') == 'on'
+    business.enable_loyalty_module = request.POST.get('enable_loyalty_module') == 'on'
+    business.enable_stories_module = request.POST.get('enable_stories_module') == 'on'
     business.accepts_dine_in = request.POST.get('accepts_dine_in') == 'on'
     business.accepts_pickup = request.POST.get('accepts_pickup') == 'on'
     business.accepts_delivery = request.POST.get('accepts_delivery') == 'on'
@@ -3237,9 +3276,151 @@ def toggle_order_paid(request, order_id):
     business, _ = _get_owner_business(request)
     if business:
         order = get_object_or_404(Order, pk=order_id, business=business)
+        was_paid = order.is_paid
         order.is_paid = not order.is_paid
         order.save(update_fields=['is_paid'])
+        if not was_paid and order.is_paid:
+            _process_loyalty_on_paid_order(order)
     return redirect('/panel/?tab=pedidos')
+
+
+def _process_loyalty_on_paid_order(order):
+    """Evalúa misiones activas cuando una orden pagada tiene un usuario registrado."""
+    if not order.is_paid or not order.customer_user_id:
+        return []
+    business = order.business
+    if not business.is_loyalty_enabled:
+        return []
+    issued = []
+    now = timezone.now()
+    for mission in business.missions.filter(is_active=True):
+        if order.total_amount < mission.min_amount_per_purchase:
+            continue
+        prog, _ = CustomerMissionProgress.objects.get_or_create(
+            user=order.customer_user,
+            mission=mission,
+        )
+        prog.current_count += 1
+        if prog.current_count >= max(1, mission.target_purchases):
+            prog.current_count = 0
+            prog.completed_count += 1
+            coupon = CustomerCoupon.objects.create(
+                user=order.customer_user,
+                business=business,
+                mission=mission,
+                title=mission.title,
+                discount_type=mission.reward_type,
+                discount_value=mission.reward_value,
+                redeem_channel=mission.redeem_channel,
+                expires_at=now + timedelta(days=max(1, mission.valid_days or 30)),
+            )
+            issued.append(coupon)
+        prog.save(update_fields=['current_count', 'completed_count', 'updated_at'])
+    return issued
+
+
+def _redeem_coupon_for_order(business, coupon_code, base_amount, channel='local', user=None):
+    """Valida y calcula descuento de un CustomerCoupon; devuelve (coupon, discount, err_msg)."""
+    code = (coupon_code or '').strip().upper()
+    if not code:
+        return None, 0, ''
+    if not business.is_loyalty_enabled:
+        return None, 0, "El módulo de cupones está desactivado en este local."
+    coupon = CustomerCoupon.objects.filter(code__iexact=code, business=business).first()
+    if not coupon:
+        return None, 0, f"El cupón '{code}' no existe para este comercio."
+    if coupon.is_used:
+        return None, 0, f"El cupón '{code}' ya fue utilizado."
+    if coupon.expires_at and coupon.expires_at <= timezone.now():
+        return None, 0, f"El cupón '{code}' se encuentra vencido."
+    if coupon.redeem_channel not in ('both', channel):
+        return None, 0, f"El cupón '{code}' es válido solo para: {coupon.get_redeem_channel_display()}."
+    if user is not None and coupon.user_id != user.id:
+        return None, 0, "Este cupón pertenece a otro usuario."
+
+    if coupon.discount_type == 'percent':
+        disc = round_half_up_int(base_amount * min(100, coupon.discount_value), 100)
+    else:
+        disc = min(base_amount, coupon.discount_value)
+    return coupon, max(0, disc), ''
+
+
+@login_required
+@require_POST
+def toggle_follow_business(request, slug):
+    business = get_object_or_404(Business, slug=slug, is_active=True)
+    if not business.is_loyalty_enabled:
+        messages.info(request, "Este comercio no tiene habilitado el módulo de seguidores.")
+        return redirect('business_profile', slug=business.slug)
+    existing = BusinessFollower.objects.filter(user=request.user, business=business).first()
+    if existing:
+        existing.delete()
+        messages.info(request, f"Dejaste de seguir a {business.name}.")
+    else:
+        BusinessFollower.objects.create(user=request.user, business=business)
+        messages.success(request, f"Ahora sigues a {business.name}.")
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '')
+    return redirect(next_url or reverse('business_profile', kwargs={'slug': business.slug}))
+
+
+@login_required
+@require_POST
+def save_business_mission(request):
+    business, _ = _get_owner_business(request)
+    if not business:
+        return redirect('owner_dashboard')
+    title = request.POST.get('title', '').strip()[:120]
+    if not title:
+        messages.error(request, "El título de la misión es obligatorio.")
+        return redirect('/panel/?tab=operacion')
+    target_purchases = max(1, min(50, _safe_int(request.POST.get('target_purchases', 3) or 3, default=3)))
+    min_amount = max(0, _safe_int(request.POST.get('min_amount_per_purchase', 0) or 0, default=0))
+    reward_type = request.POST.get('reward_type', 'fixed').strip()
+    if reward_type not in ('fixed', 'percent'):
+        reward_type = 'fixed'
+    reward_value = max(1, _safe_int(request.POST.get('reward_value', 1000) or 1000, default=1000))
+    if reward_type == 'percent':
+        reward_value = min(100, reward_value)
+    redeem_channel = request.POST.get('redeem_channel', 'both').strip()
+    if redeem_channel not in ('both', 'web', 'local'):
+        redeem_channel = 'both'
+    valid_days = max(1, min(365, _safe_int(request.POST.get('valid_days', 30) or 30, default=30)))
+
+    BusinessMission.objects.create(
+        business=business,
+        title=title,
+        description=request.POST.get('description', '').strip()[:220],
+        target_purchases=target_purchases,
+        min_amount_per_purchase=min_amount,
+        reward_type=reward_type,
+        reward_value=reward_value,
+        redeem_channel=redeem_channel,
+        valid_days=valid_days,
+        is_active=True,
+    )
+    messages.success(request, f"Misión '{title}' creada correctamente.")
+    return redirect('/panel/?tab=operacion')
+
+
+@login_required
+@require_POST
+def toggle_business_mission(request, mission_id):
+    business, _ = _get_owner_business(request)
+    if business:
+        m = get_object_or_404(BusinessMission, pk=mission_id, business=business)
+        m.is_active = not m.is_active
+        m.save(update_fields=['is_active'])
+    return redirect('/panel/?tab=operacion')
+
+
+@login_required
+@require_POST
+def delete_business_mission(request, mission_id):
+    business, _ = _get_owner_business(request)
+    if business:
+        m = get_object_or_404(BusinessMission, pk=mission_id, business=business)
+        m.delete()
+    return redirect('/panel/?tab=operacion')
 
 
 @login_required
@@ -4798,7 +4979,20 @@ def _apply_order_payment(order, request, staff=None, is_cashier=False):
 
     order.payment_method = payment_method
     order.payment_reference = request.POST.get('payment_reference', '').strip()[:80]
-    total_general = subtotal_items + order.tip_amount
+    coupon_code = request.POST.get('coupon_code', '').strip()
+    coupon_obj = None
+    discount_val = 0
+    if coupon_code:
+        coupon_obj, discount_val, c_err = _redeem_coupon_for_order(
+            order.business, coupon_code, subtotal_items, channel='local', user=None
+        )
+        if c_err:
+            return False, c_err, 0
+
+    order.discount_amount = discount_val
+    order.applied_coupon_code = coupon_obj.code if coupon_obj else ''
+    net_items = max(0, subtotal_items - discount_val)
+    total_general = net_items + order.tip_amount
     paid_raw = request.POST.get('payment_amount', '').strip()
     paid_amount = int(paid_raw) if paid_raw.isdigit() else 0
 
@@ -4837,11 +5031,19 @@ def _apply_order_payment(order, request, staff=None, is_cashier=False):
     order.table_closed = True if is_cashier else (request.POST.get('release_table') == 'on')
     if not order.delivered_at:
         order.delivered_at = timezone.now()
+    was_paid = order.is_paid
     order.save(update_fields=[
         'waiter', 'waiter_staff', 'initial_waiter_staff', 'cashier_staff', 'handover_notes',
-        'tip_amount', 'payment_method', 'payment_reference', 'payment_amount', 'change_due',
+        'tip_amount', 'discount_amount', 'applied_coupon_code', 'payment_method', 'payment_reference', 'payment_amount', 'change_due',
         'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
     ])
+    if coupon_obj is not None:
+        coupon_obj.is_used = True
+        coupon_obj.used_at = timezone.now()
+        coupon_obj.used_order = order
+        coupon_obj.save(update_fields=['is_used', 'used_at', 'used_order'])
+    if not was_paid and order.is_paid:
+        _process_loyalty_on_paid_order(order)
     return True, "", total_general
 
 
@@ -6898,12 +7100,28 @@ def api_create_order(request, business_id):
         order.delete()
         return JsonResponse({'ok': False, 'error': 'No hay productos u ofertas válidas disponibles.'}, status=400)
 
+    req_coupon = str(data.get('coupon_code') or '').strip()
+    if req_coupon:
+        c_channel = 'web' if order_channel == 'web' else 'local'
+        c_user = request.user if request.user.is_authenticated else None
+        coupon_obj, disc_val, c_err = _redeem_coupon_for_order(business, req_coupon, total_calculated, channel=c_channel, user=c_user)
+        if c_err:
+            order.delete()
+            return JsonResponse({'ok': False, 'error': c_err}, status=400)
+        order.discount_amount = disc_val
+        order.applied_coupon_code = coupon_obj.code
+        total_calculated = max(0, total_calculated - disc_val)
+        coupon_obj.is_used = True
+        coupon_obj.used_at = timezone.now()
+        coupon_obj.used_order = order
+        coupon_obj.save(update_fields=['is_used', 'used_at', 'used_order'])
+
     order.total_amount = total_calculated
     if payment_method == 'cash' and payment_amount >= total_calculated:
         order.change_due = payment_amount - total_calculated
     else:
         order.change_due = 0
-    order.save(update_fields=['total_amount', 'change_due'])
+    order.save(update_fields=['total_amount', 'change_due', 'discount_amount', 'applied_coupon_code'])
 
     AnalyticsEvent.objects.create(
         business=business,

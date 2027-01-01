@@ -1550,7 +1550,7 @@
                   </div>
                 {% endif %}
                 <label class="flex items-center justify-between">
-                  <span>Submódulo #2: Pedidos Local / Mesas (solo QR en local)</span>
+                  <span>Pedidos Local / Mesas (solo QR en local)</span>
                   {% if business.can_use_table_orders %}
                     <input type="checkbox" name="show_table_orders" :disabled="tableCount <= 0" {% if business.show_table_orders %}checked{% endif %}>
                   {% else %}
@@ -1558,7 +1558,7 @@
                   {% endif %}
                 </label>
                 <label class="flex items-center justify-between">
-                  <span>Submódulo #3: Panel de Garzones</span>
+                  <span>Panel de Garzones</span>
                   {% if business.can_use_waiter_panel %}
                     <input type="checkbox" name="show_waiter_panel" {% if business.show_waiter_panel %}checked{% endif %}>
                   {% else %}
@@ -1566,12 +1566,12 @@
                   {% endif %}
                 </label>
                 <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
-                  <span>Submódulo #4: Cocina (KDS en tiempo real)</span>
+                  <span>Cocina (KDS en tiempo real)</span>
                   <input type="checkbox" name="enable_kitchen_module" {% if business.enable_kitchen_module %}checked{% endif %}>
                 </label>
                 <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
                   <label class="flex items-center justify-between">
-                    <span>Submódulo #5: Barra / Pase / Pantalla de Pedidos (Opcional)</span>
+                    <span>Barra / Pase / Pantalla de Pedidos</span>
                     <input type="checkbox" name="enable_bar_module" {% if business.enable_bar_module %}checked{% endif %}>
                   </label>
                   <select name="bar_mode" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold">
@@ -1582,7 +1582,7 @@
                 </div>
                 <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
                   <label class="flex items-center justify-between">
-                    <span>Submódulo #6: QR Autoservicio en Mesa (validado por garzón)</span>
+                    <span>QR Autoservicio en Mesa (validado por garzón)</span>
                     <input type="checkbox" name="enable_qr_table_orders" {% if business.enable_qr_table_orders %}checked{% endif %}>
                   </label>
                   <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
@@ -1593,8 +1593,16 @@
                   </div>
                 </div>
                 <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
-                  <span>Submódulo #7: Caja / POS de Cobro (centraliza cobros, si está apagado cobra el garzón)</span>
+                  <span>Caja / POS de Cobro (centraliza cobros, si está apagado cobra el garzón)</span>
                   <input type="checkbox" name="enable_cashier_module" {% if business.enable_cashier_module %}checked{% endif %}>
+                </label>
+                <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
+                  <span>Fidelización (Seguidores, Misiones y Cupones)</span>
+                  <input type="checkbox" name="enable_loyalty_module" {% if business.enable_loyalty_module %}checked{% endif %}>
+                </label>
+                <label class="flex items-center justify-between pt-1 border-t border-slate-200/70 text-slate-500">
+                  <span>Historias / Estados de Comercios (próximamente)</span>
+                  <input type="checkbox" name="enable_stories_module" {% if business.enable_stories_module %}checked{% endif %}>
                 </label>
               </div>
             </div>
@@ -1604,6 +1612,71 @@
             </button>
           </form>
         </div>
+
+        {% if business.is_loyalty_enabled %}
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 text-xs">
+          <div>
+            <h3 class="text-sm font-black text-slate-900">Misiones de Fidelización y Cupones</h3>
+            <p class="text-[11px] text-slate-500">Premia a tus usuarios registrados con un cupón único cuando cumplan una meta de compras pagadas.</p>
+          </div>
+
+          <form method="post" action="{% url 'save_business_mission' %}" class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            {% csrf_token %}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input type="text" name="title" required placeholder="Título (ej: Cliente Frecuente 3x)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <input type="text" name="description" placeholder="Descripción corta (opcional)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Compras meta</label>
+                <input type="number" min="1" max="50" name="target_purchases" value="3" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Monto mín. ($)</label>
+                <input type="number" min="0" name="min_amount_per_purchase" value="5000" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tipo premio</label>
+                <select name="reward_type" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+                  <option value="fixed">Descuento ($)</option>
+                  <option value="percent">Descuento (%)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Valor premio</label>
+                <input type="number" min="1" name="reward_value" value="2000" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+              <select name="redeem_channel" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                <option value="both">Canjeable en Pedido Web y Presencial en Local</option>
+                <option value="web">Canjeable solo en Pedido Web</option>
+                <option value="local">Canjeable solo en Local (Caja / Garzón)</option>
+              </select>
+              <button type="submit" class="py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black">
+                + Crear Misión
+              </button>
+            </div>
+          </form>
+
+          <div class="divide-y divide-slate-100">
+            {% for m in business_missions %}
+              <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="font-black text-slate-900">{{ m.title }} <span class="text-[10px] px-2 py-0.5 rounded-full {% if m.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-600{% endif %}">{% if m.is_active %}Activa{% else %}Pausada{% endif %}</span></p>
+                  <p class="text-[11px] text-slate-500">{{ m.target_purchases }} compras sobre ${{ m.min_amount_per_purchase }} → {% if m.reward_type == 'percent' %}{{ m.reward_value }}%{% else %}${{ m.reward_value }}{% endif %} · {{ m.get_redeem_channel_display }}</p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <form method="post" action="{% url 'toggle_business_mission' m.id %}">{% csrf_token %}<button type="submit" class="px-2.5 py-1 rounded-lg bg-slate-100 font-bold">{% if m.is_active %}Pausar{% else %}Activar{% endif %}</button></form>
+                  <form method="post" action="{% url 'delete_business_mission' m.id %}">{% csrf_token %}<button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold">✕</button></form>
+                </div>
+              </div>
+            {% empty %}
+              <p class="py-3 text-center text-slate-400">Aún no has creado misiones de fidelización.</p>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
       </section>
 
     </main>

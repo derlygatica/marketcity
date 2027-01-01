@@ -143,6 +143,74 @@
       </div>
     </form>
     {% endif %}
+
+    <!-- BLOQUE 4: MIS CUPONES GANADOS -->
+    <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+      <h2 class="text-sm font-black text-slate-900">Mis Cupones Ganados ({{ my_coupons|length }})</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {% for cp in my_coupons %}
+          <div class="p-3 rounded-2xl border {% if cp.is_used %}bg-slate-50 border-slate-200 opacity-70{% else %}bg-emerald-50 border-emerald-300{% endif %} space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono font-black text-xs {% if cp.is_used %}text-slate-600{% else %}text-emerald-900{% endif %}">{{ cp.code }}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-black {% if cp.is_used %}bg-slate-200 text-slate-600{% else %}bg-emerald-600 text-white{% endif %}">
+                {% if cp.is_used %}Usado{% else %}Disponible{% endif %}
+              </span>
+            </div>
+            <p class="font-black text-slate-900">{{ cp.business.name }} · {% if cp.discount_type == 'percent' %}{{ cp.discount_value }}% dcto.{% else %}${{ cp.discount_value }} dcto.{% endif %}</p>
+            <p class="text-[11px] text-slate-600">{{ cp.title }} · {{ cp.get_redeem_channel_display }}</p>
+          </div>
+        {% empty %}
+          <p class="col-span-full text-[11px] text-slate-400 py-2">Completa misiones en tus locales favoritos para ganar cupones.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- BLOQUE 5: TIENDAS QUE SIGO Y MISIONES EN PROGRESO -->
+    <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+      <h2 class="text-sm font-black text-slate-900">Tiendas que Sigo ({{ followed_businesses|length }})</h2>
+      <div class="flex flex-wrap gap-2">
+        {% for fb in followed_businesses %}
+          <a href="{% url 'business_profile' fb.business.slug %}" class="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 font-bold hover:bg-sky-100">
+            {{ fb.business.name }} →
+          </a>
+        {% empty %}
+          <p class="text-[11px] text-slate-400">Aún no sigues ningún comercio. Explora el directorio y presiona + Seguir.</p>
+        {% endfor %}
+      </div>
+
+      {% if mission_progress_list %}
+      <div class="pt-3 border-t border-slate-100 space-y-2">
+        <h3 class="text-xs font-black uppercase text-slate-600">Misiones en Progreso</h3>
+        {% for mp in mission_progress_list %}
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <p class="font-black text-slate-900">{{ mp.mission.business.name }} · {{ mp.mission.title }}</p>
+              <p class="text-[11px] text-slate-500">Compras sobre ${{ mp.mission.min_amount_per_purchase }} (Completadas: {{ mp.completed_count }})</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-mono font-black text-xs shrink-0">{{ mp.current_count }} / {{ mp.mission.target_purchases }}</span>
+          </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- BLOQUE 6: HISTORIAL DE COMPRAS -->
+    <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
+      <h2 class="text-sm font-black text-slate-900">Mi Historial de Compras ({{ purchase_history|length }})</h2>
+      <div class="divide-y divide-slate-100">
+        {% for po in purchase_history %}
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-black text-slate-900 truncate">{{ po.business.name }} · <span class="font-mono text-sky-700">{{ po.short_code }}</span></p>
+              <p class="text-[11px] text-slate-500">{{ po.created_at|date:"d/m/Y H:i" }} · {{ po.get_status_display }}{% if po.is_paid %} · Pagado{% endif %}</p>
+            </div>
+            <span class="font-black text-emerald-700 shrink-0">${{ po.total_amount }}</span>
+          </div>
+        {% empty %}
+          <p class="text-[11px] text-slate-400 py-2">Aún no tienes compras registradas con tu cuenta.</p>
+        {% endfor %}
+      </div>
+    </section>
   </main>
 
   {% include 'partials/site_footer.html' %}

@@ -28,6 +28,10 @@ urlpatterns = [
     path('ofertas-flash/', views.flash_deals_list, name='flash_deals_list'),
     path('t/<slug:slug>/', views.business_profile, name='business_profile'),
     path('t/<slug:slug>/carta/', views.public_menu, name='public_menu'),
+    path('t/<slug:slug>/seguir/', views.toggle_follow_business, name='toggle_follow_business'),
+    path('panel/mission/save/', views.save_business_mission, name='save_business_mission'),
+    path('panel/mission/<int:mission_id>/toggle/', views.toggle_business_mission, name='toggle_business_mission'),
+    path('panel/mission/<int:mission_id>/delete/', views.delete_business_mission, name='delete_business_mission'),
 
     # Autenticación y Registro de Locatarios y Clientes
     path('accesos/', views.auth_hub_view, name='auth_hub'),
