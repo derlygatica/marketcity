@@ -18,8 +18,17 @@
         <span class="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-sky-700">
           {% include 'partials/icon.html' with name='zap' class='w-3.5 h-3.5 text-amber-500' %} Oportunidades en Vivo
         </span>
-        <h1 class="text-xl sm:text-2xl font-black text-slate-900 leading-tight">Ofertas Flash y Rescates</h1>
-        <p class="text-xs text-slate-500">Promociones activas y lotes de cierre en comercios locales.</p>
+        <h1 class="text-xl sm:text-2xl font-black text-slate-900 leading-tight">
+          {% if filtered_business %}Ofertas de {{ filtered_business.name }}{% else %}Ofertas Flash y Rescates{% endif %}
+        </h1>
+        <p class="text-xs text-slate-500">
+          {% if filtered_business %}
+            Mostrando promociones vigentes de este comercio ·
+            <a href="{% url 'flash_deals_list' %}" class="text-sky-700 font-bold hover:underline">Ver todo el directorio</a>
+          {% else %}
+            Promociones activas y lotes de cierre en comercios locales.
+          {% endif %}
+        </p>
       </div>
 
       {% if ad_banners %}
@@ -52,6 +61,7 @@
 
     <!-- Ubicación, Radio en KM y Buscador (misma lógica que Explorar) -->
     <form id="flash-filter-form" method="get" action="{% url 'flash_deals_list' %}" class="space-y-2.5">
+      {% if filtered_business %}<input type="hidden" name="tienda" value="{{ filtered_business.slug }}">{% endif %}
       <input type="hidden" name="lat" id="flash-lat" value="{{ user_lat }}">
       <input type="hidden" name="lng" id="flash-lng" value="{{ user_lng }}">
       <input type="hidden" name="radius" id="flash-radius" value="{{ radius_km }}">

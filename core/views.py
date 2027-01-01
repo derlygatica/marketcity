@@ -937,6 +937,12 @@ def explore_directory(request):
 def flash_deals_list(request):
     now = timezone.now()
     channel_filter = request.GET.get('canal', 'all').strip()
+    business_slug = request.GET.get('tienda', '').strip()
+    filtered_business = None
+    if business_slug:
+        filtered_business = Business.objects.filter(
+            slug=business_slug, is_active=True, is_approved=True
+        ).first()
     q = request.GET.get('q', '').strip()
     selected_region = request.GET.get('region', '').strip()
     selected_commune = request.GET.get('commune', '').strip()
@@ -967,6 +973,8 @@ def flash_deals_list(request):
         business__show_promos=True,
     ).select_related('business', 'business__category', 'product').prefetch_related('items__product').order_by('valid_until')
 
+    if filtered_business:
+        promos_qs = promos_qs.filter(business=filtered_business)
     if channel_filter in ('local_only', 'web_only', 'marketcity_only'):
         promos_qs = promos_qs.filter(channel=channel_filter)
     if selected_region:
@@ -1027,6 +1035,7 @@ def flash_deals_list(request):
     ad_banners = get_contextual_ad_banners(slot='flash_deals', commune=selected_commune, region=selected_region, limit=5)
     return render(request, 'ofertas_flash.html', {
         'promotions': valid_promos,
+        'filtered_business': filtered_business,
         'channel_filter': channel_filter,
         'q': q,
         'dual_banners': dual_banners,

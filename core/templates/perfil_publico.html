@@ -149,45 +149,62 @@
         {% endif %}
       </section>
 
-      <!-- Modalidades de Atención y Medios de Pago -->
-      <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Atención y Medios de Pago</h2>
-        <div class="flex flex-wrap gap-1.5">
-          {% if business.accepts_dine_in %}
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='utensils' class='w-3.5 h-3.5 text-slate-600' %} Consumo en Local</span>
-          {% endif %}
-          {% if business.accepts_pickup %}
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='bag' class='w-3.5 h-3.5 text-slate-600' %} Retiro en Local</span>
-          {% endif %}
-          {% if business.accepts_delivery %}
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='truck' class='w-3.5 h-3.5 text-slate-600' %} Delivery Propio</span>
-          {% endif %}
-          {% if business.accepts_cash %}
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">{% include 'partials/icon.html' with name='cash' class='w-3.5 h-3.5' %} Efectivo</span>
-          {% endif %}
-          {% if business.accepts_transfer %}
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">{% include 'partials/icon.html' with name='bank' class='w-3.5 h-3.5' %} Transferencia</span>
-          {% endif %}
-          {% if business.accepts_card %}
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">{% include 'partials/icon.html' with name='card' class='w-3.5 h-3.5' %} Tarjeta (Local)</span>
-          {% endif %}
-          {% if business.web_payment_link_url %}
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-100 text-sky-900 border border-sky-300">{% include 'partials/icon.html' with name='link' class='w-3.5 h-3.5' %} {{ business.web_payment_link_label|default:'Pago Online Web' }}</span>
-          {% endif %}
-        </div>
-        {% if business.uber_eats_url or business.pedidosya_url %}
-          <div class="flex flex-wrap gap-2 pt-1">
-            {% if business.uber_eats_url %}
-              <a href="{{ business.uber_eats_url }}" target="_blank" rel="noopener"
-                 class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Pedir en Uber Eats</a>
+      <!-- Canales y Modalidades de Atención -->
+      {% if business.accepts_dine_in or business.accepts_pickup or business.accepts_delivery or business.has_active_web_orders or business.has_active_whatsapp_orders or business.uber_eats_url or business.pedidosya_url %}
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Canales de Atención</h2>
+          <div class="flex flex-wrap gap-1.5">
+            {% if business.accepts_dine_in %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='utensils' class='w-3.5 h-3.5 text-slate-600' %} Consumo en Local</span>
             {% endif %}
-            {% if business.pedidosya_url %}
-              <a href="{{ business.pedidosya_url }}" target="_blank" rel="noopener"
-                 class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white">Pedir en PedidosYa</a>
+            {% if business.accepts_pickup %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='bag' class='w-3.5 h-3.5 text-slate-600' %} Retiro en Local</span>
+            {% endif %}
+            {% if business.accepts_delivery %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='truck' class='w-3.5 h-3.5 text-slate-600' %} Delivery Propio</span>
+            {% endif %}
+            {% if business.has_active_web_orders %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">{% include 'partials/icon.html' with name='globe' class='w-3.5 h-3.5 text-sky-600' %} Pedido Web</span>
+            {% endif %}
+            {% if business.has_active_whatsapp_orders %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">{% include 'partials/icon.html' with name='message' class='w-3.5 h-3.5 text-emerald-600' %} Pedido WhatsApp</span>
             {% endif %}
           </div>
-        {% endif %}
-      </section>
+          {% if business.uber_eats_url or business.pedidosya_url %}
+            <div class="flex flex-wrap gap-2 pt-1">
+              {% if business.uber_eats_url %}
+                <a href="{{ business.uber_eats_url }}" target="_blank" rel="noopener"
+                   class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Pedir en Uber Eats</a>
+              {% endif %}
+              {% if business.pedidosya_url %}
+                <a href="{{ business.pedidosya_url }}" target="_blank" rel="noopener"
+                   class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white">Pedir en PedidosYa</a>
+              {% endif %}
+            </div>
+          {% endif %}
+        </section>
+      {% endif %}
+
+      <!-- Medios de Pago -->
+      {% if business.accepts_cash or business.accepts_transfer or business.accepts_card or business.web_payment_link_url %}
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Medios de Pago</h2>
+          <div class="flex flex-wrap gap-1.5">
+            {% if business.accepts_cash %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">{% include 'partials/icon.html' with name='cash' class='w-3.5 h-3.5' %} Efectivo</span>
+            {% endif %}
+            {% if business.accepts_transfer %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">{% include 'partials/icon.html' with name='bank' class='w-3.5 h-3.5' %} Transferencia</span>
+            {% endif %}
+            {% if business.accepts_card %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">{% include 'partials/icon.html' with name='card' class='w-3.5 h-3.5' %} Tarjeta (Local)</span>
+            {% endif %}
+            {% if business.web_payment_link_url %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-100 text-sky-900 border border-sky-300">{% include 'partials/icon.html' with name='link' class='w-3.5 h-3.5' %} {{ business.web_payment_link_label|default:'Pago Online Web' }}</span>
+            {% endif %}
+          </div>
+        </section>
+      {% endif %}
 
       <!-- Horarios de Atención -->
       {% if schedules %}
@@ -215,7 +232,7 @@
         <section class="bg-white border border-cyan-200 rounded-2xl p-4 shadow-sm space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-xs font-extrabold uppercase tracking-wider text-cyan-800 inline-flex items-center gap-1">{% include 'partials/icon.html' with name='zap' class='w-3.5 h-3.5' %} Promociones y Lotes Vigentes</h2>
-            <a href="{% url 'flash_deals_list' %}" class="text-[11px] font-extrabold text-amber-700 hover:underline">Ver todas →</a>
+            <a href="{% url 'flash_deals_list' %}?tienda={{ business.slug }}" class="text-[11px] font-extrabold text-amber-700 hover:underline">Ver todas →</a>
           </div>
           <div class="grid grid-cols-1 {% if active_promotions|length > 1 %}sm:grid-cols-2{% endif %} gap-3">
             {% for promo in active_promotions %}
