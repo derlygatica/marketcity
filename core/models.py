@@ -1126,6 +1126,9 @@ class Promotion(models.Model):
     valid_from = models.DateTimeField(default=timezone.now, verbose_name='Válida desde')
     valid_until = models.DateTimeField(verbose_name='Válida hasta')
     is_active = models.BooleanField(default=True, verbose_name='Activa')
+    is_sponsored = models.BooleanField(default=False, verbose_name='Oferta Patrocinada (Pagada)')
+    sponsored_until = models.DateTimeField(null=True, blank=True, verbose_name='Patrocinio válido hasta (opcional)')
+    priority_weight = models.PositiveSmallIntegerField(default=0, verbose_name='Prioridad extra (mayor = más arriba)')
 
     class Meta:
         verbose_name = 'Promoción / Lote de Rescate'
@@ -1152,6 +1155,14 @@ class Promotion(models.Model):
     @property
     def is_expired(self):
         return timezone.now() > self.valid_until
+
+    @property
+    def is_sponsored_active(self):
+        if not self.is_sponsored:
+            return False
+        if self.sponsored_until and timezone.now() > self.sponsored_until:
+            return False
+        return True
 
     @property
     def is_currently_valid(self):

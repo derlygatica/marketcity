@@ -779,6 +779,30 @@ def _get_waiter_business(user):
 # 1. CAPA PÚBLICA: DIRECTORIO, OFERTAS FLASH, PERFIL, CARTA QR Y PRE-REGISTRO
 # ==============================================================================
 
+def interleave_sponsored_promotions(promos, paid_batch=1, free_batch=2):
+    """Intercala ofertas patrocinadas activas con ofertas gratuitas (ej. 1 pagada, 2 gratuitas)."""
+    paid = [p for p in promos if getattr(p, 'is_sponsored_active', False)]
+    free = [p for p in promos if not getattr(p, 'is_sponsored_active', False)]
+    if not paid:
+        return free
+    # Dentro de las pagadas, priorizar mayor priority_weight manteniendo orden relativo previo
+    paid.sort(key=lambda p: -int(getattr(p, 'priority_weight', 0) or 0))
+    if not free:
+        return paid
+    result = []
+    i_paid, i_free = 0, 0
+    while i_paid < len(paid) or i_free < len(free):
+        for _ in range(paid_batch):
+            if i_paid < len(paid):
+                result.append(paid[i_paid])
+                i_paid += 1
+        for _ in range(free_batch):
+            if i_free < len(free):
+                result.append(free[i_free])
+                i_free += 1
+    return result
+
+
 def explore_directory(request):
     q = request.GET.get('q', '').strip()
     cat_slug = (request.GET.get('category') or request.GET.get('cat') or '').strip()
@@ -927,8 +951,10 @@ def explore_directory(request):
             promo.walk_mins = ''
             promo.drive_mins = ''
         flash_promos.append(promo)
-        if len(flash_promos) >= 12:
+        if len(flash_promos) >= 36:
             break
+
+    flash_promos = interleave_sponsored_promotions(flash_promos, paid_batch=1, free_batch=2)[:12]
 
     regions_list, communes_by_region, all_communes = get_active_regions_and_communes()
     available_communes = communes_by_region.get(selected_region, all_communes) if selected_region else all_communes
@@ -1048,6 +1074,7 @@ def flash_deals_list(request):
         valid_promos.append(p)
 
     valid_promos.sort(key=lambda x: (x._sort_dist, x.valid_until))
+    valid_promos = interleave_sponsored_promotions(valid_promos, paid_batch=1, free_batch=2)
 
     active_territory_rows = (
         Business.objects.filter(is_active=True, is_approved=True)
@@ -1912,6 +1939,35 @@ def my_account_view(request):
     purchase_history = list(
         Order.objects.filter(customer_user=request.user).select_related('business').prefetch_related('items').order_by('-created_at')[:25]
     )
+    followed_ids = {fb.business_id for fb in followed_businesses}
+    raw_account_promos = list(
+        Promotion.objects.filter(
+            is_active=True,
+            valid_from__lte=now_ts,
+            valid_until__gte=now_ts,
+            business__is_active=True,
+            business__is_approved=True,
+            business__show_promos=True,
+        )
+        .exclude(channel='local_only')
+        .select_related('business', 'product')
+        .order_by('valid_until')[:32]
+    )
+    followed_promos = []
+    other_promos = []
+    for promo in raw_account_promos:
+        if not promo.is_currently_valid:
+            continue
+        promo.is_from_followed = promo.business_id in followed_ids
+        if promo.is_from_followed:
+            followed_promos.append(promo)
+        else:
+            other_promos.append(promo)
+    account_flash_offers = (
+        interleave_sponsored_promotions(followed_promos, paid_batch=1, free_batch=2)
+        + interleave_sponsored_promotions(other_promos, paid_batch=1, free_batch=2)
+    )[:8]
+    ad_banners = get_contextual_ad_banners(slot='explore', limit=5)
 
     return render(request, 'mi_cuenta.html', {
         'profile': profile,
@@ -1919,6 +1975,8 @@ def my_account_view(request):
         'mission_progress_list': mission_progress_list,
         'my_coupons': my_coupons,
         'purchase_history': purchase_history,
+        'account_flash_offers': account_flash_offers,
+        'ad_banners': ad_banners,
     })
 
 

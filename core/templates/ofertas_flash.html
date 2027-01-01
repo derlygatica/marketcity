@@ -181,11 +181,18 @@
                 {{ promo.get_channel_display }}
               </span>
             </div>
-            {% if promo.discount_pct > 0 %}
-              <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs shrink-0">
-                -{{ promo.discount_pct }}%
-              </span>
-            {% endif %}
+            <div class="flex items-center gap-1 shrink-0">
+              {% if promo.is_sponsored_active %}
+                <span class="text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 shadow-xs">
+                  ★ Destacada
+                </span>
+              {% endif %}
+              {% if promo.discount_pct > 0 %}
+                <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs shrink-0">
+                  -{{ promo.discount_pct }}%
+                </span>
+              {% endif %}
+            </div>
           </div>
 
           <div class="relative z-10 rounded-xl bg-slate-950/60 backdrop-blur-xs border border-white/15 px-2.5 py-2 space-y-1">

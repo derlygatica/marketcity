@@ -217,9 +217,16 @@
                                 <span class="text-[9px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 shadow-xs truncate">
                                     {{ promo.get_promo_type_display }}
                                 </span>
-                                <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs tabular-nums shrink-0">
-                                    -{{ promo.discount_pct }}%
-                                </span>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    {% if promo.is_sponsored_active %}
+                                        <span class="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-white/95 text-slate-950 shadow-xs">
+                                            ★ Destacada
+                                        </span>
+                                    {% endif %}
+                                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs tabular-nums shrink-0">
+                                        -{{ promo.discount_pct }}%
+                                    </span>
+                                </div>
                             </div>
 
                             <div class="relative z-10 rounded-lg bg-slate-950/60 backdrop-blur-xs border border-white/15 px-2 py-1.5 space-y-1">

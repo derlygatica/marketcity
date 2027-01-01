@@ -4,159 +4,260 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mis Datos de Usuario · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Mi Cuenta · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <script defer src="{% static 'js/rut_validator.js' %}"></script>
+  <style>[x-cloak]{display:none !important;}</style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
+<body class="bg-slate-100 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
   {% include 'partials/session_bar.html' %}
+  {% include 'partials/site_header.html' with active_nav='mi_cuenta' %}
 
-  <header class="bg-slate-900 text-white border-b border-slate-800 shadow-sm">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        {% if platform_settings and platform_settings.logo_url %}
-          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
-               class="h-7 w-auto object-contain rounded bg-white/95 p-0.5 shrink-0">
-        {% endif %}
-        <h1 class="text-sm sm:text-base font-black truncate inline-flex items-center gap-2">{% include 'partials/icon.html' with name='user' class='w-4 h-4 text-cyan-400' %} Mis Datos de Usuario</h1>
-      </div>
-    </div>
-  </header>
+  <main class="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-3.5 text-xs"
+        x-data="{ tab: 'perfil', showEmail: false, showRut: false, showDoc: {% if not profile.identity_document %}true{% else %}false{% endif %} }">
 
-  <main class="flex-1 w-full max-w-5xl mx-auto px-4 py-6 space-y-5 text-xs">
     {% if messages %}
       <div class="space-y-1.5">
         {% for message in messages %}
-          <div class="p-3 rounded-xl {% if message.tags == 'success' %}bg-emerald-50 border border-emerald-200 text-emerald-900{% elif message.tags == 'info' %}bg-sky-50 border border-sky-200 text-sky-900{% else %}bg-rose-50 border border-rose-200 text-rose-800{% endif %} font-bold">
-            {{ message }}
+          <div class="p-3 rounded-2xl shadow-sm flex items-center gap-2 {% if message.tags == 'success' %}bg-emerald-50 border border-emerald-200 text-emerald-900{% elif message.tags == 'info' %}bg-sky-50 border border-sky-200 text-sky-900{% else %}bg-rose-50 border border-rose-200 text-rose-800{% endif %} font-bold">
+            <span>{{ message }}</span>
           </div>
         {% endfor %}
       </div>
     {% endif %}
 
-    <!-- BLOQUE 1: DATOS PERSONALES E IDENTIDAD -->
-    <form method="post" enctype="multipart/form-data" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="update_profile">
-      <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-        <div>
-          <h2 class="text-sm font-black text-slate-900">Datos Personales e Identidad</h2>
-          <p class="text-[11px] text-slate-500">Usuario: <strong>@{{ request.user.username }}</strong> · Rol: <strong>{{ profile.get_role_display }}</strong></p>
+    <!-- HERO COMPACTO DE PERFIL -->
+    <section class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-sky-900 text-white p-4 sm:p-5 shadow-md">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-emerald-400 text-slate-950 font-black text-lg flex items-center justify-center shrink-0 shadow">
+            {{ request.user.first_name|default:request.user.username|slice:":1"|upper }}
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-black truncate leading-tight">
+              {{ request.user.first_name|default:request.user.username }}
+            </h1>
+            <p class="text-[11px] text-sky-200 truncate">
+              @{{ request.user.username }} · <span class="font-bold text-white">{{ profile.get_role_display }}</span>
+            </p>
+          </div>
         </div>
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black
-          {% if profile.identity_status == 'approved' %}bg-emerald-100 text-emerald-800
-          {% elif profile.identity_status == 'rejected' %}bg-rose-100 text-rose-800
-          {% elif profile.identity_status == 'pending' %}bg-amber-100 text-amber-900
-          {% else %}bg-slate-100 text-slate-600{% endif %}">
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black shrink-0
+          {% if profile.identity_status == 'approved' %}bg-emerald-400/20 text-emerald-200 border border-emerald-400/40
+          {% elif profile.identity_status == 'rejected' %}bg-rose-400/20 text-rose-200 border border-rose-400/40
+          {% elif profile.identity_status == 'pending' %}bg-amber-400/20 text-amber-200 border border-amber-400/40
+          {% else %}bg-white/10 text-slate-200 border border-white/20{% endif %}">
           {% include 'partials/icon.html' with name='id-card' class='w-3.5 h-3.5' %} {{ profile.get_identity_status_display }}
         </span>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Nombre Completo *</label>
-          <input type="text" name="first_name" value="{{ request.user.first_name }}" required
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp (+56 9 ...)</label>
-          <input type="tel" name="phone" value="{{ profile.phone }}" placeholder="+56 9 1234 5678"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        </div>
+      <!-- KPI PILLS CLICKABLES -->
+      <div class="grid grid-cols-3 gap-2 mt-4">
+        <button type="button" @click="tab = 'cupones'"
+                class="text-left rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-2 transition">
+          <p class="text-[10px] text-emerald-200 font-bold uppercase tracking-wide">Cupones</p>
+          <p class="text-base font-black text-white leading-tight">{{ my_coupons|length }}</p>
+        </button>
+        <button type="button" @click="tab = 'misiones'"
+                class="text-left rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-2 transition">
+          <p class="text-[10px] text-amber-200 font-bold uppercase tracking-wide">Tiendas</p>
+          <p class="text-base font-black text-white leading-tight">{{ followed_businesses|length }}</p>
+        </button>
+        <button type="button" @click="tab = 'compras'"
+                class="text-left rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 px-3 py-2 transition">
+          <p class="text-[10px] text-cyan-200 font-bold uppercase tracking-wide">Compras</p>
+          <p class="text-base font-black text-white leading-tight">{{ purchase_history|length }}</p>
+        </button>
       </div>
+    </section>
 
-      <div>
-        <label class="block font-bold text-slate-700 mb-1">
-          RUT Personal {% if profile.rut %}<span class="text-emerald-700 inline-flex items-center gap-1">({% include 'partials/icon.html' with name='lock' class='w-3 h-3' %} Fijo en cuenta — no editable)</span>{% else %}(Módulo 11 — quedará fijo al guardar){% endif %}
-        </label>
-        {% if profile.rut %}
-          <input type="text" value="{{ profile.rut }}" readonly
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-600 font-bold cursor-not-allowed">
-        {% else %}
-          <input type="text" name="rut" data-rut-validate placeholder="Ej: 12.345.678-5"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        {% endif %}
-      </div>
-
-      <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-bold text-slate-700 inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='id-card' class='w-4 h-4 text-slate-600' %} Cédula de Identidad / Certificado</span>
-          {% if profile.identity_document %}
-            <a href="{{ profile.identity_document.url }}" target="_blank" rel="noopener"
-               class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold hover:underline">
-              ✓ Guardado · Ver documento ↗
-            </a>
-          {% endif %}
-        </div>
-        {% if profile.identity_document %}
-          <p class="text-[11px] text-slate-600 truncate">Archivo actual: <strong>{{ profile.identity_document.name }}</strong></p>
-        {% endif %}
-        <input type="file" name="identity_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
-               class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
-      </div>
-
-      <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm transition">
-        Guardar Mis Datos
+    <!-- BARRA DE PESTAÑAS COMPACTA -->
+    <nav class="grid grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm sticky top-2 z-20" aria-label="Secciones de mi cuenta">
+      <button type="button" @click="tab = 'perfil'"
+              :class="tab === 'perfil' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+              class="min-h-[40px] px-2 py-1.5 rounded-xl font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition">
+        {% include 'partials/icon.html' with name='user' class='w-3.5 h-3.5 shrink-0' %}
+        <span>Perfil</span>
       </button>
-    </form>
+      <button type="button" @click="tab = 'cupones'"
+              :class="tab === 'cupones' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+              class="min-h-[40px] px-2 py-1.5 rounded-xl font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition">
+        <span>Cupones</span>
+        <span class="px-1.5 py-0.5 rounded-full text-[10px]"
+              :class="tab === 'cupones' ? 'bg-white/25 text-white' : 'bg-emerald-100 text-emerald-800'">{{ my_coupons|length }}</span>
+      </button>
+      <button type="button" @click="tab = 'misiones'"
+              :class="tab === 'misiones' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+              class="min-h-[40px] px-2 py-1.5 rounded-xl font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition">
+        <span>Misiones</span>
+        <span class="px-1.5 py-0.5 rounded-full text-[10px]"
+              :class="tab === 'misiones' ? 'bg-slate-950/15 text-slate-950' : 'bg-amber-100 text-amber-800'">{{ mission_progress_list|length }}</span>
+      </button>
+      <button type="button" @click="tab = 'compras'"
+              :class="tab === 'compras' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+              class="min-h-[40px] px-2 py-1.5 rounded-xl font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition">
+        <span>Compras</span>
+        <span class="px-1.5 py-0.5 rounded-full text-[10px]"
+              :class="tab === 'compras' ? 'bg-white/25 text-white' : 'bg-sky-100 text-sky-800'">{{ purchase_history|length }}</span>
+      </button>
+    </nav>
 
-    <!-- BLOQUE 2: CAMBIO DE CORREO CON VALIDACIÓN -->
-    <form method="post" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="request_email_change">
-      <div class="border-b border-slate-100 pb-2.5">
-        <h2 class="text-sm font-black text-slate-900 inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='mail' class='w-4 h-4 text-sky-600' %} Correo Electrónico</h2>
-        <p class="text-[11px] text-slate-500">
-          Correo actual: <strong>{{ request.user.email|default:"Sin correo" }}</strong>
-          {% if profile.email_verified %}
-            <span class="text-emerald-700 font-bold">✓ Verificado</span>
+    <!-- TAB 1: PERFIL Y SEGURIDAD -->
+    <div x-show="tab === 'perfil'" x-cloak class="space-y-3">
+      <form method="post" enctype="multipart/form-data" class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3.5">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_profile">
+        <div class="flex items-center gap-2.5 border-b border-slate-100 pb-2.5">
+          <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+            {% include 'partials/icon.html' with name='user' class='w-4 h-4' %}
+          </span>
+          <div>
+            <h2 class="text-sm font-black text-slate-900">Datos Personales</h2>
+            <p class="text-[11px] text-slate-500">Mantén tu nombre, teléfono y RUT actualizados.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nombre Completo *</label>
+            <input type="text" name="first_name" value="{{ request.user.first_name }}" required
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:outline-none font-semibold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp</label>
+            <input type="tel" name="phone" value="{{ profile.phone }}" placeholder="+56 9 1234 5678"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:outline-none font-semibold">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">
+            RUT Personal {% if profile.rut %}<span class="text-emerald-700 inline-flex items-center gap-1">({% include 'partials/icon.html' with name='lock' class='w-3 h-3' %} Fijo en cuenta)</span>{% else %}<span class="text-indigo-600">(Módulo 11 — quedará fijo al guardar)</span>{% endif %}
+          </label>
+          {% if profile.rut %}
+            <input type="text" value="{{ profile.rut }}" readonly
+                   class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-600 font-bold cursor-not-allowed">
           {% else %}
-            <span class="text-amber-700 font-bold inline-flex items-center gap-1">{% include 'partials/icon.html' with name='clock' class='w-3 h-3' %} Pendiente de verificación</span>
+            <input type="text" name="rut" data-rut-validate placeholder="Ej: 12.345.678-5"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:outline-none font-semibold">
           {% endif %}
-        </p>
-      </div>
-      <div class="flex flex-col sm:flex-row gap-2">
-        <input type="email" name="new_email" required placeholder="Ingresa nuevo correo electrónico..."
-               class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold shrink-0">
-          Enviar enlace de validación
-        </button>
-      </div>
-      <p class="text-[11px] text-slate-500">Tu correo actual se mantendrá activo hasta que abras el enlace enviado al nuevo correo.</p>
-    </form>
+        </div>
 
-    {% if profile.rut %}
-    <!-- BLOQUE 3: SOLICITUD DE CAMBIO DE RUT -->
-    <form method="post" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="request_rut_change">
-      <div class="border-b border-slate-100 pb-2.5">
-        <h2 class="text-sm font-black text-slate-900 inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='shield' class='w-4 h-4 text-amber-600' %} Solicitar Corrección de RUT</h2>
-        <p class="text-[11px] text-slate-500">El RUT es un dato de identidad fijo. Si hubo un error al registrarlo, envía una solicitud al administrador.</p>
-      </div>
-      <div class="flex flex-col sm:flex-row gap-2">
-        <input type="text" name="rut_change_reason" required placeholder="Indica el motivo y el RUT correcto..."
-               class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shrink-0">
-          Solicitar revisión
-        </button>
-      </div>
-    </form>
-    {% endif %}
+        <!-- CÉDULA COMPACTA DESPLEGABLE -->
+        <div class="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-indigo-950 inline-flex items-center gap-1.5">
+              {% include 'partials/icon.html' with name='id-card' class='w-4 h-4 text-indigo-600' %} Cédula / Certificado
+            </span>
+            <div class="flex items-center gap-2">
+              {% if profile.identity_document %}
+                <a href="{{ profile.identity_document.url }}" target="_blank" rel="noopener"
+                   class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold hover:underline">
+                  ✓ Ver ↗
+                </a>
+                <button type="button" @click="showDoc = !showDoc"
+                        class="px-2.5 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-700 text-[11px] font-extrabold">
+                  <span x-text="showDoc ? 'Ocultar' : 'Actualizar'"></span>
+                </button>
+              {% endif %}
+            </div>
+          </div>
+          <div x-show="showDoc" class="space-y-1.5">
+            {% if profile.identity_document %}
+              <p class="text-[11px] text-slate-600 truncate">Archivo actual: <strong>{{ profile.identity_document.name }}</strong></p>
+            {% endif %}
+            <input type="file" name="identity_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
+                   class="w-full text-xs text-slate-600 bg-white border border-indigo-200 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 file:cursor-pointer">
+          </div>
+        </div>
 
-    <!-- BLOQUE 4: MIS CUPONES GANADOS -->
-    <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
-      <h2 class="text-sm font-black text-slate-900">Mis Cupones Ganados ({{ my_coupons|length }})</h2>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 text-white font-extrabold text-sm shadow-sm transition">
+          Guardar Mis Datos
+        </button>
+      </form>
+
+      <!-- ACORDEÓN CORREO ELECTRÓNICO -->
+      <form method="post" class="bg-white border border-sky-200 rounded-3xl p-4 shadow-sm space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="request_email_change">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 class="text-xs sm:text-sm font-black text-slate-900 inline-flex items-center gap-1.5">
+              {% include 'partials/icon.html' with name='mail' class='w-4 h-4 text-sky-600 shrink-0' %} Correo Electrónico
+            </h2>
+            <p class="text-[11px] text-slate-600 truncate">
+              <strong>{{ request.user.email|default:"Sin correo" }}</strong>
+              {% if profile.email_verified %}
+                <span class="text-emerald-700 font-bold">· ✓ Verificado</span>
+              {% else %}
+                <span class="text-amber-700 font-bold">· Pendiente</span>
+              {% endif %}
+            </p>
+          </div>
+          <button type="button" @click="showEmail = !showEmail"
+                  class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-extrabold text-[11px] shrink-0">
+            <span x-text="showEmail ? 'Cerrar' : 'Cambiar'"></span>
+          </button>
+        </div>
+        <div x-show="showEmail" x-cloak class="pt-2 border-t border-slate-100 space-y-2">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="email" name="new_email" required placeholder="Ingresa nuevo correo electrónico..."
+                   class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-sky-500 focus:outline-none font-semibold">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold shrink-0">
+              Enviar enlace de validación
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500">Tu correo actual seguirá activo hasta que abras el enlace enviado al nuevo correo.</p>
+        </div>
+      </form>
+
+      {% if profile.rut %}
+      <!-- ACORDEÓN SOLICITUD CAMBIO DE RUT -->
+      <form method="post" class="bg-white border border-amber-200 rounded-3xl p-4 shadow-sm space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="request_rut_change">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 class="text-xs sm:text-sm font-black text-slate-900 inline-flex items-center gap-1.5">
+              {% include 'partials/icon.html' with name='shield' class='w-4 h-4 text-amber-600 shrink-0' %} Corrección de RUT
+            </h2>
+            <p class="text-[11px] text-slate-500 truncate">El RUT es fijo. Si hubo un error, solicita revisión.</p>
+          </div>
+          <button type="button" @click="showRut = !showRut"
+                  class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-extrabold text-[11px] shrink-0">
+            <span x-text="showRut ? 'Cerrar' : 'Solicitar'"></span>
+          </button>
+        </div>
+        <div x-show="showRut" x-cloak class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
+          <input type="text" name="rut_change_reason" required placeholder="Indica el motivo y el RUT correcto..."
+                 class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-amber-500 focus:outline-none font-semibold">
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shrink-0">
+            Solicitar revisión
+          </button>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+
+    <!-- TAB 2: MIS CUPONES GANADOS -->
+    <section x-show="tab === 'cupones'" x-cloak class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
+      <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+        <h2 class="text-sm font-black text-slate-900">Mis Cupones Ganados ({{ my_coupons|length }})</h2>
+        <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Canjeables</span>
+      </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {% for cp in my_coupons %}
-          <div class="p-3 rounded-2xl border {% if cp.is_used %}bg-slate-50 border-slate-200 opacity-70{% else %}bg-emerald-50 border-emerald-300{% endif %} space-y-1">
+          <div class="p-3.5 rounded-2xl border-2 border-dashed {% if cp.is_used %}bg-slate-50 border-slate-200 opacity-65{% else %}bg-gradient-to-br from-emerald-50 to-teal-50 border-emerald-300{% endif %} space-y-1.5">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-mono font-black text-xs {% if cp.is_used %}text-slate-600{% else %}text-emerald-900{% endif %}">{{ cp.code }}</span>
+              <span class="px-2 py-0.5 rounded-lg bg-white border border-slate-200 font-mono font-black text-xs {% if cp.is_used %}text-slate-500{% else %}text-emerald-800{% endif %}">{{ cp.code }}</span>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-black {% if cp.is_used %}bg-slate-200 text-slate-600{% else %}bg-emerald-600 text-white{% endif %}">
                 {% if cp.is_used %}Usado{% else %}Disponible{% endif %}
               </span>
             </div>
-            <p class="font-black text-slate-900">{{ cp.business.name }} · {% if cp.discount_type == 'free_product' and cp.reward_product %}Regalo: 1x {{ cp.reward_product.name }}{% elif cp.discount_type == 'percent' %}{{ cp.discount_value }}% dcto.{% else %}${{ cp.discount_value }} dcto.{% endif %}</p>
+            <p class="font-black text-slate-900 text-xs sm:text-sm leading-snug">
+              {{ cp.business.name }} · {% if cp.discount_type == 'free_product' and cp.reward_product %}Regalo: 1x {{ cp.reward_product.name }}{% elif cp.discount_type == 'percent' %}{{ cp.discount_value }}% dcto.{% else %}${{ cp.discount_value }} dcto.{% endif %}
+            </p>
             <p class="text-[11px] text-slate-600">
               {{ cp.title }} · {{ cp.get_redeem_channel_display }}
               {% if cp.required_product %} · <strong>Requiere: {{ cp.required_product.name }}</strong>{% elif cp.required_category %} · <strong>Requiere: {{ cp.required_category.name }}</strong>{% endif %}
@@ -165,58 +266,127 @@
             </p>
           </div>
         {% empty %}
-          <p class="col-span-full text-[11px] text-slate-400 py-2">Completa misiones en tus locales favoritos para ganar cupones.</p>
-        {% endfor %}
-      </div>
-    </section>
-
-    <!-- BLOQUE 5: TIENDAS QUE SIGO Y MISIONES EN PROGRESO -->
-    <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
-      <h2 class="text-sm font-black text-slate-900">Tiendas que Sigo ({{ followed_businesses|length }})</h2>
-      <div class="flex flex-wrap gap-2">
-        {% for fb in followed_businesses %}
-          <a href="{% url 'business_profile' fb.business.slug %}" class="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 font-bold hover:bg-sky-100">
-            {{ fb.business.name }} →
-          </a>
-        {% empty %}
-          <p class="text-[11px] text-slate-400">Aún no sigues ningún comercio. Explora el directorio y presiona + Seguir.</p>
-        {% endfor %}
-      </div>
-
-      {% if mission_progress_list %}
-      <div class="pt-3 border-t border-slate-100 space-y-2">
-        <h3 class="text-xs font-black uppercase text-slate-600">Misiones en Progreso</h3>
-        {% for mp in mission_progress_list %}
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-            <div>
-              <p class="font-black text-slate-900">{{ mp.mission.business.name }} · {{ mp.mission.title }}</p>
-              <p class="text-[11px] text-slate-500">Compras sobre ${{ mp.mission.min_amount_per_purchase }} (Completadas: {{ mp.completed_count }})</p>
-            </div>
-            <span class="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-mono font-black text-xs shrink-0">{{ mp.current_count }} / {{ mp.mission.target_purchases }}</span>
+          <div class="col-span-full text-center py-6 space-y-1">
+            <p class="font-bold text-slate-500">Aún no tienes cupones ganados</p>
+            <p class="text-[11px] text-slate-400">Completa misiones en tus locales favoritos para desbloquear premios.</p>
           </div>
         {% endfor %}
       </div>
-      {% endif %}
     </section>
 
-    <!-- BLOQUE 6: HISTORIAL DE COMPRAS -->
-    <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-3">
-      <h2 class="text-sm font-black text-slate-900">Mi Historial de Compras ({{ purchase_history|length }})</h2>
+    <!-- TAB 3: TIENDAS QUE SIGO Y MISIONES -->
+    <section x-show="tab === 'misiones'" x-cloak class="space-y-3">
+      <div class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm space-y-2.5">
+        <h2 class="text-sm font-black text-slate-900">Tiendas que Sigo ({{ followed_businesses|length }})</h2>
+        <div class="flex flex-wrap gap-2">
+          {% for fb in followed_businesses %}
+            <a href="{% url 'business_profile' fb.business.slug %}"
+               class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-50 to-indigo-50 border border-sky-200 text-sky-900 font-extrabold hover:border-sky-400 transition">
+              {{ fb.business.name }} →
+            </a>
+          {% empty %}
+            <p class="text-[11px] text-slate-400">Aún no sigues ningún comercio. Explora el directorio y presiona + Seguir.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm space-y-2.5">
+        <h2 class="text-sm font-black text-slate-900">Misiones en Progreso ({{ mission_progress_list|length }})</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {% for mp in mission_progress_list %}
+            <div class="p-3 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="font-black text-slate-900 truncate">{{ mp.mission.business.name }}</p>
+                  <p class="text-[11px] font-bold text-amber-900 truncate">{{ mp.mission.title }}</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 font-mono font-black text-xs shrink-0">
+                  {{ mp.current_count }} / {{ mp.mission.target_purchases }}
+                </span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-amber-200/70 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500"
+                     style="width: {% widthratio mp.current_count mp.mission.target_purchases 100 %}%;"></div>
+              </div>
+              <p class="text-[11px] text-slate-600">
+                Compras sobre ${{ mp.mission.min_amount_per_purchase }} · Completadas: <strong>{{ mp.completed_count }}</strong>
+              </p>
+            </div>
+          {% empty %}
+            <p class="col-span-full text-[11px] text-slate-400 py-2">No tienes misiones en curso todavía.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: HISTORIAL DE COMPRAS -->
+    <section x-show="tab === 'compras'" x-cloak class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
+      <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+        <h2 class="text-sm font-black text-slate-900">Mi Historial de Compras ({{ purchase_history|length }})</h2>
+        <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black">Pedidos</span>
+      </div>
       <div class="divide-y divide-slate-100">
         {% for po in purchase_history %}
           <div class="py-2.5 flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <p class="font-black text-slate-900 truncate">{{ po.business.name }} · <span class="font-mono text-sky-700">{{ po.short_code }}</span></p>
-              <p class="text-[11px] text-slate-500">{{ po.created_at|date:"d/m/Y H:i" }} · {{ po.get_status_display }}{% if po.is_paid %} · Pagado{% endif %}</p>
+              <p class="font-black text-slate-900 truncate">
+                {{ po.business.name }} · <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-mono text-[11px]">{{ po.short_code }}</span>
+              </p>
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                {{ po.created_at|date:"d/m/Y H:i" }} · {{ po.get_status_display }}{% if po.is_paid %} · <span class="text-emerald-700 font-bold">Pagado</span>{% endif %}
+              </p>
             </div>
-            <span class="font-black text-emerald-700 shrink-0">${{ po.total_amount }}</span>
+            <span class="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 font-black text-emerald-700 shrink-0">${{ po.total_amount }}</span>
           </div>
         {% empty %}
-          <p class="text-[11px] text-slate-400 py-2">Aún no tienes compras registradas con tu cuenta.</p>
+          <p class="text-[11px] text-slate-400 py-4 text-center">Aún no tienes compras registradas con tu cuenta.</p>
         {% endfor %}
       </div>
     </section>
+
+    {% if account_flash_offers %}
+    <!-- TIRA COMPACTA DE OFERTAS FLASH (SEGUIDOS Y DESTACADAS) -->
+    <section class="bg-white border border-slate-200 rounded-3xl p-4 shadow-sm space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xs sm:text-sm font-black text-slate-900 inline-flex items-center gap-1.5">
+          {% include 'partials/icon.html' with name='zap' class='w-4 h-4 text-amber-500' %} Ofertas Flash para ti
+        </h2>
+        <a href="{% url 'flash_deals_list' %}" class="text-[11px] font-extrabold text-sky-600 hover:underline">
+          Ver todas →
+        </a>
+      </div>
+      <div class="flex gap-2.5 overflow-x-auto snap-x pb-1">
+        {% for promo in account_flash_offers %}
+          <a href="{% url 'public_menu' promo.business.slug %}?src=web"
+             class="w-60 sm:w-64 shrink-0 snap-start rounded-2xl border {% if promo.is_sponsored_active %}border-amber-300 bg-gradient-to-br from-amber-50/80 to-white{% else %}border-slate-200 bg-slate-50{% endif %} p-3 space-y-1.5 hover:border-sky-400 transition">
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1 min-w-0">
+                {% if promo.is_sponsored_active %}
+                  <span class="px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black shrink-0">★ Destacada</span>
+                {% endif %}
+                {% if promo.is_from_followed %}
+                  <span class="px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[9px] font-black shrink-0">Sigues</span>
+                {% endif %}
+              </div>
+              {% if promo.discount_pct > 0 %}
+                <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black shrink-0">-{{ promo.discount_pct }}%</span>
+              {% endif %}
+            </div>
+            <p class="font-black text-slate-900 truncate">{{ promo.title }}</p>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="text-slate-600 font-semibold truncate">{{ promo.business.name }}</span>
+              {% if promo.business.has_active_prices %}
+                <span class="font-black text-emerald-700 shrink-0">${{ promo.promo_price }}</span>
+              {% endif %}
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
   </main>
+
+  {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
 
   {% include 'partials/site_footer.html' %}
   <script src="{% static 'js/file_preview.js' %}"></script>

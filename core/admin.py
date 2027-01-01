@@ -139,9 +139,11 @@ class BusinessStaffAdmin(admin.ModelAdmin):
 class PromotionAdmin(admin.ModelAdmin):
     list_display = (
         'title', 'business', 'promo_type', 'channel', 'original_price',
-        'discount_pct', 'promo_price', 'valid_from', 'valid_until', 'is_active'
+        'discount_pct', 'promo_price', 'is_sponsored', 'priority_weight',
+        'sponsored_until', 'valid_from', 'valid_until', 'is_active'
     )
-    list_filter = ('promo_type', 'channel', 'is_active')
+    list_filter = ('promo_type', 'channel', 'is_sponsored', 'is_active')
+    list_editable = ('is_sponsored', 'priority_weight', 'is_active')
     search_fields = ('title', 'business__name')
 
 
