@@ -2454,8 +2454,9 @@ def owner_dashboard(request):
             table_closed=False,
         ).order_by('created_at')
     )
+    qr_exp_mins = max(1, int(getattr(business, 'qr_expiration_minutes', 20) or 20))
     for qpo in qr_pending_orders:
-        qpo.qr_expires_at = qpo.created_at + timedelta(minutes=20)
+        qpo.qr_expires_at = qpo.created_at + timedelta(minutes=qr_exp_mins)
     qr_expired_orders = list(
         business.orders.filter(
             created_at__date=now_local.date(),
@@ -3088,6 +3089,7 @@ def update_profile_settings(request):
     if bar_mode in ('station', 'expediter', 'both'):
         business.bar_mode = bar_mode
     business.enable_qr_table_orders = request.POST.get('enable_qr_table_orders') == 'on'
+    business.qr_expiration_minutes = max(1, min(120, _safe_int(request.POST.get('qr_expiration_minutes', 20) or 20, default=20)))
     business.accepts_dine_in = request.POST.get('accepts_dine_in') == 'on'
     business.accepts_pickup = request.POST.get('accepts_pickup') == 'on'
     business.accepts_delivery = request.POST.get('accepts_delivery') == 'on'
@@ -3904,9 +3906,10 @@ def waiter_dashboard(request, slug):
     unassigned_qr_orders = list(
         active_orders_qs.filter(waiter_staff__isnull=True, waiter__isnull=True).order_by('created_at')
     )
+    qr_exp_mins = max(1, int(getattr(business, 'qr_expiration_minutes', 20) or 20))
     for uo in unassigned_qr_orders:
         uo.items_subtotal = sum(i.subtotal for i in uo.items.all())
-        uo.qr_expires_at = uo.created_at + timedelta(minutes=20)
+        uo.qr_expires_at = uo.created_at + timedelta(minutes=qr_exp_mins)
 
     expired_qr_orders = list(
         business.orders.filter(created_at__date=now_local.date(), status='qr_expired').order_by('-created_at')[:10]
@@ -3930,7 +3933,7 @@ def waiter_dashboard(request, slug):
         ord_obj.iva_amount = iva_amount
         ord_obj.tip_10_suggested = tip_10
         if ord_obj.status == 'awaiting_waiter':
-            ord_obj.qr_expires_at = ord_obj.created_at + timedelta(minutes=20)
+            ord_obj.qr_expires_at = ord_obj.created_at + timedelta(minutes=qr_exp_mins)
 
     paid_today_qs = _filter_orders_for_actor(
         business.orders.filter(
@@ -4198,7 +4201,9 @@ def _verify_table_qr_token(business, table_num, token):
     return hmac.compare_digest(str(token).strip(), expected)
 
 
-def _expire_stale_qr_orders(business, max_minutes=20):
+def _expire_stale_qr_orders(business, max_minutes=None):
+    if max_minutes is None:
+        max_minutes = max(1, int(getattr(business, 'qr_expiration_minutes', 20) or 20))
     cutoff = timezone.now() - timedelta(minutes=max_minutes)
     stale_qs = business.orders.filter(
         status='awaiting_waiter',
@@ -4302,9 +4307,11 @@ def waiter_live_poll(request, slug):
     ).order_by('created_at')
 
     unassigned_qr = []
+    qr_exp_mins = max(1, int(getattr(business, 'qr_expiration_minutes', 20) or 20))
+    qr_exp_secs = qr_exp_mins * 60
     for uo in unassigned_qr_qs:
         wait_sec = max(0, int((now - uo.created_at).total_seconds()))
-        rem_sec = max(0, 1200 - wait_sec)
+        rem_sec = max(0, qr_exp_secs - wait_sec)
         unassigned_qr.append({
             'id': str(uo.id),
             'short_code': uo.short_code,
@@ -4315,7 +4322,7 @@ def waiter_live_poll(request, slug):
             'wait_seconds': wait_sec,
             'wait_minutes': wait_sec // 60,
             'remaining_seconds': rem_sec,
-            'expires_at': (uo.created_at + timedelta(minutes=20)).isoformat(),
+            'expires_at': (uo.created_at + timedelta(minutes=qr_exp_mins)).isoformat(),
         })
 
     if is_owner_admin:

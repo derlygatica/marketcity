@@ -381,6 +381,7 @@ class Business(models.Model):
         verbose_name='Modo de Barra',
     )
     enable_qr_table_orders = models.BooleanField(default=True, verbose_name='Módulo QR Autoservicio en Mesa activo')
+    qr_expiration_minutes = models.PositiveSmallIntegerField(default=20, verbose_name='Expiración pedidos QR (minutos)')
     accepts_dine_in = models.BooleanField(default=True, verbose_name='Consumo en Local / Mesa')
     accepts_pickup = models.BooleanField(default=True, verbose_name='Retiro en Local / Ventanilla')
     accepts_delivery = models.BooleanField(default=False, verbose_name='Despacho a Domicilio Propio')

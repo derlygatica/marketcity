@@ -1574,10 +1574,18 @@
                     <option value="expediter" {% if business.bar_mode == 'expediter' %}selected{% endif %}>Modo Barra: Solo pase intermedio / pantalla</option>
                   </select>
                 </div>
-                <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
-                  <span>Submódulo #6: QR Autoservicio en Mesa (validado por garzón)</span>
-                  <input type="checkbox" name="enable_qr_table_orders" {% if business.enable_qr_table_orders %}checked{% endif %}>
-                </label>
+                <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
+                  <label class="flex items-center justify-between">
+                    <span>Submódulo #6: QR Autoservicio en Mesa (validado por garzón)</span>
+                    <input type="checkbox" name="enable_qr_table_orders" {% if business.enable_qr_table_orders %}checked{% endif %}>
+                  </label>
+                  <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                    <label for="qr_expiration_minutes">Tiempo de expiración QR sin validar (minutos):</label>
+                    <input id="qr_expiration_minutes" type="number" min="1" max="120" name="qr_expiration_minutes"
+                           value="{{ business.qr_expiration_minutes|default:20 }}"
+                           class="w-20 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-center font-bold text-slate-900">
+                  </div>
+                </div>
               </div>
             </div>
 
