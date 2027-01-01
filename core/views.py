@@ -2531,6 +2531,7 @@ def owner_dashboard(request):
         'qr_pending_orders': qr_pending_orders,
         'qr_expired_orders': qr_expired_orders,
         'business_missions': list(business.missions.all().order_by('-created_at')),
+        'business_coupons': list(business.issued_coupons.select_related('user', 'used_order').order_by('-created_at')[:30]),
         'product_categories': business.product_categories.all(),
         'products_page': products_page,
         'all_products': business.products.all().order_by('name'),
@@ -3320,17 +3321,17 @@ def _process_loyalty_on_paid_order(order):
 
 
 def _redeem_coupon_for_order(business, coupon_code, base_amount, channel='local', user=None):
-    """Valida y calcula descuento de un CustomerCoupon; devuelve (coupon, discount, err_msg)."""
+    """Valida y calcula descuento de un CustomerCoupon con bloqueo de fila; devuelve (coupon, discount, err_msg)."""
     code = (coupon_code or '').strip().upper()
     if not code:
         return None, 0, ''
     if not business.is_loyalty_enabled:
         return None, 0, "El módulo de cupones está desactivado en este local."
-    coupon = CustomerCoupon.objects.filter(code__iexact=code, business=business).first()
+    coupon = CustomerCoupon.objects.select_for_update().filter(code__iexact=code, business=business).first()
     if not coupon:
         return None, 0, f"El cupón '{code}' no existe para este comercio."
     if coupon.is_used:
-        return None, 0, f"El cupón '{code}' ya fue utilizado."
+        return None, 0, f"El cupón '{code}' ya fue utilizado y está bloqueado."
     if coupon.expires_at and coupon.expires_at <= timezone.now():
         return None, 0, f"El cupón '{code}' se encuentra vencido."
     if coupon.redeem_channel not in ('both', channel):
@@ -3343,6 +3344,20 @@ def _redeem_coupon_for_order(business, coupon_code, base_amount, channel='local'
     else:
         disc = min(base_amount, coupon.discount_value)
     return coupon, max(0, disc), ''
+
+
+@login_required
+@require_POST
+def toggle_business_coupon_block(request, coupon_id):
+    business, _ = _get_owner_business(request)
+    if business:
+        cp = get_object_or_404(CustomerCoupon, pk=coupon_id, business=business)
+        if not cp.is_used:
+            cp.is_used = True
+            cp.used_at = timezone.now()
+            cp.save(update_fields=['is_used', 'used_at'])
+            messages.info(request, f"Cupón {cp.code} bloqueado manualmente.")
+    return redirect('/panel/?tab=operacion')
 
 
 @login_required
@@ -4501,6 +4516,31 @@ def _is_waiter_owner_admin(request, business):
 
 
 @staff_or_owner_required
+def staff_validate_coupon_api(request, slug):
+    """Validación rápida en vivo de un cupón desde Caja o Garzón antes de cobrar."""
+    business = request.staff_business
+    code = request.GET.get('code', '').strip().upper()
+    if not code:
+        return JsonResponse({'ok': False, 'error': 'Ingresa un código de cupón.'}, status=400)
+    coupon = CustomerCoupon.objects.filter(code__iexact=code, business=business).select_related('user').first()
+    if not coupon:
+        return JsonResponse({'ok': False, 'error': f"Cupón '{code}' no encontrado para este local."})
+    if coupon.is_used:
+        return JsonResponse({'ok': False, 'error': f"Cupón '{code}' ya fue usado y está bloqueado."})
+    if coupon.expires_at and coupon.expires_at <= timezone.now():
+        return JsonResponse({'ok': False, 'error': f"Cupón '{code}' vencido."})
+    if coupon.redeem_channel not in ('both', 'local'):
+        return JsonResponse({'ok': False, 'error': f"Cupón '{code}' es solo para Pedido Web."})
+    val_txt = f"{coupon.discount_value}%" if coupon.discount_type == 'percent' else f"${coupon.discount_value:,}".replace(',', '.')
+    owner_name = coupon.user.first_name or coupon.user.username
+    return JsonResponse({
+        'ok': True,
+        'code': coupon.code,
+        'message': f"✓ Válido ({val_txt} dcto.) · Cliente: {owner_name}",
+    })
+
+
+@staff_or_owner_required
 def waiter_live_poll(request, slug):
     """Endpoint ligero para alertas sonoras, vibración y estado en vivo de QR/Cocina/Barra."""
     denied = _require_staff_roles(request, 'waiter', 'supervisor')
@@ -4980,70 +5020,71 @@ def _apply_order_payment(order, request, staff=None, is_cashier=False):
     order.payment_method = payment_method
     order.payment_reference = request.POST.get('payment_reference', '').strip()[:80]
     coupon_code = request.POST.get('coupon_code', '').strip()
-    coupon_obj = None
-    discount_val = 0
-    if coupon_code:
-        coupon_obj, discount_val, c_err = _redeem_coupon_for_order(
-            order.business, coupon_code, subtotal_items, channel='local', user=None
-        )
-        if c_err:
-            return False, c_err, 0
+    with transaction.atomic():
+        coupon_obj = None
+        discount_val = 0
+        if coupon_code:
+            coupon_obj, discount_val, c_err = _redeem_coupon_for_order(
+                order.business, coupon_code, subtotal_items, channel='local', user=None
+            )
+            if c_err:
+                return False, c_err, 0
 
-    order.discount_amount = discount_val
-    order.applied_coupon_code = coupon_obj.code if coupon_obj else ''
-    net_items = max(0, subtotal_items - discount_val)
-    total_general = net_items + order.tip_amount
-    paid_raw = request.POST.get('payment_amount', '').strip()
-    paid_amount = int(paid_raw) if paid_raw.isdigit() else 0
+        order.discount_amount = discount_val
+        order.applied_coupon_code = coupon_obj.code if coupon_obj else ''
+        net_items = max(0, subtotal_items - discount_val)
+        total_general = net_items + order.tip_amount
+        paid_raw = request.POST.get('payment_amount', '').strip()
+        paid_amount = int(paid_raw) if paid_raw.isdigit() else 0
 
-    if payment_method == 'cash':
-        if paid_amount < total_general:
-            return False, f"El monto recibido en efectivo (${paid_amount}) debe ser mayor o igual al total (${total_general}). Usa 'Exacto' o ingresa el monto.", 0
-        order.payment_amount = paid_amount
-        order.change_due = paid_amount - total_general
-    else:
-        order.payment_amount = total_general
-        order.change_due = 0
+        if payment_method == 'cash':
+            if paid_amount < total_general:
+                return False, f"El monto recibido en efectivo (${paid_amount}) debe ser mayor o igual al total (${total_general}). Usa 'Exacto' o ingresa el monto.", 0
+            order.payment_amount = paid_amount
+            order.change_due = paid_amount - total_general
+        else:
+            order.payment_amount = total_general
+            order.change_due = 0
 
-    if order.initial_waiter_staff is None and order.waiter_staff is not None:
-        order.initial_waiter_staff = order.waiter_staff
-    if is_cashier:
-        if staff is not None:
-            order.cashier_staff = staff
-    else:
-        if staff is not None:
-            order.waiter_staff = staff
-        elif request.user.is_authenticated:
-            order.waiter = request.user
-            order.waiter_staff = None
+        if order.initial_waiter_staff is None and order.waiter_staff is not None:
+            order.initial_waiter_staff = order.waiter_staff
+        if is_cashier:
+            if staff is not None:
+                order.cashier_staff = staff
+        else:
+            if staff is not None:
+                order.waiter_staff = staff
+            elif request.user.is_authenticated:
+                order.waiter = request.user
+                order.waiter_staff = None
 
-    closer_name = _get_waiter_display_name(request, staff)
-    now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
-    ref_txt = f" · Ref: {order.payment_reference}" if order.payment_reference else ""
-    role_prefix = "Cobrado en Caja" if is_cashier else "Cerrado y cobrado"
-    close_note = f"[{now_str}] {role_prefix} por: {closer_name}{ref_txt}."
-    order.handover_notes = f"{order.handover_notes}\n{close_note}".strip() if order.handover_notes else close_note
+        closer_name = _get_waiter_display_name(request, staff)
+        now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
+        ref_txt = f" · Ref: {order.payment_reference}" if order.payment_reference else ""
+        role_prefix = "Cobrado en Caja" if is_cashier else "Cerrado y cobrado"
+        close_note = f"[{now_str}] {role_prefix} por: {closer_name}{ref_txt}."
+        order.handover_notes = f"{order.handover_notes}\n{close_note}".strip() if order.handover_notes else close_note
 
-    order.total_amount = total_general
-    order.is_paid = True
-    if order.status in ('awaiting_waiter', 'pending'):
-        order.status = 'ready'
-    order.table_closed = True if is_cashier else (request.POST.get('release_table') == 'on')
-    if not order.delivered_at:
-        order.delivered_at = timezone.now()
-    was_paid = order.is_paid
-    order.save(update_fields=[
-        'waiter', 'waiter_staff', 'initial_waiter_staff', 'cashier_staff', 'handover_notes',
-        'tip_amount', 'discount_amount', 'applied_coupon_code', 'payment_method', 'payment_reference', 'payment_amount', 'change_due',
-        'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
-    ])
-    if coupon_obj is not None:
-        coupon_obj.is_used = True
-        coupon_obj.used_at = timezone.now()
-        coupon_obj.used_order = order
-        coupon_obj.save(update_fields=['is_used', 'used_at', 'used_order'])
-    if not was_paid and order.is_paid:
-        _process_loyalty_on_paid_order(order)
+        order.total_amount = total_general
+        order.is_paid = True
+        if order.status in ('awaiting_waiter', 'pending'):
+            order.status = 'ready'
+        order.table_closed = True if is_cashier else (request.POST.get('release_table') == 'on')
+        if not order.delivered_at:
+            order.delivered_at = timezone.now()
+        was_paid = Order.objects.filter(pk=order.pk).values_list('is_paid', flat=True).first()
+        order.save(update_fields=[
+            'waiter', 'waiter_staff', 'initial_waiter_staff', 'cashier_staff', 'handover_notes',
+            'tip_amount', 'discount_amount', 'applied_coupon_code', 'payment_method', 'payment_reference', 'payment_amount', 'change_due',
+            'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
+        ])
+        if coupon_obj is not None:
+            coupon_obj.is_used = True
+            coupon_obj.used_at = timezone.now()
+            coupon_obj.used_order = order
+            coupon_obj.save(update_fields=['is_used', 'used_at', 'used_order'])
+        if not was_paid and order.is_paid:
+            _process_loyalty_on_paid_order(order)
     return True, "", total_general
 
 

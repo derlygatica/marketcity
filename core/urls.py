@@ -32,6 +32,8 @@ urlpatterns = [
     path('panel/mission/save/', views.save_business_mission, name='save_business_mission'),
     path('panel/mission/<int:mission_id>/toggle/', views.toggle_business_mission, name='toggle_business_mission'),
     path('panel/mission/<int:mission_id>/delete/', views.delete_business_mission, name='delete_business_mission'),
+    path('panel/coupon/<uuid:coupon_id>/block/', views.toggle_business_coupon_block, name='toggle_business_coupon_block'),
+    path('t/<slug:slug>/cupon/validar/', views.staff_validate_coupon_api, name='staff_validate_coupon_api'),
 
     # Autenticación y Registro de Locatarios y Clientes
     path('accesos/', views.auth_hub_view, name='auth_hub'),

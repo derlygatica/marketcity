@@ -727,6 +727,19 @@
                customTip: '',
                paymentMethod: '{{ order.payment_method|default:"cash" }}',
                cashReceived: '',
+               couponInput: '',
+               couponCheckMsg: '',
+               couponCheckOk: false,
+               async checkCoupon() {
+                 const code = (this.couponInput || '').trim();
+                 if (!code) { this.couponCheckMsg = ''; return; }
+                 try {
+                   const r = await fetch(`/t/{{ business.slug }}/cupon/validar/?code=${encodeURIComponent(code)}`, { credentials: 'same-origin' });
+                   const d = await r.json();
+                   this.couponCheckOk = !!d.ok;
+                   this.couponCheckMsg = d.ok ? d.message : (d.error || 'Cupón inválido');
+                 } catch (e) { this.couponCheckOk = false; this.couponCheckMsg = 'Error al validar.'; }
+               },
                get tipAmount() {
                  const c = parseInt(this.customTip, 10);
                  if (!isNaN(c) && c > 0) return c;
@@ -924,6 +937,20 @@
               <input type="text" name="payment_reference" placeholder="N° Voucher Transbank / Código Transferencia (opcional)"
                      class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-300 bg-white font-semibold text-xs">
             </div>
+
+            {% if business.is_loyalty_enabled %}
+            <div class="space-y-1 pt-1">
+              <div class="flex gap-1.5">
+                <input type="text" name="coupon_code" x-model="couponInput" placeholder="Cupón (opcional, ej: CUP-A1B2C3)"
+                       class="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl border border-emerald-300 bg-white font-mono text-xs uppercase">
+                <button type="button" @click="checkCoupon()"
+                        class="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black text-xs shrink-0">Validar</button>
+              </div>
+              <p x-show="couponCheckMsg" x-text="couponCheckMsg"
+                 :class="couponCheckOk ? 'text-emerald-700' : 'text-rose-700'"
+                 class="text-[11px] font-bold"></p>
+            </div>
+            {% endif %}
 
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
               <label class="min-h-[44px] inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white border border-slate-200 font-extrabold text-slate-800 cursor-pointer">

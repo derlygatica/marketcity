@@ -1675,6 +1675,34 @@
               <p class="py-3 text-center text-slate-400">Aún no has creado misiones de fidelización.</p>
             {% endfor %}
           </div>
+
+          {% if business_coupons %}
+          <div class="pt-3 border-t border-slate-200 space-y-2">
+            <h4 class="text-xs font-black uppercase text-slate-700">Cupones Emitidos ({{ business_coupons|length }})</h4>
+            <div class="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+              {% for cp in business_coupons %}
+                <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="font-mono font-black text-slate-900">{{ cp.code }}</span>
+                    <span class="text-slate-600">· {{ cp.user.first_name|default:cp.user.username }}</span>
+                    <span class="text-emerald-700 font-bold">({% if cp.discount_type == 'percent' %}{{ cp.discount_value }}%{% else %}${{ cp.discount_value }}{% endif %})</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    {% if cp.is_used %}
+                      <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 font-bold text-[10px]">Usado / Bloqueado{% if cp.used_order %} ({{ cp.used_order.short_code }}){% endif %}</span>
+                    {% else %}
+                      <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Disponible</span>
+                      <form method="post" action="{% url 'toggle_business_coupon_block' cp.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">Bloquear</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
         </div>
         {% endif %}
       </section>
