@@ -1567,42 +1567,70 @@
                 </label>
                 <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
                   <span>Cocina (KDS en tiempo real)</span>
-                  <input type="checkbox" name="enable_kitchen_module" {% if business.enable_kitchen_module %}checked{% endif %}>
+                  {% if business.can_use_kitchen %}
+                    <input type="checkbox" name="enable_kitchen_module" {% if business.enable_kitchen_module %}checked{% endif %}>
+                  {% else %}
+                    <span class="text-[11px] text-slate-400 font-bold">No incluido en tu plan / pausado</span>
+                  {% endif %}
                 </label>
                 <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
                   <label class="flex items-center justify-between">
                     <span>Barra / Pase / Pantalla de Pedidos</span>
-                    <input type="checkbox" name="enable_bar_module" {% if business.enable_bar_module %}checked{% endif %}>
+                    {% if business.can_use_bar %}
+                      <input type="checkbox" name="enable_bar_module" {% if business.enable_bar_module %}checked{% endif %}>
+                    {% else %}
+                      <span class="text-[11px] text-slate-400 font-bold">No incluido en tu plan / pausado</span>
+                    {% endif %}
                   </label>
-                  <select name="bar_mode" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold">
-                    <option value="both" {% if business.bar_mode == 'both' %}selected{% endif %}>Modo Barra: Estación de bebidas + Pase intermedio</option>
-                    <option value="station" {% if business.bar_mode == 'station' %}selected{% endif %}>Modo Barra: Solo estación paralela (bebidas/cafés)</option>
-                    <option value="expediter" {% if business.bar_mode == 'expediter' %}selected{% endif %}>Modo Barra: Solo pase intermedio / pantalla</option>
-                  </select>
+                  {% if business.can_use_bar %}
+                    <select name="bar_mode" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold">
+                      <option value="both" {% if business.bar_mode == 'both' %}selected{% endif %}>Modo Barra: Estación de bebidas + Pase intermedio</option>
+                      <option value="station" {% if business.bar_mode == 'station' %}selected{% endif %}>Modo Barra: Solo estación paralela (bebidas/cafés)</option>
+                      <option value="expediter" {% if business.bar_mode == 'expediter' %}selected{% endif %}>Modo Barra: Solo pase intermedio / pantalla</option>
+                    </select>
+                  {% endif %}
                 </div>
                 <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
                   <label class="flex items-center justify-between">
                     <span>QR Autoservicio en Mesa (validado por garzón)</span>
-                    <input type="checkbox" name="enable_qr_table_orders" {% if business.enable_qr_table_orders %}checked{% endif %}>
+                    {% if business.can_use_table_orders %}
+                      <input type="checkbox" name="enable_qr_table_orders" {% if business.enable_qr_table_orders %}checked{% endif %}>
+                    {% else %}
+                      <span class="text-[11px] text-slate-400 font-bold">No incluido en tu plan / pausado</span>
+                    {% endif %}
                   </label>
-                  <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
-                    <label for="qr_expiration_minutes">Tiempo de expiración QR sin validar (minutos):</label>
-                    <input id="qr_expiration_minutes" type="number" min="1" max="120" name="qr_expiration_minutes"
-                           value="{{ business.qr_expiration_minutes|default:20 }}"
-                           class="w-20 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-center font-bold text-slate-900">
-                  </div>
+                  {% if business.can_use_table_orders %}
+                    <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                      <label for="qr_expiration_minutes">Tiempo de expiración QR sin validar (minutos):</label>
+                      <input id="qr_expiration_minutes" type="number" min="1" max="120" name="qr_expiration_minutes"
+                             value="{{ business.qr_expiration_minutes|default:20 }}"
+                             class="w-20 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-center font-bold text-slate-900">
+                    </div>
+                  {% endif %}
                 </div>
                 <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
                   <span>Caja / POS de Cobro (centraliza cobros, si está apagado cobra el garzón)</span>
-                  <input type="checkbox" name="enable_cashier_module" {% if business.enable_cashier_module %}checked{% endif %}>
+                  {% if business.can_use_cashier %}
+                    <input type="checkbox" name="enable_cashier_module" {% if business.enable_cashier_module %}checked{% endif %}>
+                  {% else %}
+                    <span class="text-[11px] text-slate-400 font-bold">No incluido en tu plan / pausado</span>
+                  {% endif %}
                 </label>
                 <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
                   <span>Fidelización (Seguidores, Misiones y Cupones)</span>
-                  <input type="checkbox" name="enable_loyalty_module" {% if business.enable_loyalty_module %}checked{% endif %}>
+                  {% if business.can_use_loyalty %}
+                    <input type="checkbox" name="enable_loyalty_module" {% if business.enable_loyalty_module %}checked{% endif %}>
+                  {% else %}
+                    <span class="text-[11px] text-slate-400 font-bold">No incluido en tu plan / pausado</span>
+                  {% endif %}
                 </label>
                 <label class="flex items-center justify-between pt-1 border-t border-slate-200/70 text-slate-500">
                   <span>Historias / Estados de Comercios (próximamente)</span>
-                  <input type="checkbox" name="enable_stories_module" {% if business.enable_stories_module %}checked{% endif %}>
+                  {% if business.can_use_stories %}
+                    <input type="checkbox" name="enable_stories_module" {% if business.enable_stories_module %}checked{% endif %}>
+                  {% else %}
+                    <span class="text-[11px] text-slate-400 font-bold">No incluido en tu plan / pausado</span>
+                  {% endif %}
                 </label>
               </div>
             </div>

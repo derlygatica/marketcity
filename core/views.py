@@ -89,6 +89,31 @@ from .validators import (
 # UTILIDADES DE GEOLOCALIZACIÓN, PUBLICIDAD, GOBERNANZA Y PERMISOS
 # ==============================================================================
 
+PLATFORM_MODULE_CATALOG = {
+    'client_auth': 'Autenticación de Clientes / Vecinos',
+    'google_oauth': 'Acceso Rápido con Google OAuth',
+    'isolated_staff_auth': 'Autenticación Aislada de Personal / Garzones',
+    'email_verification': 'Verificación de Correo y Token de Turno',
+    'staff_email_verification': 'Verificación por Correo para Personal',
+    'mod_catalog': 'Catálogo / Carta Digital',
+    'mod_prices': 'Precios Públicos',
+    'mod_promos': 'Ofertas Flash y Promociones',
+    'mod_orders': 'Pedidos Web / WhatsApp',
+    'mod_web_orders': 'Pedidos Web (Clientes Registrados)',
+    'mod_whatsapp_orders': 'Pedidos por WhatsApp',
+    'mod_payment_links': 'Enlaces de Pago Externo (Web)',
+    'mod_multi_entity_profiles': 'Perfiles Múltiples (Servicios y Anunciantes)',
+    'mod_table_orders': 'Pedidos en Mesa (QR)',
+    'mod_waiter_panel': 'Panel de Garzones',
+    'mod_ads': 'Publicidad Segmentada',
+    'mod_kitchen': 'Cocina (KDS)',
+    'mod_bar': 'Barra / Pase / Pantalla',
+    'mod_qr_table_orders': 'QR Autoservicio en Mesa',
+    'mod_cashier': 'Caja / POS de Cobro',
+    'mod_loyalty': 'Fidelización: Seguidores, Misiones y Cupones',
+    'mod_stories': 'Historias / Estados de Comercios',
+}
+
 CONNECTED_MODULE_CODES = {
     'client_auth',
     'google_oauth',
@@ -106,6 +131,11 @@ CONNECTED_MODULE_CODES = {
     'mod_table_orders',
     'mod_waiter_panel',
     'mod_ads',
+    'mod_kitchen',
+    'mod_bar',
+    'mod_qr_table_orders',
+    'mod_cashier',
+    'mod_loyalty',
 }
 
 
@@ -5678,9 +5708,16 @@ def superadmin_dashboard(request):
         )
 
     system_modules_list = list(SystemModuleVersion.objects.prefetch_related('pilot_businesses').all())
+    registered_module_codes = set()
     for mod in system_modules_list:
         mod.is_connected = mod.code in CONNECTED_MODULE_CODES
         mod.pilot_ids = set(mod.pilot_businesses.values_list('id', flat=True))
+        registered_module_codes.add(mod.code)
+
+    available_module_choices = [
+        (code, label) for code, label in PLATFORM_MODULE_CATALOG.items()
+        if code not in registered_module_codes
+    ]
 
     territory_items = []
     territory_regions = list(CHILE_REGIONS_COMMUNES.keys())
@@ -5727,6 +5764,7 @@ def superadmin_dashboard(request):
         'banners': AdBanner.objects.prefetch_related('target_categories', 'excluded_categories').all(),
         'banner_slots': AdBanner.SLOT_CHOICES,
         'system_modules': system_modules_list,
+        'available_module_choices': available_module_choices,
         'module_stages': SystemModuleVersion.STAGE_CHOICES,
         'user_stats': user_stats,
         'user_roles': UserProfile.ROLE_CHOICES,

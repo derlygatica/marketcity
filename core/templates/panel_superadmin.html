@@ -796,10 +796,22 @@
         </div>
 
         <form x-show="openNewMod" x-cloak method="post" action="{% url 'superadmin_module_action' 0 %}"
+              x-data="{ selCode: '', modName: '' }"
               class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
           {% csrf_token %}
-          <input type="text" name="name" required placeholder="Nombre del módulo" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300">
-          <input type="text" name="code" placeholder="Código (slug)" class="px-3 py-2 rounded-xl border border-slate-300">
+          <select name="code" x-model="selCode"
+                  @change="if ($event.target.selectedOptions[0]?.dataset.label && !modName) modName = $event.target.selectedOptions[0].dataset.label"
+                  class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold">
+            {% if available_module_choices %}
+              <option value="">-- Código disponible --</option>
+              {% for m_code, m_label in available_module_choices %}
+                <option value="{{ m_code }}" data-label="{{ m_label }}">{{ m_code }} · {{ m_label }}</option>
+              {% endfor %}
+            {% else %}
+              <option value="">✓ Todos los módulos registrados</option>
+            {% endif %}
+          </select>
+          <input type="text" name="name" x-model="modName" required placeholder="Nombre del módulo" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300">
           <input type="text" name="active_version" value="v3.6" required class="px-3 py-2 rounded-xl border border-slate-300 font-bold">
           <select name="stage" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
             {% for st_val, st_lbl in module_stages %}

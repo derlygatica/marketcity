@@ -184,6 +184,11 @@ class MembershipPlan(models.Model):
     can_use_orders = models.BooleanField(default=True, verbose_name='Permite Pedidos Web / WhatsApp')
     allow_table_orders = models.BooleanField(default=False, verbose_name='Módulo Pedidos Local / Mesas')
     allow_waiter_panel = models.BooleanField(default=False, verbose_name='Módulo Garzones y Personal')
+    allow_kitchen_module = models.BooleanField(default=True, verbose_name='Módulo Cocina (KDS)')
+    allow_bar_module = models.BooleanField(default=True, verbose_name='Módulo Barra / Pase / Pantalla')
+    allow_cashier_module = models.BooleanField(default=True, verbose_name='Módulo Caja / POS de Cobro')
+    allow_loyalty_module = models.BooleanField(default=True, verbose_name='Módulo Fidelización')
+    allow_stories_module = models.BooleanField(default=False, verbose_name='Módulo Historias / Estados')
     hide_ads = models.BooleanField(default=False, verbose_name='Oculta Publicidad Externa')
     max_products = models.PositiveIntegerField(default=50, verbose_name='Máximo de Productos')
     is_active = models.BooleanField(default=True, verbose_name='Activo')
@@ -571,12 +576,32 @@ class Business(models.Model):
         return self._eval_capability(self.admin_show_waiter_panel, 'allow_waiter_panel', False, 'mod_waiter_panel')
 
     @property
+    def can_use_kitchen(self):
+        return self._eval_capability(None, 'allow_kitchen_module', True, 'mod_kitchen')
+
+    @property
+    def can_use_bar(self):
+        return self._eval_capability(None, 'allow_bar_module', True, 'mod_bar')
+
+    @property
+    def can_use_cashier(self):
+        return self._eval_capability(None, 'allow_cashier_module', True, 'mod_cashier')
+
+    @property
+    def can_use_loyalty(self):
+        return self._eval_capability(None, 'allow_loyalty_module', True, 'mod_loyalty')
+
+    @property
+    def can_use_stories(self):
+        return self._eval_capability(None, 'allow_stories_module', False, 'mod_stories')
+
+    @property
     def is_kitchen_enabled(self):
-        return bool(self.enable_kitchen_module and self._is_global_module_enabled('mod_kitchen', default_val=True))
+        return bool(self.enable_kitchen_module and self.can_use_kitchen)
 
     @property
     def is_bar_enabled(self):
-        return bool(self.enable_bar_module and self._is_global_module_enabled('mod_bar', default_val=True))
+        return bool(self.enable_bar_module and self.can_use_bar)
 
     @property
     def is_qr_table_orders_enabled(self):
@@ -584,15 +609,15 @@ class Business(models.Model):
 
     @property
     def is_cashier_enabled(self):
-        return bool(self.enable_cashier_module and self._is_global_module_enabled('mod_cashier', default_val=True))
+        return bool(self.enable_cashier_module and self.can_use_cashier)
 
     @property
     def is_loyalty_enabled(self):
-        return bool(self.enable_loyalty_module and self._is_global_module_enabled('mod_loyalty', default_val=True))
+        return bool(self.enable_loyalty_module and self.can_use_loyalty)
 
     @property
     def is_stories_enabled(self):
-        return bool(self.enable_stories_module and self._is_global_module_enabled('mod_stories', default_val=False))
+        return bool(self.enable_stories_module and self.can_use_stories)
 
     @property
     def is_service_provider(self):
