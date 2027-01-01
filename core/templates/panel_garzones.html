@@ -42,7 +42,12 @@
           </p>
         </div>
       </div>
-      <div class="grid {% if is_owner_admin %}grid-cols-2{% else %}grid-cols-1{% endif %} sm:flex items-center gap-2 shrink-0 w-full sm:w-auto">
+      <div class="grid {% if is_owner_admin %}grid-cols-3{% else %}grid-cols-2{% endif %} sm:flex items-center gap-2 shrink-0 w-full sm:w-auto">
+        <button type="button" @click="toggleSound()"
+                :class="soundEnabled ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300' : 'bg-slate-800 border-slate-700 text-slate-300'"
+                class="min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5">
+          <span x-text="soundEnabled ? '🔔 Audio On' : '🔕 Audio Off'"></span>
+        </button>
         {% if is_owner_admin %}
           <a href="{% url 'owner_dashboard' %}" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-extrabold flex items-center justify-center text-center">Panel Local</a>
         {% endif %}
@@ -207,6 +212,44 @@
         {% endif %}
       </section>
     {% endif %}
+
+    <!-- Alertas en Vivo: QR sin tomar (cada 60s) y Tickets Listos en Cocina/Barra -->
+    <div x-show="livePoll.unassigned_qr.length > 0 || livePoll.ready_tickets.length > 0" x-cloak class="space-y-2">
+      <template x-if="livePoll.unassigned_qr.length > 0">
+        <div class="p-3 rounded-2xl bg-amber-100 border-2 border-amber-400 text-amber-950 flex items-center justify-between gap-2 shadow-sm">
+          <div class="min-w-0 text-xs">
+            <p class="font-black">🔔 <span x-text="livePoll.unassigned_qr.length"></span> pedido(s) QR esperando garzón</p>
+            <p class="text-[11px] font-semibold truncate">
+              <template x-for="(q, idx) in livePoll.unassigned_qr" :key="q.id">
+                <span><span x-show="idx > 0"> · </span>Mesa <strong x-text="q.table_number"></strong> (<span x-text="q.wait_minutes"></span> min)</span>
+              </template>
+            </p>
+          </div>
+          <button type="button" @click="viewMode = 'mesas'"
+                  class="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0">
+            Ver Mesas
+          </button>
+        </div>
+      </template>
+
+      <template x-for="rt in livePoll.ready_tickets" :key="rt.id">
+        <div class="p-3 rounded-2xl bg-emerald-100 border-2 border-emerald-500 text-emerald-950 flex items-center justify-between gap-2 shadow-sm">
+          <div class="min-w-0 text-xs">
+            <p class="font-black">
+              ✅ ¡Listo para retirar! Mesa <span x-text="rt.table_number"></span> · <span x-text="rt.station_label"></span>
+              <span x-show="rt.is_addon" class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px]">ANEXO</span>
+            </p>
+            <p class="text-[11px] font-semibold truncate" x-text="rt.items_summary"></p>
+          </div>
+          <form method="post" :action="'/t/{{ business.slug }}/garzones/ticket/' + rt.id + '/entregar/'" class="shrink-0">
+            {% csrf_token %}
+            <button type="submit" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">
+              Entregar
+            </button>
+          </form>
+        </div>
+      </template>
+    </div>
 
     <!-- Navegación Táctil Principal -->
     <div class="grid {% if is_owner_admin %}grid-cols-4{% else %}grid-cols-3{% endif %} gap-1.5 sm:gap-3">
@@ -661,6 +704,41 @@
             <button type="button" @click="expandedOrderId = ''" class="text-xs font-bold text-slate-400 hover:text-slate-700">Cerrar ✕</button>
           </div>
 
+          {% if order.status == 'awaiting_waiter' %}
+          <div class="p-3 rounded-2xl bg-amber-50 border-2 border-amber-400 flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs text-amber-950">
+              <p class="font-black">Pedido QR pendiente de validación</p>
+              <p class="text-[11px]">Confirma los productos con el comensal antes de enviarlo a Cocina/Barra.</p>
+            </div>
+            <form method="post" action="{% url 'waiter_validate_qr_order' business.slug order.id %}">
+              {% csrf_token %}
+              <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow">
+                ✓ Validar y Enviar a Cocina
+              </button>
+            </form>
+          </div>
+          {% endif %}
+
+          {% if order.kitchen_tickets.all %}
+          <div class="space-y-1.5">
+            <p class="text-[10px] font-black uppercase text-slate-500">Tickets en Cocina / Barra</p>
+            <div class="flex flex-wrap gap-1.5">
+              {% for tk in order.kitchen_tickets.all %}
+                <div class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-2
+                            {% if tk.status == 'ready' or tk.status == 'bar_ready' %}bg-emerald-50 border-emerald-400 text-emerald-900{% elif tk.status == 'preparing' or tk.status == 'bar_pending' %}bg-amber-50 border-amber-300 text-amber-900{% elif tk.status == 'delivered' %}bg-slate-100 border-slate-200 text-slate-500{% else %}bg-sky-50 border-sky-200 text-sky-900{% endif %}">
+                  <span>{% if tk.is_addon %}ANEXO {% endif %}#{{ tk.ticket_number }} · {{ tk.get_station_display }}: <strong>{{ tk.get_status_display }}</strong></span>
+                  {% if tk.status == 'ready' or tk.status == 'bar_ready' %}
+                    <form method="post" action="{% url 'waiter_deliver_ticket' business.slug tk.id %}" class="inline">
+                      {% csrf_token %}
+                      <button type="submit" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">Entregar</button>
+                    </form>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
+
           <form method="post" action="{% url 'waiter_edit_order' business.slug order.id %}" class="space-y-2">
             {% csrf_token %}
             <ul class="text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-1.5">
@@ -1009,6 +1087,74 @@
         catMenuOpen: true,
         reviewOrderModal: false,
         searchQuery: '',
+        soundEnabled: true,
+        audioCtx: null,
+        livePoll: { unassigned_qr: [], ready_tickets: [], preparing_count: 0 },
+        lastQrCount: 0,
+        lastQrAlertAt: 0,
+        lastReadyIds: [],
+        init() {
+          const unlock = () => {
+            if (!this.audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+              try { this.audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+            }
+            if (this.audioCtx && this.audioCtx.state === 'suspended') {
+              this.audioCtx.resume().catch(() => {});
+            }
+          };
+          window.addEventListener('pointerdown', unlock, { once: true });
+          this.pollLiveState();
+          setInterval(() => this.pollLiveState(), 8000);
+        },
+        toggleSound() {
+          this.soundEnabled = !this.soundEnabled;
+          if (this.soundEnabled) this.playTone('ping');
+        },
+        playTone(kind) {
+          if (!this.soundEnabled) return;
+          try {
+            if (navigator.vibrate) navigator.vibrate(kind === 'ready' ? [180, 80, 180] : [220, 100, 220]);
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!this.audioCtx) this.audioCtx = new Ctx();
+            if (this.audioCtx.state === 'suspended') this.audioCtx.resume().catch(() => {});
+            const ctx = this.audioCtx;
+            const freqs = kind === 'ready' ? [880, 1174] : [587, 784];
+            freqs.forEach((f, idx) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.value = f;
+              gain.gain.setValueAtTime(0.12, ctx.currentTime + idx * 0.14);
+              gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.18);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(ctx.currentTime + idx * 0.14);
+              osc.stop(ctx.currentTime + idx * 0.14 + 0.2);
+            });
+          } catch (e) {}
+        },
+        async pollLiveState() {
+          try {
+            const resp = await fetch("{% url 'waiter_live_poll' business.slug %}", { credentials: 'same-origin' });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (!data.ok) return;
+            this.livePoll = data;
+            const nowMs = Date.now();
+            const qrCount = (data.unassigned_qr || []).length;
+            if (qrCount > 0 && (qrCount > this.lastQrCount || (nowMs - this.lastQrAlertAt) >= 60000)) {
+              this.playTone('qr');
+              this.lastQrAlertAt = nowMs;
+            }
+            this.lastQrCount = qrCount;
+
+            const readyIds = (data.ready_tickets || []).map(t => t.id);
+            const hasNewReady = readyIds.some(id => !this.lastReadyIds.includes(id));
+            if (hasNewReady) this.playTone('ready');
+            this.lastReadyIds = readyIds;
+          } catch (e) {}
+        },
         quantities: {},
         appendOrderId: '',
         appendTableNumber: '',

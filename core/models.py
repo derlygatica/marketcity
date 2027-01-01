@@ -368,6 +368,19 @@ class Business(models.Model):
         default=True,
         verbose_name='Auto-identificar mesa al escanear QR (sin formulario)'
     )
+    enable_kitchen_module = models.BooleanField(default=False, verbose_name='Módulo Cocina (KDS) activo')
+    enable_bar_module = models.BooleanField(default=False, verbose_name='Módulo Barra / Pase activo')
+    bar_mode = models.CharField(
+        max_length=20,
+        choices=[
+            ('station', 'Estación de Bebidas / Barra'),
+            ('expediter', 'Pase Intermedio / Entrega'),
+            ('both', 'Estación + Pase Intermedio'),
+        ],
+        default='both',
+        verbose_name='Modo de Barra',
+    )
+    enable_qr_table_orders = models.BooleanField(default=True, verbose_name='Módulo QR Autoservicio en Mesa activo')
     accepts_dine_in = models.BooleanField(default=True, verbose_name='Consumo en Local / Mesa')
     accepts_pickup = models.BooleanField(default=True, verbose_name='Retiro en Local / Ventanilla')
     accepts_delivery = models.BooleanField(default=False, verbose_name='Despacho a Domicilio Propio')
@@ -552,6 +565,18 @@ class Business(models.Model):
     @property
     def can_use_waiter_panel(self):
         return self._eval_capability(self.admin_show_waiter_panel, 'allow_waiter_panel', False, 'mod_waiter_panel')
+
+    @property
+    def is_kitchen_enabled(self):
+        return bool(self.enable_kitchen_module and self._is_global_module_enabled('mod_kitchen', default_val=True))
+
+    @property
+    def is_bar_enabled(self):
+        return bool(self.enable_bar_module and self._is_global_module_enabled('mod_bar', default_val=True))
+
+    @property
+    def is_qr_table_orders_enabled(self):
+        return bool(self.enable_qr_table_orders and self.can_use_table_orders and self._is_global_module_enabled('mod_qr_table_orders', default_val=True))
 
     @property
     def is_service_provider(self):
@@ -814,6 +839,8 @@ class BusinessStaff(models.Model):
     STAFF_ROLE_CHOICES = [
         ('waiter', 'Garzón / Toma de Pedidos'),
         ('supervisor', 'Encargado de Salón'),
+        ('kitchen', 'Cocina / Preparación'),
+        ('bar', 'Barra / Pase de Entrega'),
     ]
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='staff_members', verbose_name='Comercio')
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='business_staff_roles', verbose_name='Usuario (legacy)')
@@ -963,6 +990,12 @@ class Product(models.Model):
     image = models.ImageField(upload_to='products/', blank=True, null=True, verbose_name='Fotografía')
     is_available = models.BooleanField(default=True, verbose_name='Disponible en Stock')
     is_star_item = models.BooleanField(default=False, verbose_name='Producto Estrella')
+    prep_station = models.CharField(
+        max_length=15,
+        choices=[('kitchen', 'Cocina'), ('bar', 'Barra')],
+        default='kitchen',
+        verbose_name='Estación de Preparación',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1159,9 +1192,10 @@ class Order(models.Model):
         ('payment_link', 'Enlace de Pago Externo (Web)'),
     ]
     STATUS_CHOICES = [
+        ('awaiting_waiter', 'Solicitado QR · Por Validar'),
         ('pending', 'Pendiente'),
         ('preparing', 'En Preparación'),
-        ('ready', 'Listo / Entregado'),
+        ('ready', 'Listo'),
         ('cancelled', 'Cancelado'),
     ]
     CHANNEL_CHOICES = [
@@ -1232,8 +1266,59 @@ class Order(models.Model):
         self.save(update_fields=['total_amount', 'change_due'])
 
 
+class KitchenTicket(models.Model):
+    """Comanda independiente por envío o anexo hacia Cocina o Barra."""
+    STATION_CHOICES = [
+        ('kitchen', 'Cocina'),
+        ('bar', 'Barra'),
+    ]
+    STATUS_CHOICES = [
+        ('pending', 'Nuevo'),
+        ('preparing', 'En Preparación'),
+        ('ready', 'Listo en Estación'),
+        ('bar_pending', 'En Pase / Barra'),
+        ('bar_ready', 'Listo para Retirar'),
+        ('delivered', 'Entregado en Mesa'),
+        ('cancelled', 'Cancelado'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='kitchen_tickets')
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='kitchen_tickets')
+    ticket_number = models.PositiveSmallIntegerField(default=1, verbose_name='N° de Ticket en la Mesa')
+    station = models.CharField(max_length=15, choices=STATION_CHOICES, default='kitchen', verbose_name='Estación')
+    is_addon = models.BooleanField(default=False, verbose_name='¿Es Anexo / Adicional?')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', verbose_name='Estado')
+    notes = models.TextField(blank=True, default='', verbose_name='Notas de la Comanda')
+    created_by_staff = models.ForeignKey(
+        BusinessStaff, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='created_tickets', verbose_name='Enviado por'
+    )
+    handled_by_staff = models.ForeignKey(
+        BusinessStaff, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='handled_tickets', verbose_name='Atendido por'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    preparing_started_at = models.DateTimeField(null=True, blank=True)
+    ready_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Ticket de Cocina / Barra'
+        verbose_name_plural = 'Tickets de Cocina / Barra'
+        ordering = ['created_at']
+
+    def __str__(self):
+        prefix = 'ANEXO ' if self.is_addon else ''
+        return f"{prefix}#{self.ticket_number} · {self.order.short_code} ({self.get_station_display()})"
+
+
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
+    kitchen_ticket = models.ForeignKey(
+        KitchenTicket, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='items', verbose_name='Ticket de Cocina / Barra'
+    )
     product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
     promotion = models.ForeignKey(Promotion, on_delete=models.SET_NULL, null=True, blank=True)
     product_name = models.CharField(max_length=140)

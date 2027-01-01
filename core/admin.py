@@ -10,6 +10,7 @@ from .models import (
     BusinessSchedule,
     BusinessStaff,
     CustomerProfile,
+    KitchenTicket,
     MembershipPlan,
     OperatingLog,
     OperationType,
@@ -156,6 +157,13 @@ class OrderAdmin(admin.ModelAdmin):
     search_fields = ('short_code', 'business__name', 'customer_name', 'customer_phone', 'table_number')
     list_editable = ('is_paid', 'status')
     inlines = [OrderItemInline]
+
+
+@admin.register(KitchenTicket)
+class KitchenTicketAdmin(admin.ModelAdmin):
+    list_display = ('order', 'business', 'ticket_number', 'station', 'is_addon', 'status', 'created_at', 'ready_at')
+    list_filter = ('station', 'status', 'is_addon', 'created_at')
+    search_fields = ('order__short_code', 'order__table_number', 'business__name')
 
 
 @admin.register(AdBanner)

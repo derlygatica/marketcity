@@ -24,7 +24,7 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Max, Q, Sum
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -44,6 +44,7 @@ from .models import (
     BusinessSchedule,
     BusinessStaff,
     CustomerProfile,
+    KitchenTicket,
     MembershipPlan,
     OperatingLog,
     OperationType,
@@ -2745,6 +2746,9 @@ def save_product(request):
     new_category_name = request.POST.get('new_category_name', '').strip()
     is_available = request.POST.get('is_available') == 'on'
     is_star_item = request.POST.get('is_star_item') == 'on'
+    prep_station = request.POST.get('prep_station', 'kitchen').strip()
+    if prep_station not in ('kitchen', 'bar'):
+        prep_station = 'kitchen'
     image_file = request.FILES.get('image')
 
     if not name:
@@ -2771,6 +2775,7 @@ def save_product(request):
     product.category = category_obj
     product.is_available = is_available
     product.is_star_item = is_star_item
+    product.prep_station = prep_station
     if image_file:
         f_err = _validate_uploaded_file(image_file, _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, max_mb=5, label='imagen del producto')
         if f_err:
@@ -3045,6 +3050,12 @@ def update_profile_settings(request):
         business.table_qr_auto_register = req_auto_qr
         if business.can_use_table_orders:
             business.show_table_orders = req_table_orders
+    business.enable_kitchen_module = request.POST.get('enable_kitchen_module') == 'on'
+    business.enable_bar_module = request.POST.get('enable_bar_module') == 'on'
+    bar_mode = request.POST.get('bar_mode', 'both').strip()
+    if bar_mode in ('station', 'expediter', 'both'):
+        business.bar_mode = bar_mode
+    business.enable_qr_table_orders = request.POST.get('enable_qr_table_orders') == 'on'
     business.accepts_dine_in = request.POST.get('accepts_dine_in') == 'on'
     business.accepts_pickup = request.POST.get('accepts_pickup') == 'on'
     business.accepts_delivery = request.POST.get('accepts_delivery') == 'on'
@@ -3498,7 +3509,18 @@ def _complete_staff_login(request, business, staff, token_obj=None):
     request.session['pending_staff_login'] = pending_map
     request.session.modified = True
 
-    return redirect('waiter_dashboard', slug=business.slug)
+    return redirect(_staff_home_url(business, staff))
+
+
+def _staff_home_url(business, staff):
+    """Redirige al panel correspondiente según el rol del funcionario."""
+    if staff is not None:
+        roles = staff.roles_list
+        if 'kitchen' in roles and 'waiter' not in roles and 'supervisor' not in roles:
+            return reverse('kitchen_dashboard', kwargs={'slug': business.slug})
+        if 'bar' in roles and 'waiter' not in roles and 'supervisor' not in roles:
+            return reverse('bar_dashboard', kwargs={'slug': business.slug})
+    return reverse('waiter_dashboard', kwargs={'slug': business.slug})
 
 
 def _clear_staff_session(request, business, staff=None):
@@ -3570,8 +3592,9 @@ def staff_login_view(request, slug):
         request.session.modified = True
         return redirect('staff_login', slug=business.slug)
 
-    if _get_active_staff_for_business(request, business):
-        return redirect('waiter_dashboard', slug=business.slug)
+    active_staff = _get_active_staff_for_business(request, business)
+    if active_staff:
+        return redirect(_staff_home_url(business, active_staff))
 
     pending_info = (request.session.get('pending_staff_login') or {}).get(biz_key)
     if pending_info and pending_info.get('staff_id'):
@@ -4024,6 +4047,376 @@ def waiter_takeover_table(request, slug):
     return redirect(redirect_url)
 
 
+def _dispatch_items_to_kitchen_tickets(order, items, staff=None, is_addon=False, notes=''):
+    """Crea KitchenTicket(s) independientes por envío o anexo respetando Cocina y Barra del local."""
+    business = order.business
+    if not items or (not business.is_kitchen_enabled and not business.is_bar_enabled):
+        return []
+
+    max_num = order.kitchen_tickets.aggregate(m=Max('ticket_number'))['m'] or 0
+    bar_as_station = business.is_bar_enabled and business.bar_mode in ('station', 'both')
+
+    kitchen_items = []
+    bar_items = []
+    for item in items:
+        prod_station = getattr(item.product, 'prep_station', 'kitchen') if item.product else 'kitchen'
+        if bar_as_station and prod_station == 'bar':
+            bar_items.append(item)
+        elif not business.is_kitchen_enabled and business.is_bar_enabled:
+            bar_items.append(item)
+        else:
+            kitchen_items.append(item)
+
+    created_tickets = []
+    for station_code, station_items in (('kitchen', kitchen_items), ('bar', bar_items)):
+        if not station_items:
+            continue
+        max_num += 1
+        ticket = KitchenTicket.objects.create(
+            business=business,
+            order=order,
+            ticket_number=max_num,
+            station=station_code,
+            is_addon=is_addon,
+            status='pending',
+            notes=(notes or '').strip(),
+            created_by_staff=staff,
+        )
+        for item in station_items:
+            item.kitchen_ticket = ticket
+            item.save(update_fields=['kitchen_ticket'])
+        created_tickets.append(ticket)
+    return created_tickets
+
+
+@staff_or_owner_required
+@require_POST
+def waiter_validate_qr_order(request, slug, order_id):
+    """El garzón valida un pedido QR pendiente y recién ahí lo despacha a Cocina/Barra."""
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    order = get_object_or_404(Order, pk=order_id, business=business, table_closed=False, is_paid=False)
+
+    if staff is not None and order.waiter_staff_id is None:
+        order.waiter_staff = staff
+        if order.initial_waiter_staff is None:
+            order.initial_waiter_staff = staff
+    elif staff is None and request.user.is_authenticated and order.waiter_id is None:
+        order.waiter = request.user
+
+    if order.status == 'awaiting_waiter':
+        order.status = 'pending'
+    order.save(update_fields=['waiter', 'waiter_staff', 'initial_waiter_staff', 'status'])
+
+    pending_items = list(order.items.filter(kitchen_ticket__isnull=True))
+    tickets = _dispatch_items_to_kitchen_tickets(
+        order,
+        pending_items,
+        staff=staff,
+        is_addon=order.kitchen_tickets.exists(),
+        notes=order.notes,
+    )
+    if tickets:
+        messages.success(request, f"Pedido QR {order.short_code} (Mesa {order.table_number}) validado y enviado a preparación.")
+    else:
+        messages.success(request, f"Pedido QR {order.short_code} (Mesa {order.table_number}) validado.")
+    return redirect(f"{reverse('waiter_dashboard', kwargs={'slug': business.slug})}?focus_order={order.id}")
+
+
+@staff_or_owner_required
+@require_POST
+def waiter_deliver_ticket(request, slug, ticket_id):
+    """El garzón confirma el retiro desde Cocina/Barra y entrega el ticket en la mesa."""
+    business = request.staff_business
+    ticket = get_object_or_404(KitchenTicket, pk=ticket_id, business=business)
+    now = timezone.now()
+    ticket.status = 'delivered'
+    ticket.delivered_at = now
+    ticket.save(update_fields=['status', 'delivered_at'])
+    ticket.items.filter(is_delivered=False).update(is_delivered=True, delivered_at=now)
+    messages.success(
+        request,
+        f"Ticket #{ticket.ticket_number} de Mesa {ticket.order.table_number or ticket.order.short_code} marcado como entregado."
+    )
+    return redirect(f"{reverse('waiter_dashboard', kwargs={'slug': business.slug})}?focus_order={ticket.order_id}")
+
+
+def _is_waiter_owner_admin(request, business):
+    staff = getattr(request, 'active_staff', None)
+    return bool(
+        staff is None
+        and request.user.is_authenticated
+        and (request.user.is_superuser or business.owner_id == request.user.id)
+    )
+
+
+@staff_or_owner_required
+def waiter_live_poll(request, slug):
+    """Endpoint ligero para alertas sonoras, vibración y estado en vivo de QR/Cocina/Barra."""
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    now = timezone.now()
+    now_local = timezone.localtime(now)
+    is_owner_admin = _is_waiter_owner_admin(request, business)
+
+    active_orders_qs = business.orders.filter(
+        created_at__date=now_local.date(),
+        table_closed=False,
+        is_paid=False,
+    ).exclude(status='cancelled')
+
+    unassigned_qr_qs = active_orders_qs.filter(
+        Q(waiter_staff__isnull=True, waiter__isnull=True) | Q(status='awaiting_waiter')
+    ).order_by('created_at')
+
+    unassigned_qr = []
+    for uo in unassigned_qr_qs:
+        wait_sec = max(0, int((now - uo.created_at).total_seconds()))
+        unassigned_qr.append({
+            'id': str(uo.id),
+            'short_code': uo.short_code,
+            'table_number': uo.table_number or '-',
+            'total': uo.total_amount,
+            'items_count': uo.items.count(),
+            'status': uo.status,
+            'wait_seconds': wait_sec,
+            'wait_minutes': wait_sec // 60,
+        })
+
+    if is_owner_admin:
+        my_open_order_ids = list(active_orders_qs.values_list('id', flat=True))
+    else:
+        my_open_order_ids = list(_filter_orders_for_actor(active_orders_qs, request, staff).values_list('id', flat=True))
+
+    bar_expedites = business.is_bar_enabled and business.bar_mode in ('expediter', 'both')
+    if bar_expedites:
+        ready_statuses = ['bar_ready', 'ready']
+        ready_q = Q(status='bar_ready') | Q(status='ready', station='bar')
+    else:
+        ready_q = Q(status='ready')
+
+    ready_tickets_qs = KitchenTicket.objects.filter(
+        business=business,
+        order_id__in=my_open_order_ids,
+    ).filter(ready_q).select_related('order').prefetch_related('items').order_by('ready_at', 'created_at')
+
+    ready_tickets = []
+    for t in ready_tickets_qs:
+        items_txt = ', '.join(f"{it.quantity}x {it.product_name}" for it in t.items.all()[:4])
+        ready_tickets.append({
+            'id': str(t.id),
+            'order_id': str(t.order_id),
+            'short_code': t.order.short_code,
+            'table_number': t.order.table_number or '-',
+            'ticket_number': t.ticket_number,
+            'station': t.station,
+            'station_label': t.get_station_display(),
+            'is_addon': t.is_addon,
+            'items_summary': items_txt,
+        })
+
+    preparing_count = KitchenTicket.objects.filter(
+        business=business,
+        order_id__in=my_open_order_ids,
+        status__in=['pending', 'preparing', 'bar_pending'],
+    ).count()
+
+    return JsonResponse({
+        'ok': True,
+        'unassigned_qr': unassigned_qr,
+        'ready_tickets': ready_tickets,
+        'preparing_count': preparing_count,
+        'kitchen_enabled': business.is_kitchen_enabled,
+        'bar_enabled': business.is_bar_enabled,
+        'qr_enabled': business.is_qr_table_orders_enabled,
+    })
+
+
+@staff_or_owner_required
+def kitchen_dashboard(request, slug):
+    """Tablero KDS de Cocina: tickets nuevos, en preparación y listos."""
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    now_local = timezone.localtime(timezone.now())
+    base_qs = KitchenTicket.objects.filter(
+        business=business,
+        station='kitchen',
+        created_at__date=now_local.date(),
+    ).select_related('order').prefetch_related('items').order_by('created_at')
+
+    pending_tickets = list(base_qs.filter(status='pending'))
+    preparing_tickets = list(base_qs.filter(status='preparing'))
+    ready_tickets = list(base_qs.filter(status__in=['ready', 'bar_pending', 'bar_ready']).order_by('-ready_at', '-created_at')[:12])
+
+    return render(request, 'panel_cocina.html', {
+        'business': business,
+        'panel_mode': 'kitchen',
+        'module_enabled': business.is_kitchen_enabled,
+        'staff_display_name': _get_waiter_display_name(request, staff),
+        'is_owner_admin': _is_waiter_owner_admin(request, business),
+        'pending_tickets': pending_tickets,
+        'preparing_tickets': preparing_tickets,
+        'ready_tickets': ready_tickets,
+        'known_pending_ids_json': json.dumps([str(t.id) for t in pending_tickets]),
+        'total_active_count': len(pending_tickets) + len(preparing_tickets) + len(ready_tickets),
+        'advance_url_prefix': f"/t/{business.slug}/cocina/ticket/",
+        'poll_url': reverse('kitchen_live_poll', kwargs={'slug': business.slug}),
+    })
+
+
+@staff_or_owner_required
+@require_POST
+def kitchen_ticket_advance(request, slug, ticket_id):
+    """Cocina avanza ticket: pending -> preparing -> ready (o bar_pending si Barra hace pase)."""
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    ticket = get_object_or_404(KitchenTicket, pk=ticket_id, business=business, station='kitchen')
+    now = timezone.now()
+
+    if ticket.status == 'pending':
+        ticket.status = 'preparing'
+        ticket.preparing_started_at = now
+        if staff is not None:
+            ticket.handled_by_staff = staff
+        ticket.save(update_fields=['status', 'preparing_started_at', 'handled_by_staff'])
+        if ticket.order.status == 'pending':
+            ticket.order.status = 'preparing'
+            if not ticket.order.preparing_started_at:
+                ticket.order.preparing_started_at = now
+                ticket.order.save(update_fields=['status', 'preparing_started_at'])
+            else:
+                ticket.order.save(update_fields=['status'])
+    elif ticket.status == 'preparing':
+        bar_expedites = business.is_bar_enabled and business.bar_mode in ('expediter', 'both')
+        ticket.status = 'bar_pending' if bar_expedites else 'ready'
+        ticket.ready_at = now
+        if staff is not None:
+            ticket.handled_by_staff = staff
+        ticket.save(update_fields=['status', 'ready_at', 'handled_by_staff'])
+        if not bar_expedites and not ticket.order.kitchen_tickets.filter(status__in=['pending', 'preparing']).exists():
+            ticket.order.status = 'ready'
+            ticket.order.save(update_fields=['status'])
+
+    return redirect('kitchen_dashboard', slug=business.slug)
+
+
+@staff_or_owner_required
+def kitchen_live_poll(request, slug):
+    business = request.staff_business
+    now_local = timezone.localtime(timezone.now())
+    base_qs = KitchenTicket.objects.filter(
+        business=business,
+        station='kitchen',
+        created_at__date=now_local.date(),
+    )
+    pending_ids = [str(pk) for pk in base_qs.filter(status='pending').values_list('id', flat=True)]
+    prep_count = base_qs.filter(status='preparing').count()
+    ready_count = base_qs.filter(status__in=['ready', 'bar_pending', 'bar_ready']).count()
+    return JsonResponse({
+        'ok': True,
+        'pending_ids': pending_ids,
+        'total_active': len(pending_ids) + prep_count + min(12, ready_count),
+    })
+
+
+@staff_or_owner_required
+def bar_dashboard(request, slug):
+    """Tablero de Barra: estación de bebidas y/o pase intermedio desde Cocina."""
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    now_local = timezone.localtime(timezone.now())
+    base_qs = KitchenTicket.objects.filter(
+        business=business,
+        created_at__date=now_local.date(),
+    ).select_related('order').prefetch_related('items').order_by('created_at')
+
+    pending_tickets = list(base_qs.filter(Q(station='bar', status='pending') | Q(status='bar_pending')))
+    preparing_tickets = list(base_qs.filter(station='bar', status='preparing'))
+    ready_tickets = list(base_qs.filter(Q(station='bar', status='ready') | Q(status='bar_ready')).order_by('-ready_at', '-created_at')[:12])
+
+    return render(request, 'panel_cocina.html', {
+        'business': business,
+        'panel_mode': 'bar',
+        'module_enabled': business.is_bar_enabled,
+        'staff_display_name': _get_waiter_display_name(request, staff),
+        'is_owner_admin': _is_waiter_owner_admin(request, business),
+        'pending_tickets': pending_tickets,
+        'preparing_tickets': preparing_tickets,
+        'ready_tickets': ready_tickets,
+        'known_pending_ids_json': json.dumps([str(t.id) for t in pending_tickets]),
+        'total_active_count': len(pending_tickets) + len(preparing_tickets) + len(ready_tickets),
+        'advance_url_prefix': f"/t/{business.slug}/barra/ticket/",
+        'poll_url': reverse('bar_live_poll', kwargs={'slug': business.slug}),
+    })
+
+
+@staff_or_owner_required
+@require_POST
+def bar_ticket_advance(request, slug, ticket_id):
+    """Barra avanza ticket propio (pending->preparing->ready) o pase desde Cocina (bar_pending->bar_ready)."""
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    ticket = get_object_or_404(KitchenTicket, pk=ticket_id, business=business)
+    now = timezone.now()
+
+    if ticket.status == 'bar_pending':
+        ticket.status = 'bar_ready'
+        ticket.ready_at = now
+        if staff is not None:
+            ticket.handled_by_staff = staff
+        ticket.save(update_fields=['status', 'ready_at', 'handled_by_staff'])
+        ticket.order.status = 'ready'
+        ticket.order.save(update_fields=['status'])
+    elif ticket.station == 'bar' and ticket.status == 'pending':
+        ticket.status = 'preparing'
+        ticket.preparing_started_at = now
+        if staff is not None:
+            ticket.handled_by_staff = staff
+        ticket.save(update_fields=['status', 'preparing_started_at', 'handled_by_staff'])
+    elif ticket.station == 'bar' and ticket.status == 'preparing':
+        ticket.status = 'ready'
+        ticket.ready_at = now
+        if staff is not None:
+            ticket.handled_by_staff = staff
+        ticket.save(update_fields=['status', 'ready_at', 'handled_by_staff'])
+
+    return redirect('bar_dashboard', slug=business.slug)
+
+
+@staff_or_owner_required
+def bar_live_poll(request, slug):
+    business = request.staff_business
+    now_local = timezone.localtime(timezone.now())
+    base_qs = KitchenTicket.objects.filter(business=business, created_at__date=now_local.date())
+    pending_ids = [str(pk) for pk in base_qs.filter(Q(station='bar', status='pending') | Q(status='bar_pending')).values_list('id', flat=True)]
+    prep_count = base_qs.filter(station='bar', status='preparing').count()
+    ready_count = base_qs.filter(Q(station='bar', status='ready') | Q(status='bar_ready')).count()
+    return JsonResponse({
+        'ok': True,
+        'pending_ids': pending_ids,
+        'total_active': len(pending_ids) + prep_count + min(12, ready_count),
+    })
+
+
+def order_display_screen(request, slug):
+    """Pantalla de pedidos (TV/tablet en salón o barra) mostrando En Preparación y Listos."""
+    business = get_object_or_404(Business, slug=slug, is_active=True)
+    now_local = timezone.localtime(timezone.now())
+    base_qs = KitchenTicket.objects.filter(
+        business=business,
+        created_at__date=now_local.date(),
+    ).select_related('order').order_by('created_at')
+
+    preparing_tickets = list(base_qs.filter(status__in=['pending', 'preparing', 'bar_pending']))
+    ready_tickets = list(base_qs.filter(status__in=['ready', 'bar_ready']).order_by('-ready_at', '-created_at')[:15])
+
+    return render(request, 'pantalla_pedidos.html', {
+        'business': business,
+        'preparing_tickets': preparing_tickets,
+        'ready_tickets': ready_tickets,
+    })
+
+
 @staff_or_owner_required
 @require_POST
 def waiter_create_order(request, slug):
@@ -4069,18 +4462,20 @@ def waiter_create_order(request, slug):
     )
 
     total = 0
+    created_items = []
     for prod in business.products.filter(is_available=True):
         qty_raw = request.POST.get(f"qty_{prod.id}", '0')
         if qty_raw.isdigit() and int(qty_raw) > 0:
             qty = min(50, int(qty_raw))
             price = prod.active_promo.promo_price if prod.active_promo else prod.base_price
-            OrderItem.objects.create(
+            oi = OrderItem.objects.create(
                 order=order,
                 product=prod,
                 product_name=prod.name,
                 unit_price=price,
                 quantity=qty,
             )
+            created_items.append(oi)
             total += price * qty
 
     if total == 0 and not order.items.exists():
@@ -4090,7 +4485,11 @@ def waiter_create_order(request, slug):
 
     order.total_amount = total
     order.save(update_fields=['total_amount'])
-    messages.success(request, f"🧾 Comanda {order.short_code} enviada para Mesa {table_number}.")
+    tickets = _dispatch_items_to_kitchen_tickets(order, created_items, staff=staff, is_addon=False, notes=notes)
+    if tickets:
+        messages.success(request, f"🧾 Comanda {order.short_code} enviada para Mesa {table_number} ({len(tickets)} ticket(s) a preparación).")
+    else:
+        messages.success(request, f"🧾 Comanda {order.short_code} enviada para Mesa {table_number}.")
     return redirect('waiter_dashboard', slug=business.slug)
 
 
@@ -4119,12 +4518,13 @@ def waiter_edit_order(request, slug, order_id):
             item.save(update_fields=['is_delivered', 'delivered_at'])
 
     added_count = 0
+    added_items = []
     for prod in business.products.filter(is_available=True):
         qty_raw = (request.POST.get(f"add_qty_{prod.id}") or request.POST.get(f"qty_{prod.id}") or '0').strip()
         if qty_raw.isdigit() and int(qty_raw) > 0:
             qty = min(50, int(qty_raw))
             price = prod.active_promo.promo_price if prod.active_promo else prod.base_price
-            OrderItem.objects.create(
+            oi = OrderItem.objects.create(
                 order=order,
                 product=prod,
                 product_name=prod.name,
@@ -4132,6 +4532,7 @@ def waiter_edit_order(request, slug, order_id):
                 quantity=qty,
                 is_delivered=False,
             )
+            added_items.append(oi)
             added_count += qty
 
     extra_notes = request.POST.get('notes', '').strip()
@@ -4141,6 +4542,8 @@ def waiter_edit_order(request, slug, order_id):
 
     order.recalculate_totals()
     if added_count > 0:
+        if order.status != 'awaiting_waiter':
+            _dispatch_items_to_kitchen_tickets(order, added_items, staff=staff, is_addon=True, notes=extra_notes)
         messages.success(request, f"Se agregaron {added_count} ítem(s) nuevos a {order.short_code} (Mesa {order.table_number}).")
     else:
         messages.success(request, f"Pedido {order.short_code} actualizado.")
@@ -5811,8 +6214,8 @@ def api_create_order(request, business_id):
         delivery_type = 'dine_in'
 
     if delivery_type == 'dine_in':
-        if not business.has_active_table_orders or business.table_count <= 0:
-            return JsonResponse({'ok': False, 'error': 'Este local no tiene habilitados pedidos en mesa.'}, status=400)
+        if not business.is_qr_table_orders_enabled or business.table_count <= 0:
+            return JsonResponse({'ok': False, 'error': 'El módulo de pedidos QR en mesa no está habilitado en este local.'}, status=400)
         if not table_number:
             return JsonResponse({'ok': False, 'error': 'Indica el número de mesa donde te encuentras.'}, status=400)
 
@@ -5931,6 +6334,7 @@ def api_create_order(request, business_id):
         delivery_address=delivery_address,
         payment_method=payment_method,
         payment_amount=max(0, payment_amount),
+        status='awaiting_waiter' if is_table_flow else 'pending',
         notes=notes,
     )
     if is_table_flow:

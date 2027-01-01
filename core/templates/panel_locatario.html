@@ -258,6 +258,18 @@
                        class="py-2.5 px-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-center font-extrabold text-xs transition shrink-0">
                       Garzones →
                     </a>
+                    {% if card.business.is_kitchen_enabled %}
+                      <a href="{% url 'kitchen_dashboard' card.business.slug %}?modo=admin"
+                         class="py-2.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-cyan-300 text-center font-extrabold text-xs transition shrink-0">
+                        Cocina →
+                      </a>
+                    {% endif %}
+                    {% if card.business.is_bar_enabled %}
+                      <a href="{% url 'bar_dashboard' card.business.slug %}?modo=admin"
+                         class="py-2.5 px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-center font-extrabold text-xs transition shrink-0">
+                        Barra →
+                      </a>
+                    {% endif %}
                   {% endif %}
                 </div>
               </form>
@@ -565,11 +577,11 @@
       {% if business.has_active_catalog %}
         <section x-show="tab === 'carta'" x-cloak class="space-y-4">
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3"
-               x-data="{ editId: '', editName: '', editDesc: '', editPrice: '', editCat: '', editAvail: true, editStar: false, editImageUrl: '', showNewCat: false }">
+               x-data="{ editId: '', editName: '', editDesc: '', editPrice: '', editCat: '', editAvail: true, editStar: false, editPrepStation: 'kitchen', editImageUrl: '', showNewCat: false }">
             <div class="flex items-center justify-between">
               <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600"
                   x-text="editId ? 'Editar Producto' : 'Nuevo Producto en Carta'"></h2>
-              <button type="button" x-show="editId" @click="editId=''; editName=''; editDesc=''; editPrice=''; editCat=''; editAvail=true; editStar=false; editImageUrl=''"
+              <button type="button" x-show="editId" @click="editId=''; editName=''; editDesc=''; editPrice=''; editCat=''; editAvail=true; editStar=false; editPrepStation='kitchen'; editImageUrl=''"
                       class="text-xs text-sky-600 font-bold">+ Nuevo</button>
             </div>
 
@@ -613,7 +625,7 @@
               <input type="text" name="description" x-model="editDesc" placeholder="Descripción breve o ingredientes"
                      class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
               <div class="flex items-center justify-between pt-1">
-                <div class="flex gap-4 text-xs font-bold">
+                <div class="flex flex-wrap gap-3 text-xs font-bold items-center">
                   <label class="inline-flex items-center gap-1.5">
                     <input type="checkbox" name="is_available" x-model="editAvail">
                     <span>Disponible</span>
@@ -622,6 +634,10 @@
                     <input type="checkbox" name="is_star_item" x-model="editStar">
                     <span>★ Estrella</span>
                   </label>
+                  <select name="prep_station" x-model="editPrepStation" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+                    <option value="kitchen">Prepara: Cocina</option>
+                    <option value="bar">Prepara: Barra</option>
+                  </select>
                 </div>
                 <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs">
                   Guardar Producto
@@ -662,7 +678,7 @@
                         </button>
                       </form>
                       <button type="button"
-                              @click="editId='{{ prod.id }}'; editName='{{ prod.name|escapejs }}'; editDesc='{{ prod.description|escapejs }}'; editPrice='{{ prod.base_price }}'; editCat='{{ prod.category_id|default_if_none:'' }}'; editAvail={{ prod.is_available|yesno:'true,false' }}; editStar={{ prod.is_star_item|yesno:'true,false' }}; editImageUrl='{% if prod.image %}{{ prod.image.url|escapejs }}{% endif %}'; window.scrollTo({top:0, behavior:'smooth'})"
+                              @click="editId='{{ prod.id }}'; editName='{{ prod.name|escapejs }}'; editDesc='{{ prod.description|escapejs }}'; editPrice='{{ prod.base_price }}'; editCat='{{ prod.category_id|default_if_none:'' }}'; editAvail={{ prod.is_available|yesno:'true,false' }}; editStar={{ prod.is_star_item|yesno:'true,false' }}; editPrepStation='{{ prod.prep_station|default:'kitchen'|escapejs }}'; editImageUrl='{% if prod.image %}{{ prod.image.url|escapejs }}{% endif %}'; window.scrollTo({top:0, behavior:'smooth'})"
                               class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold">
                         Editar
                       </button>
@@ -1495,6 +1511,25 @@
                   {% else %}
                     <span class="text-[11px] text-slate-400 font-bold">No habilitado por administración</span>
                   {% endif %}
+                </label>
+                <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
+                  <span>Submódulo #4: Cocina (KDS en tiempo real)</span>
+                  <input type="checkbox" name="enable_kitchen_module" {% if business.enable_kitchen_module %}checked{% endif %}>
+                </label>
+                <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
+                  <label class="flex items-center justify-between">
+                    <span>Submódulo #5: Barra / Pase / Pantalla de Pedidos (Opcional)</span>
+                    <input type="checkbox" name="enable_bar_module" {% if business.enable_bar_module %}checked{% endif %}>
+                  </label>
+                  <select name="bar_mode" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold">
+                    <option value="both" {% if business.bar_mode == 'both' %}selected{% endif %}>Modo Barra: Estación de bebidas + Pase intermedio</option>
+                    <option value="station" {% if business.bar_mode == 'station' %}selected{% endif %}>Modo Barra: Solo estación paralela (bebidas/cafés)</option>
+                    <option value="expediter" {% if business.bar_mode == 'expediter' %}selected{% endif %}>Modo Barra: Solo pase intermedio / pantalla</option>
+                  </select>
+                </div>
+                <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
+                  <span>Submódulo #6: QR Autoservicio en Mesa (validado por garzón)</span>
+                  <input type="checkbox" name="enable_qr_table_orders" {% if business.enable_qr_table_orders %}checked{% endif %}>
                 </label>
               </div>
             </div>
