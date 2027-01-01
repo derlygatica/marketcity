@@ -6,7 +6,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Consola SuperAdmin · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <style>[x-cloak] { display: none !important; }</style>
 </head>
@@ -381,6 +380,9 @@
                         phone: '{{ app.phone|escapejs }}',
                         email: '{{ app.email|escapejs }}',
                         username: '{{ app.username|escapejs }}',
+                        contact_phone: '{{ app.contact_phone|escapejs }}',
+                        contact_email: '{{ app.contact_email|escapejs }}',
+                        whatsapp_orders_phone: '{{ app.whatsapp_orders_phone|escapejs }}',
                         region: '{{ app.region|escapejs }}',
                         commune: '{{ app.commune|escapejs }}',
                         address: '{{ app.address|escapejs }}',
@@ -639,7 +641,8 @@
               </div>
             </div>
 
-            <form @submit.prevent="saveSelectedUser()" class="space-y-3" x-if="selectedUser">
+            <template x-if="selectedUser">
+            <form @submit.prevent="saveSelectedUser()" class="space-y-3">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label class="block font-bold text-slate-700 mb-0.5">Nombre Completo</label>
@@ -708,6 +711,7 @@
                 </button>
               </div>
             </form>
+            </template>
         </div>
       </div>
 
@@ -1519,31 +1523,73 @@
         <button type="button" @click="appModalOpen = false" class="text-slate-400 hover:text-slate-800 font-bold text-base px-1">✕</button>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 border border-slate-200 rounded-2xl p-3">
-        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Propietario</span><strong x-text="selectedApp.owner_full_name || '-'"></strong></div>
-        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">RUT Propietario</span><strong x-text="selectedApp.owner_rut || '-'"></strong></div>
-        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Correo</span><strong x-text="selectedApp.email || '-'"></strong></div>
-        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Teléfono / WA</span><strong x-text="selectedApp.phone || '-'"></strong></div>
-        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Usuario</span><strong x-text="selectedApp.username || '-'"></strong></div>
-        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Tipo de Perfil</span><strong x-text="selectedApp.entity_type_label || 'Local Comercial'"></strong></div>
-        <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Rubro / Modalidad</span><strong x-text="selectedApp.category + ' · ' + selectedApp.operation_type"></strong></div>
-        <div class="sm:col-span-2"><span class="text-slate-400 block text-[10px] font-bold uppercase">Dirección</span><strong x-text="selectedApp.address + ' (' + selectedApp.commune + ', ' + selectedApp.region + ')'"></strong></div>
-        <template x-if="selectedApp.owner_identity_doc_url">
-          <div class="sm:col-span-2 pt-1">
+      <!-- PASO 1: VALIDACIÓN DEL PROPIETARIO / USUARIO -->
+      <div x-show="!selectedApp.is_direct_business" class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+          <p class="text-[11px] font-black uppercase tracking-wider text-slate-800">
+            Paso 1 · Validación del Propietario / Usuario
+          </p>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                  :class="selectedApp.email_verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'"
+                  x-text="selectedApp.email_verified ? '✓ Correo Verificado' : '⏳ Correo Pendiente'"></span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                  :class="selectedApp.owner_identity_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'"
+                  x-text="selectedApp.owner_identity_status === 'approved' ? '🪪 Identidad Aprobada' : ('🪪 ' + (selectedApp.owner_identity_label || 'Sin verificar'))"></span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Nombre Real</span><strong x-text="selectedApp.owner_full_name || '-'"></strong></div>
+          <div><span class="text-slate-400 block text-[10px] font-bold uppercase">RUT Propietario</span><strong x-text="selectedApp.owner_rut || '-'"></strong></div>
+          <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Correo Personal</span><strong x-text="selectedApp.email || '-'"></strong></div>
+          <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Teléfono / Usuario</span><strong x-text="(selectedApp.phone || '-') + ' · @' + (selectedApp.username || '-')"></strong></div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <template x-if="selectedApp.owner_identity_doc_url">
             <a :href="selectedApp.owner_identity_doc_url" target="_blank" rel="noopener"
                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold hover:bg-indigo-100">
-              🪪 Ver Cédula / Certificado del Propietario ↗
+              🪪 Ver Cédula / Certificado ↗
             </a>
-          </div>
-        </template>
-        <template x-if="selectedApp.doc_url">
-          <div class="sm:col-span-2 pt-1">
-            <a :href="selectedApp.doc_url" target="_blank" rel="noopener"
-               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 font-bold hover:bg-sky-100">
-              📎 Ver Documento de Respaldo del Local ↗
-            </a>
-          </div>
-        </template>
+          </template>
+          <template x-if="!selectedApp.email_verified">
+            <button type="button" :disabled="appSubmitting"
+                    @click="submitAppStep('verify_email_manual')"
+                    class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-extrabold disabled:opacity-50">
+              ✉️ Validar Correo Manualmente
+            </button>
+          </template>
+          <template x-if="selectedApp.owner_identity_status !== 'approved'">
+            <button type="button" :disabled="appSubmitting"
+                    @click="submitAppStep('approve_owner_identity')"
+                    class="px-3 py-1.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-950 font-extrabold disabled:opacity-50">
+              🪪 Aprobar Identidad (Carnet + RUT)
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <!-- PASO 2: DATOS DEL LOCAL / ENTIDAD -->
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+        <p class="text-[11px] font-black uppercase tracking-wider text-slate-800 border-b border-slate-200 pb-2"
+           x-text="selectedApp.is_direct_business ? 'Ficha del Local' : 'Paso 2 · Datos y Validación del Local'"></p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Tipo de Perfil</span><strong x-text="selectedApp.entity_type_label || 'Local Comercial'"></strong></div>
+          <div><span class="text-slate-400 block text-[10px] font-bold uppercase">RUT Empresa</span><strong x-text="selectedApp.business_rut || 'No informado'"></strong></div>
+          <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Correo del Local</span><strong x-text="selectedApp.contact_email || selectedApp.email || '-'"></strong></div>
+          <div><span class="text-slate-400 block text-[10px] font-bold uppercase">Teléfono / WA Local</span><strong x-text="(selectedApp.contact_phone || '-') + ' / ' + (selectedApp.whatsapp_orders_phone || selectedApp.phone || '-')"></strong></div>
+          <div class="sm:col-span-2"><span class="text-slate-400 block text-[10px] font-bold uppercase">Rubro / Modalidad</span><strong x-text="selectedApp.category + ' · ' + selectedApp.operation_type"></strong></div>
+          <div class="sm:col-span-2"><span class="text-slate-400 block text-[10px] font-bold uppercase">Dirección</span><strong x-text="selectedApp.address + ' (' + selectedApp.commune + ', ' + selectedApp.region + ')'"></strong></div>
+          <template x-if="selectedApp.doc_url">
+            <div class="sm:col-span-2 pt-1">
+              <a :href="selectedApp.doc_url" target="_blank" rel="noopener"
+                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 font-bold hover:bg-sky-100">
+                📎 Ver Documento de Respaldo del Local ↗
+              </a>
+            </div>
+          </template>
+        </div>
       </div>
 
       <template x-if="selectedApp.appeal_message">
@@ -1560,17 +1606,19 @@
                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:border-sky-600"></textarea>
       </div>
 
-      <div x-show="!selectedApp.is_direct_business" class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-        <label class="inline-flex items-center gap-2 font-bold text-emerald-950 cursor-pointer">
-          <input type="checkbox" x-model="approveOwnerIdentity">
-          <span>🪪 Valido RUT y Nombre Real del Propietario (obligatorio para dar de alta el local)</span>
-        </label>
+      <div x-show="!selectedApp.is_direct_business && (!selectedApp.email_verified || selectedApp.owner_identity_status !== 'approved')"
+           class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">
+        Para habilitar el alta del local (Paso 2), completa primero el Paso 1:
+        <span x-show="!selectedApp.email_verified">validar correo electrónico</span>
+        <span x-show="!selectedApp.email_verified && selectedApp.owner_identity_status !== 'approved'"> y </span>
+        <span x-show="selectedApp.owner_identity_status !== 'approved'">aprobar identidad del propietario</span>.
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1" x-show="!selectedApp.is_direct_business">
-        <button type="button" :disabled="appSubmitting"
+        <button type="button"
+                :disabled="appSubmitting || !selectedApp.email_verified || selectedApp.owner_identity_status !== 'approved'"
                 @click="submitAppDecision('approve')"
-                class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold">
-          ✓ Dar de Alta
+                class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold">
+          ✓ Dar de Alta Local
         </button>
         <button type="button" :disabled="appSubmitting"
                 @click="submitAppDecision('request_info')"
@@ -1873,6 +1921,25 @@
                 if (idx !== -1) this.unlinkedAttentionBusinesses[idx] = d.business;
               }
               this.appModalOpen = false;
+            }
+          );
+          this.appSubmitting = false;
+          return data;
+        },
+
+        async submitAppStep(action) {
+          this.appSubmitting = true;
+          const data = await this.asyncPost(
+            this.selectedApp.actionUrl,
+            { action },
+            (d) => {
+              if (typeof d.email_verified === 'boolean') this.selectedApp.email_verified = d.email_verified;
+              if (d.owner_identity_status) this.selectedApp.owner_identity_status = d.owner_identity_status;
+              if (d.owner_identity_label) this.selectedApp.owner_identity_label = d.owner_identity_label;
+              if (d.status) this.selectedApp.status = d.status;
+              if (d.status_label) this.selectedApp.status_label = d.status_label;
+              if (typeof d.pending_count === 'number') this.pendingAppsCount = d.pending_count;
+              window.dispatchEvent(new CustomEvent('app-updated', { detail: d }));
             }
           );
           this.appSubmitting = false;

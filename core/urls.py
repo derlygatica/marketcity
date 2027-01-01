@@ -1,7 +1,15 @@
 from django.urls import path
+from django.http import HttpResponse
 from . import views
 
+
+def _favicon_svg(request):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🛍️</text></svg>'
+    return HttpResponse(svg, content_type='image/svg+xml')
+
+
 urlpatterns = [
+    path('favicon.ico', _favicon_svg, name='favicon'),
     # Capa Pública (Comensal / Vecino)
     path('', views.explore_directory, name='home'),
     path('explorar/', views.explore_directory, name='explore_directory'),

@@ -4422,18 +4422,98 @@ def superadmin_dashboard(request):
     })
 
 
+def _ensure_application_owner_profile(app_obj, approve_identity=False, verify_email=False):
+    """Obtiene o crea el usuario propietario y su perfil para una postulación."""
+    owner_user = app_obj.existing_owner
+    if owner_user is None:
+        base_username = app_obj.username or f"locatario_{str(app_obj.id)[:8]}"
+        final_username = base_username
+        idx = 1
+        while User.objects.filter(username__iexact=final_username).exists():
+            final_username = f"{base_username}_{idx}"
+            idx += 1
+        owner_user = User.objects.create(
+            username=final_username,
+            email=normalize_email(app_obj.email),
+            first_name=app_obj.owner_full_name[:150],
+            password=app_obj.password_hash or User.objects.make_random_password(),
+            is_active=bool(verify_email or app_obj.email_verified),
+        )
+        app_obj.existing_owner = owner_user
+
+    if (verify_email or app_obj.email_verified) and not owner_user.is_active:
+        owner_user.is_active = True
+        owner_user.save(update_fields=['is_active'])
+
+    profile, created = UserProfile.objects.get_or_create(
+        user=owner_user,
+        defaults={
+            'rut': format_rut(app_obj.owner_rut),
+            'phone': app_obj.phone,
+            'role': 'comerciante',
+            'email_verified': bool(verify_email or app_obj.email_verified),
+            'identity_status': 'approved' if approve_identity else 'unverified',
+            'identity_reviewed_at': timezone.now() if approve_identity else None,
+            'identity_document': app_obj.owner_identity_document,
+        }
+    )
+    prof_updates = []
+    if not created and profile.role == 'cliente':
+        profile.role = 'comerciante'
+        prof_updates.append('role')
+    if (verify_email or app_obj.email_verified) and not profile.email_verified:
+        profile.email_verified = True
+        prof_updates.append('email_verified')
+    if not profile.rut and app_obj.owner_rut:
+        profile.rut = format_rut(app_obj.owner_rut)
+        prof_updates.append('rut')
+    if not profile.phone and app_obj.phone:
+        profile.phone = app_obj.phone
+        prof_updates.append('phone')
+    if approve_identity and profile.identity_status != 'approved':
+        profile.identity_status = 'approved'
+        profile.identity_reviewed_at = timezone.now()
+        prof_updates.extend(['identity_status', 'identity_reviewed_at'])
+    if app_obj.owner_identity_document and not profile.identity_document:
+        profile.identity_document = app_obj.owner_identity_document
+        prof_updates.append('identity_document')
+    if prof_updates:
+        profile.save(update_fields=list(set(prof_updates)))
+
+    return owner_user, profile
+
+
 @user_passes_test(_is_superadmin, login_url='panel_login')
 @require_POST
 def superadmin_application_action(request, app_id):
     app_obj = get_object_or_404(BusinessApplication, pk=app_id)
     action = request.POST.get('action', '').strip()
     admin_notes = request.POST.get('admin_notes', '').strip()
-    app_obj.admin_notes = admin_notes
+    if action not in ('verify_email_manual', 'approve_owner_identity'):
+        app_obj.admin_notes = admin_notes
     app_obj.reviewed_by = request.user
     app_obj.reviewed_at = timezone.now()
 
     msg = ''
-    if action == 'request_info':
+    if action == 'verify_email_manual':
+        with transaction.atomic():
+            app_obj.email_verified = True
+            if app_obj.status == 'pending_email':
+                app_obj.status = 'pending_review'
+            if app_obj.existing_owner:
+                _ensure_application_owner_profile(app_obj, verify_email=True)
+            app_obj.save(update_fields=['email_verified', 'status', 'reviewed_by', 'reviewed_at', 'updated_at'])
+        msg = f"Correo de '{app_obj.owner_full_name or app_obj.email}' validado manualmente por administración."
+        if not _wants_json(request):
+            messages.success(request, msg)
+    elif action == 'approve_owner_identity':
+        with transaction.atomic():
+            _, profile = _ensure_application_owner_profile(app_obj, approve_identity=True)
+            app_obj.save(update_fields=['existing_owner', 'reviewed_by', 'reviewed_at', 'updated_at'])
+        msg = f"Identidad de '{app_obj.owner_full_name}' ({profile.rut or app_obj.owner_rut}) aprobada (Paso 1 listo)."
+        if not _wants_json(request):
+            messages.success(request, msg)
+    elif action == 'request_info':
         if not admin_notes:
             return _json_or_redirect(
                 request,
@@ -4510,75 +4590,33 @@ def superadmin_application_action(request, app_id):
             messages.warning(request, msg)
     elif action == 'approve':
         approve_identity_flag = request.POST.get('approve_owner_identity') == 'true'
-        if app_obj.existing_owner:
-            existing_prof = getattr(app_obj.existing_owner, 'profile', None)
-            if (not existing_prof or existing_prof.identity_status != 'approved') and not approve_identity_flag:
-                return _json_or_redirect(
-                    request,
-                    {
-                        'ok': False,
-                        'message': 'Debes validar primero el RUT y nombre del propietario (marca "Validar identidad del propietario") antes de dar de alta el local.',
-                    },
-                    status=400,
-                )
+        if not app_obj.email_verified:
+            return _json_or_redirect(
+                request,
+                {
+                    'ok': False,
+                    'message': 'Primero debes validar el correo electrónico del propietario (automático o manual en el Paso 1).',
+                },
+                status=400,
+            )
+
+        existing_prof = getattr(app_obj.existing_owner, 'profile', None) if app_obj.existing_owner else None
+        if (not existing_prof or existing_prof.identity_status != 'approved') and not approve_identity_flag:
+            return _json_or_redirect(
+                request,
+                {
+                    'ok': False,
+                    'message': 'Debes aprobar primero la identidad (Carnet y RUT) del propietario en el Paso 1.',
+                },
+                status=400,
+            )
 
         with transaction.atomic():
-            owner_user = app_obj.existing_owner
-            if owner_user is None:
-                if not approve_identity_flag:
-                    return _json_or_redirect(
-                        request,
-                        {
-                            'ok': False,
-                            'message': 'Marca "Validar identidad del propietario" (RUT y nombre) antes de dar de alta el local.',
-                        },
-                        status=400,
-                    )
-                base_username = app_obj.username or f"locatario_{str(app_obj.id)[:8]}"
-                final_username = base_username
-                idx = 1
-                while User.objects.filter(username__iexact=final_username).exists():
-                    final_username = f"{base_username}_{idx}"
-                    idx += 1
-                owner_user = User.objects.create(
-                    username=final_username,
-                    email=normalize_email(app_obj.email),
-                    first_name=app_obj.owner_full_name[:150],
-                    password=app_obj.password_hash or User.objects.make_random_password(),
-                    is_active=True,
-                )
-            profile, created = UserProfile.objects.get_or_create(
-                user=owner_user,
-                defaults={
-                    'rut': format_rut(app_obj.owner_rut),
-                    'phone': app_obj.phone,
-                    'role': 'comerciante',
-                    'email_verified': True,
-                    'identity_status': 'approved' if approve_identity_flag else 'unverified',
-                    'identity_reviewed_at': timezone.now() if approve_identity_flag else None,
-                    'identity_document': app_obj.owner_identity_document,
-                }
+            owner_user, _ = _ensure_application_owner_profile(
+                app_obj,
+                approve_identity=True,
+                verify_email=True,
             )
-            prof_updates = []
-            if not created and profile.role == 'cliente':
-                profile.role = 'comerciante'
-                profile.email_verified = True
-                prof_updates.extend(['role', 'email_verified'])
-            if not profile.rut and app_obj.owner_rut:
-                profile.rut = format_rut(app_obj.owner_rut)
-                prof_updates.append('rut')
-            if not profile.phone and app_obj.phone:
-                profile.phone = app_obj.phone
-                prof_updates.append('phone')
-            if approve_identity_flag and profile.identity_status != 'approved':
-                profile.identity_status = 'approved'
-                profile.identity_reviewed_at = timezone.now()
-                prof_updates.extend(['identity_status', 'identity_reviewed_at'])
-            if app_obj.owner_identity_document and not profile.identity_document:
-                profile.identity_document = app_obj.owner_identity_document
-                prof_updates.append('identity_document')
-            if prof_updates:
-                profile.save(update_fields=list(set(prof_updates)))
             default_plan = MembershipPlan.objects.filter(is_active=True).order_by('tier_level').first()
             if app_obj.created_business:
                 biz = app_obj.created_business
@@ -4650,11 +4688,15 @@ def superadmin_application_action(request, app_id):
     pending_count = BusinessApplication.objects.filter(
         status__in=('pending_email', 'pending_review', 'needs_info', 'appealed')
     ).count()
+    owner_prof = getattr(app_obj.existing_owner, 'profile', None) if app_obj.existing_owner else None
     return _json_or_redirect(request, {
         'ok': True,
         'app_id': str(app_obj.id),
         'status': app_obj.status,
         'status_label': app_obj.get_status_display(),
+        'email_verified': app_obj.email_verified,
+        'owner_identity_status': owner_prof.identity_status if owner_prof else 'unverified',
+        'owner_identity_label': owner_prof.get_identity_status_display() if owner_prof else 'Sin verificar',
         'admin_notes': app_obj.admin_notes,
         'pending_count': pending_count,
         'message': msg,
