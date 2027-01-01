@@ -5884,7 +5884,7 @@ def api_create_order(request, business_id):
             quantity=qty
         )
         desc_txt = f" — {promo.description}" if promo.description else ""
-        lines_for_wa.append(f"• {qty}x Oferta *{promo.title}*{desc_txt}: ${subtotal:,}".replace(',', '.'))
+        lines_for_wa.append(f"- {qty}x Oferta *{promo.title}*{desc_txt}: ${subtotal:,}".replace(',', '.'))
 
     if total_calculated == 0 and not order.items.exists():
         order.delete()
@@ -5917,18 +5917,18 @@ def api_create_order(request, business_id):
 
     wa_lines = [
         f"Hola *{business.name}*, hice este pedido desde *Market City App*:",
-        f"🧾 *Ref:* {order.short_code}",
+        f"*Ref:* {order.short_code}",
     ]
     if customer_name:
-        wa_lines.append(f"👤 *Cliente:* {customer_name}")
-    wa_lines.append(f"📍 *Modalidad:* {delivery_label}")
+        wa_lines.append(f"*Cliente:* {customer_name}")
+    wa_lines.append(f"*Modalidad:* {delivery_label}")
     wa_lines.append("")
     wa_lines.extend(lines_for_wa)
     wa_lines.append("")
-    wa_lines.append(f"💰 *Total estimado:* ${total_calculated:,}".replace(',', '.'))
-    wa_lines.append(f"💳 *Pago:* {payment_label}")
+    wa_lines.append(f"*Total estimado:* ${total_calculated:,}".replace(',', '.'))
+    wa_lines.append(f"*Pago:* {payment_label}")
     if notes:
-        wa_lines.append(f"📝 *Nota:* {notes}")
+        wa_lines.append(f"*Nota:* {notes}")
 
     wa_text = "\n".join(wa_lines)
     clean_phone = ''.join(ch for ch in (business.phone_whatsapp or '') if ch.isdigit())
