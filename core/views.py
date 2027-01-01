@@ -2446,6 +2446,22 @@ def owner_dashboard(request):
         })
 
     default_close_dt = now_local + timedelta(hours=4)
+    _expire_stale_qr_orders(business)
+    qr_pending_orders = list(
+        business.orders.filter(
+            created_at__date=now_local.date(),
+            status='awaiting_waiter',
+            table_closed=False,
+        ).order_by('created_at')
+    )
+    for qpo in qr_pending_orders:
+        qpo.qr_expires_at = qpo.created_at + timedelta(minutes=20)
+    qr_expired_orders = list(
+        business.orders.filter(
+            created_at__date=now_local.date(),
+            status='qr_expired',
+        ).order_by('-created_at')[:10]
+    )
     staff_members = business.staff_members.select_related('user').order_by('username')
     can_use_live_gps = bool(business.operation_type and business.operation_type.is_dynamic_gps)
     isolated_staff_auth_active = _is_isolated_staff_auth_enabled(business=business)
@@ -2473,6 +2489,8 @@ def owner_dashboard(request):
         'suggested_end_input': (now_local + timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M'),
         'schedules_by_day': schedules_by_day,
         'special_closures': business.special_closures.filter(date__gte=now_local.date()),
+        'qr_pending_orders': qr_pending_orders,
+        'qr_expired_orders': qr_expired_orders,
         'product_categories': business.product_categories.all(),
         'products_page': products_page,
         'all_products': business.products.all().order_by('name'),
@@ -3882,11 +3900,19 @@ def waiter_dashboard(request, slug):
                 'total': ord_obj.total_amount,
             }
 
+    _expire_stale_qr_orders(business)
     unassigned_qr_orders = list(
         active_orders_qs.filter(waiter_staff__isnull=True, waiter__isnull=True).order_by('created_at')
     )
     for uo in unassigned_qr_orders:
         uo.items_subtotal = sum(i.subtotal for i in uo.items.all())
+        uo.qr_expires_at = uo.created_at + timedelta(minutes=20)
+
+    expired_qr_orders = list(
+        business.orders.filter(created_at__date=now_local.date(), status='qr_expired').order_by('-created_at')[:10]
+    )
+    for eqo in expired_qr_orders:
+        eqo.items_subtotal = sum(i.subtotal for i in eqo.items.all())
 
     if is_owner_admin:
         my_orders = list(active_orders_qs.order_by('-created_at'))
@@ -3903,6 +3929,8 @@ def waiter_dashboard(request, slug):
         ord_obj.net_amount = net_amount
         ord_obj.iva_amount = iva_amount
         ord_obj.tip_10_suggested = tip_10
+        if ord_obj.status == 'awaiting_waiter':
+            ord_obj.qr_expires_at = ord_obj.created_at + timedelta(minutes=20)
 
     paid_today_qs = _filter_orders_for_actor(
         business.orders.filter(
@@ -4008,6 +4036,7 @@ def waiter_dashboard(request, slug):
         'products': products,
         'my_orders': my_orders,
         'unassigned_qr_orders': unassigned_qr_orders,
+        'expired_qr_orders': expired_qr_orders,
         'occupied_tables': occupied_tables,
         'occupied_tables_json': _safe_json(occupied_tables),
         'waiter_day_summary': waiter_day_summary,
@@ -4177,20 +4206,60 @@ def _expire_stale_qr_orders(business, max_minutes=20):
         created_at__lt=cutoff,
     )
     for so in stale_qs:
-        so.status = 'cancelled'
+        so.status = 'qr_expired'
         so.table_closed = True
-        so.notes = f"{so.notes} | [Auto-expirado tras {max_minutes} min sin validación]".strip(' |')
+        so.notes = f"{so.notes} | [QR vencido tras {max_minutes} min sin validación]".strip(' |')
         so.save(update_fields=['status', 'table_closed', 'notes'])
 
 
 @staff_or_owner_required
 @require_POST
+def waiter_reactivate_qr_order(request, slug, order_id):
+    """Reactiva un pedido QR vencido, asigna la mesa al garzón y lo abre en Mis Mesas."""
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    order = get_object_or_404(Order, pk=order_id, business=business, status='qr_expired')
+
+    if order.table_number:
+        conflict = business.orders.filter(
+            table_closed=False, is_paid=False
+        ).exclude(status__in=['cancelled', 'qr_expired']).filter(
+            Q(table_number__iexact=order.table_number) | Q(table_number__iexact=f"Mesa {order.table_number}")
+        ).first()
+        if conflict:
+            messages.warning(
+                request,
+                f"No se pudo reactivar {order.short_code}: la Mesa {order.table_number} ya está ocupada por {conflict.short_code}."
+            )
+            return redirect('waiter_dashboard', slug=business.slug)
+
+    now = timezone.now()
+    actor_name = _get_waiter_display_name(request, staff)
+    now_str = timezone.localtime(now).strftime('%H:%M')
+    note = f"[{now_str}] QR vencido reactivado por {actor_name}."
+    order.status = 'awaiting_waiter'
+    order.table_closed = False
+    order.created_at = now
+    if staff is not None:
+        order.waiter_staff = staff
+        if order.initial_waiter_staff is None:
+            order.initial_waiter_staff = staff
+    elif request.user.is_authenticated:
+        order.waiter = request.user
+    order.handover_notes = f"{order.handover_notes}\n{note}".strip() if order.handover_notes else note
+    order.save(update_fields=['status', 'table_closed', 'created_at', 'waiter', 'waiter_staff', 'initial_waiter_staff', 'handover_notes'])
+    messages.success(request, f"Pedido QR {order.short_code} (Mesa {order.table_number or '-'}) reactivado. Valídalo para enviarlo a Cocina.")
+    return redirect(f"{reverse('waiter_dashboard', kwargs={'slug': business.slug})}?focus_order={order.id}")
+
+
+@staff_or_owner_required
+@require_POST
 def waiter_discard_qr_order(request, slug, order_id):
-    """Permite a cualquier garzón descartar de inmediato un pedido QR falso o abandonado."""
+    """Permite a cualquier garzón descartar de inmediato un pedido QR falso, abandonado o vencido."""
     business = request.staff_business
     staff = getattr(request, 'active_staff', None)
     order = get_object_or_404(
-        Order, pk=order_id, business=business, status='awaiting_waiter', table_closed=False
+        Order, pk=order_id, business=business, status__in=['awaiting_waiter', 'qr_expired']
     )
     actor_name = _get_waiter_display_name(request, staff)
     now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
@@ -4235,6 +4304,7 @@ def waiter_live_poll(request, slug):
     unassigned_qr = []
     for uo in unassigned_qr_qs:
         wait_sec = max(0, int((now - uo.created_at).total_seconds()))
+        rem_sec = max(0, 1200 - wait_sec)
         unassigned_qr.append({
             'id': str(uo.id),
             'short_code': uo.short_code,
@@ -4244,6 +4314,8 @@ def waiter_live_poll(request, slug):
             'status': uo.status,
             'wait_seconds': wait_sec,
             'wait_minutes': wait_sec // 60,
+            'remaining_seconds': rem_sec,
+            'expires_at': (uo.created_at + timedelta(minutes=20)).isoformat(),
         })
 
     if is_owner_admin:

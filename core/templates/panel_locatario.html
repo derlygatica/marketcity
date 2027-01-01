@@ -320,6 +320,53 @@
     {% endif %}
 
     {% if business and not show_hub %}
+      {% if qr_pending_orders or qr_expired_orders %}
+      <section class="mb-4 p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-2.5 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <strong class="text-amber-950 uppercase tracking-wider">Monitor QR en Mesa (Pendientes: {{ qr_pending_orders|length }} · Vencidos hoy: {{ qr_expired_orders|length }})</strong>
+          <a href="{% url 'waiter_dashboard' business.slug %}?modo=admin" class="font-extrabold text-sky-700 hover:underline">Abrir Panel Garzones →</a>
+        </div>
+        {% for qpo in qr_pending_orders %}
+          <div class="p-2.5 rounded-xl bg-white border border-amber-200 flex items-center justify-between gap-2">
+            <span><strong>Mesa {{ qpo.table_number|default:"-" }}</strong> ({{ qpo.short_code }}) · ${{ qpo.total_amount }}</span>
+            <span class="px-2 py-0.5 rounded bg-amber-200/80 text-amber-950 font-mono font-black text-[11px]" data-qr-expires="{{ qpo.qr_expires_at|date:'c' }}">Expira pronto</span>
+          </div>
+        {% endfor %}
+        {% for eqo in qr_expired_orders %}
+          <div class="p-2.5 rounded-xl bg-white border border-rose-200 flex flex-wrap items-center justify-between gap-2">
+            <span><strong class="text-rose-800">VENCIDO · Mesa {{ eqo.table_number|default:"-" }}</strong> ({{ eqo.short_code }}) · ${{ eqo.total_amount }}</span>
+            <div class="flex items-center gap-1.5">
+              <form method="post" action="{% url 'waiter_reactivate_qr_order' business.slug eqo.id %}">
+                {% csrf_token %}
+                <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-black text-[11px]">↻ Reactivar</button>
+              </form>
+              <form method="post" action="{% url 'waiter_discard_qr_order' business.slug eqo.id %}">
+                {% csrf_token %}
+                <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold text-[11px]">✕ Descartar</button>
+              </form>
+            </div>
+          </div>
+        {% endfor %}
+      </section>
+      <script>
+        (function() {
+          function tickQrAdmin() {
+            document.querySelectorAll('[data-qr-expires]').forEach(el => {
+              const expMs = Date.parse(el.getAttribute('data-qr-expires'));
+              if (!isNaN(expMs)) {
+                const remSec = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
+                const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+                const ss = String(remSec % 60).padStart(2, '0');
+                el.textContent = remSec > 0 ? `Expira ${mm}:${ss}` : 'Vencido';
+                if (remSec <= 180) { el.classList.remove('bg-amber-200/80', 'text-amber-950'); el.classList.add('bg-rose-600', 'text-white'); }
+              }
+            });
+          }
+          tickQrAdmin();
+          setInterval(tickQrAdmin, 1000);
+        })();
+      </script>
+      {% endif %}
       <!-- =================================================================== -->
       <!-- PESTAÑA 1: OPERACIÓN, SEMÁFORO, GPS/DIRECCIÓN Y HORARIOS          -->
       <!-- =================================================================== -->

@@ -1193,6 +1193,7 @@ class Order(models.Model):
     ]
     STATUS_CHOICES = [
         ('awaiting_waiter', 'Solicitado QR · Por Validar'),
+        ('qr_expired', 'QR Vencido'),
         ('pending', 'Pendiente'),
         ('preparing', 'En Preparación'),
         ('ready', 'Listo'),

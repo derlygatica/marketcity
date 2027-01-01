@@ -116,7 +116,8 @@
                   <span class="px-2 py-0.5 rounded bg-indigo-500 text-white text-[10px] font-black uppercase">Desde Cocina</span>
                 {% endif %}
               </div>
-              <span class="text-[11px] font-mono text-slate-400">{{ tk.created_at|time:"H:i" }}</span>
+              <span class="text-[11px] font-mono font-bold text-sky-300"
+                    data-kds-timer="{{ tk.created_at|date:'c' }}" data-timer-prefix="Espera: ">Espera: 0m 00s</span>
             </div>
 
             <ul class="space-y-1 text-xs bg-slate-900/70 rounded-xl p-2.5 border border-slate-700/70">
@@ -162,7 +163,10 @@
                   <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black uppercase">ANEXO</span>
                 {% endif %}
               </div>
-              <span class="text-[11px] font-mono font-bold text-amber-300" data-kds-timer="{{ tk.preparing_started_at|default:tk.created_at|date:'c' }}">0m 00s</span>
+              <div class="text-right font-mono text-[10px] leading-tight">
+                <span class="block font-bold text-amber-300" data-kds-timer="{{ tk.preparing_started_at|default:tk.created_at|date:'c' }}" data-timer-prefix="Prep: ">Prep: 0m 00s</span>
+                <span class="block text-slate-400" data-kds-timer="{{ tk.created_at|date:'c' }}" data-timer-prefix="Total: ">Total: 0m 00s</span>
+              </div>
             </div>
 
             <ul class="space-y-1 text-xs bg-slate-900/70 rounded-xl p-2.5 border border-slate-700/70">
@@ -208,7 +212,11 @@
                   <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black uppercase">ANEXO</span>
                 {% endif %}
               </div>
-              <span class="text-[11px] font-bold text-emerald-300">{{ tk.get_status_display }}</span>
+              <div class="text-right font-mono text-[10px] leading-tight">
+                <span class="block font-bold text-emerald-300">{{ tk.get_status_display }}</span>
+                <span class="block text-emerald-200" data-kds-timer="{{ tk.ready_at|default:tk.created_at|date:'c' }}" data-timer-prefix="Listo: ">Listo: 0m 00s</span>
+                <span class="block text-slate-400" data-kds-timer="{{ tk.created_at|date:'c' }}" data-timer-prefix="Total: ">Total: 0m 00s</span>
+              </div>
             </div>
             <ul class="space-y-0.5 text-xs text-emerald-100">
               {% for item in tk.items.all %}
@@ -292,9 +300,10 @@
           if (clock) clock.textContent = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
           document.querySelectorAll('[data-kds-timer]').forEach(el => {
             const ms = Date.parse(el.getAttribute('data-kds-timer'));
+            const prefix = el.getAttribute('data-timer-prefix') || '';
             if (!isNaN(ms)) {
               const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-              el.textContent = `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`;
+              el.textContent = `${prefix}${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`;
             }
           });
         }

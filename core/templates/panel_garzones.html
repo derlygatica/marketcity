@@ -221,7 +221,11 @@
             <p class="font-black">🔔 <span x-text="livePoll.unassigned_qr.length"></span> pedido(s) QR esperando garzón</p>
             <p class="text-[11px] font-semibold truncate">
               <template x-for="(q, idx) in livePoll.unassigned_qr" :key="q.id">
-                <span><span x-show="idx > 0"> · </span>Mesa <strong x-text="q.table_number"></strong> (<span x-text="q.wait_minutes"></span> min)</span>
+                <span>
+                  <span x-show="idx > 0"> · </span>
+                  Mesa <strong x-text="q.table_number"></strong>
+                  (<span :class="q.remaining_seconds <= 180 ? 'text-rose-700 font-black' : ''" x-text="formatCountdown(q.remaining_seconds)"></span>)
+                </span>
               </template>
             </p>
           </div>
@@ -312,10 +316,11 @@
           {% for uo in unassigned_qr_orders %}
           <div class="p-3 rounded-xl bg-white border border-amber-200 shadow-sm flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="font-black text-sm text-slate-900">Mesa {{ uo.table_number|default:"-" }}</span>
                 <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-bold">{{ uo.short_code }}</span>
-                <span class="text-[10px] text-slate-500">{{ uo.created_at|time:"H:i" }}</span>
+                <span class="px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 font-mono text-[10px] font-black"
+                      data-qr-expires="{{ uo.qr_expires_at|date:'c' }}">20:00</span>
               </div>
               <p class="text-xs font-extrabold text-emerald-700 mt-0.5">
                 ${{ uo.items_subtotal }} · {{ uo.items.count }} ítem(s)
@@ -347,6 +352,47 @@
                 Ver detalle
               </button>
               {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if expired_qr_orders %}
+      <div class="mb-4 p-4 rounded-2xl bg-slate-100 border border-slate-300 space-y-2.5" x-data="{ showExpiredQr: false }">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-black uppercase tracking-wider text-slate-700">
+            Pedidos QR Vencidos Hoy ({{ expired_qr_orders|length }})
+          </h3>
+          <button type="button" @click="showExpiredQr = !showExpiredQr"
+                  class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700">
+            <span x-text="showExpiredQr ? 'Ocultar' : 'Ver / Reactivar'"></span>
+          </button>
+        </div>
+        <div x-show="showExpiredQr" x-cloak class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {% for eqo in expired_qr_orders %}
+          <div class="p-3 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-black text-sm text-slate-900">Mesa {{ eqo.table_number|default:"-" }}</span>
+                <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-mono text-[10px] font-bold">{{ eqo.short_code }}</span>
+              </div>
+              <p class="text-xs font-bold text-slate-600 mt-0.5">${{ eqo.items_subtotal }} · {{ eqo.items.count }} ítem(s)</p>
+            </div>
+            <div class="flex flex-col gap-1 shrink-0">
+              <form method="post" action="{% url 'waiter_reactivate_qr_order' business.slug eqo.id %}">
+                {% csrf_token %}
+                <button type="submit" class="w-full px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs whitespace-nowrap">
+                  ↻ Reactivar
+                </button>
+              </form>
+              <form method="post" action="{% url 'waiter_discard_qr_order' business.slug eqo.id %}">
+                {% csrf_token %}
+                <button type="submit" class="w-full px-3 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-[11px] whitespace-nowrap">
+                  ✕ Descartar
+                </button>
+              </form>
             </div>
           </div>
           {% endfor %}
@@ -742,9 +788,16 @@
             <p class="text-[10px] font-black uppercase text-slate-500">Tickets en Cocina / Barra</p>
             <div class="flex flex-wrap gap-1.5">
               {% for tk in order.kitchen_tickets.all %}
-                <div class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-2
+                <div class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex flex-wrap items-center gap-2
                             {% if tk.status == 'ready' or tk.status == 'bar_ready' %}bg-emerald-50 border-emerald-400 text-emerald-900{% elif tk.status == 'preparing' or tk.status == 'bar_pending' %}bg-amber-50 border-amber-300 text-amber-900{% elif tk.status == 'delivered' %}bg-slate-100 border-slate-200 text-slate-500{% else %}bg-sky-50 border-sky-200 text-sky-900{% endif %}">
                   <span>{% if tk.is_addon %}ANEXO {% endif %}#{{ tk.ticket_number }} · {{ tk.get_station_display }}: <strong>{{ tk.get_status_display }}</strong></span>
+                  {% if tk.status == 'pending' %}
+                    <span class="font-mono text-[10px] opacity-80" data-kds-timer="{{ tk.created_at|date:'c' }}" data-timer-prefix="Espera: ">0m 00s</span>
+                  {% elif tk.status == 'preparing' %}
+                    <span class="font-mono text-[10px] opacity-80" data-kds-timer="{{ tk.preparing_started_at|default:tk.created_at|date:'c' }}" data-timer-prefix="Prep: ">0m 00s</span>
+                  {% elif tk.status == 'ready' or tk.status == 'bar_ready' or tk.status == 'bar_pending' %}
+                    <span class="font-mono text-[10px] opacity-80" data-kds-timer="{{ tk.ready_at|default:tk.created_at|date:'c' }}" data-timer-prefix="Listo: ">0m 00s</span>
+                  {% endif %}
                   {% if tk.status == 'ready' or tk.status == 'bar_ready' %}
                     <form method="post" action="{% url 'waiter_deliver_ticket' business.slug tk.id %}" class="inline">
                       {% csrf_token %}
@@ -1288,6 +1341,11 @@
         totalSelectedItems() { return this.selectedEntries().reduce((a, e) => a + e.qty, 0); },
         totalSelectedAmount() { return this.selectedEntries().reduce((a, e) => a + e.qty * e.price, 0); },
         formatCLP(val) { return Number(val || 0).toLocaleString('es-CL'); },
+        formatRemaining(sec) {
+          const s = Math.max(0, Number(sec || 0));
+          return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+        },
+        formatCountdown(sec) { return 'Expira en ' + this.formatRemaining(sec); },
         validateBeforeSubmit(event) {
           if (!this.appendOrderId) {
             if (!this.selectedTable) {
@@ -1324,6 +1382,27 @@
         if (!isNaN(startedMs)) {
           const diffSec = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
           el.textContent = `Prep: ${Math.floor(diffSec / 60)}m ${String(diffSec % 60).padStart(2, '0')}s`;
+        }
+      });
+      document.querySelectorAll('[data-kds-timer]').forEach(el => {
+        const startedMs = Date.parse(el.getAttribute('data-kds-timer'));
+        const prefix = el.getAttribute('data-timer-prefix') || '';
+        if (!isNaN(startedMs)) {
+          const diffSec = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+          el.textContent = `${prefix}${Math.floor(diffSec / 60)}m ${String(diffSec % 60).padStart(2, '0')}s`;
+        }
+      });
+      document.querySelectorAll('[data-qr-expires]').forEach(el => {
+        const expMs = Date.parse(el.getAttribute('data-qr-expires'));
+        if (!isNaN(expMs)) {
+          const remSec = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
+          const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+          const ss = String(remSec % 60).padStart(2, '0');
+          el.textContent = remSec > 0 ? `Expira ${mm}:${ss}` : 'Vencido';
+          if (remSec <= 180) {
+            el.classList.remove('bg-amber-200/80', 'text-amber-950');
+            el.classList.add('bg-rose-600', 'text-white');
+          }
         }
       });
     }
