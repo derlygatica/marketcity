@@ -11,7 +11,7 @@
             {% endif %}
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:gap-3 min-w-0 max-w-full">
             <a href="{% url 'explore_directory' %}" class="text-slate-300 hover:text-white font-semibold inline-flex items-center gap-1">{% include 'partials/icon.html' with name='compass' class='w-3.5 h-3.5' %} Explorador</a>
             <a href="{% url 'my_account' %}" class="text-slate-200 hover:text-white font-bold inline-flex items-center gap-1">{% include 'partials/icon.html' with name='user' class='w-3.5 h-3.5' %} Mi Cuenta</a>
             {% if user_can_access_panel %}

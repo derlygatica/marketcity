@@ -6,15 +6,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Panel de Garzones · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <style>
+    html, body { max-width: 100%; overflow-x: hidden; }
+    #ccfos-container, .ccfos-container { display: none !important; }
+  </style>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <script defer src="{% static 'js/rut_validator.js' %}"></script>
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="waiterPosApp()">
+<body class="bg-slate-100 text-slate-900 min-h-dvh flex flex-col overflow-x-hidden" x-data="waiterPosApp()">
   {% if is_owner_admin %}
     {% include 'partials/session_bar.html' %}
   {% endif %}
-  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+  <header class="relative sm:sticky sm:top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
         {% if platform_settings and platform_settings.logo_url %}
           <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
@@ -46,29 +50,46 @@
     </div>
   </header>
 
-  <div class="max-w-5xl mx-auto px-4 flex flex-wrap items-center justify-end gap-2 pt-3">
+  <div class="max-w-5xl w-full mx-auto px-3 sm:px-4 pt-2.5 sm:pt-3">
     {% if is_owner_admin %}
-      <a href="{% url 'waiter_shift_report' business.slug %}?tipo=turno_local" target="_blank"
-         class="px-3.5 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
-        Reporte Turno Local
-      </a>
-      <a href="{% url 'waiter_shift_report' business.slug %}?tipo=productos" target="_blank"
-         class="px-3.5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-sm">
-        Reporte Productos / Ventas
-      </a>
-      <a href="{% url 'waiter_shift_report' business.slug %}?tipo=por_persona" target="_blank"
-         class="px-3.5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-sm">
-        Reporte por Personal
-      </a>
+      <button type="button" @click="showAdminTools = !showAdminTools"
+              class="md:hidden w-full min-h-[44px] px-3.5 py-2 rounded-2xl bg-slate-900 text-white text-xs font-black flex items-center justify-between gap-2 shadow-sm">
+        <span class="flex items-center gap-2 truncate">
+          <span class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span class="truncate">Monitor y Reportes</span>
+          {% if admin_live_stats %}
+            <span class="px-2 py-0.5 rounded-full bg-slate-800 text-[10px] text-emerald-300 font-bold shrink-0">
+              {{ admin_live_stats.available_tables_count }}L / {{ admin_live_stats.occupied_tables_count }}O
+            </span>
+          {% endif %}
+        </span>
+        <span class="text-cyan-300 shrink-0" x-text="showAdminTools ? 'Ocultar ▲' : 'Ver ▼'"></span>
+      </button>
+      <div :class="showAdminTools ? 'flex' : 'hidden md:flex'" class="flex-wrap items-center justify-end gap-2 pt-2 md:pt-0">
+        <a href="{% url 'waiter_shift_report' business.slug %}?tipo=turno_local" target="_blank"
+           class="px-3.5 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
+          Reporte Turno Local
+        </a>
+        <a href="{% url 'waiter_shift_report' business.slug %}?tipo=productos" target="_blank"
+           class="px-3.5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-sm">
+          Reporte Productos / Ventas
+        </a>
+        <a href="{% url 'waiter_shift_report' business.slug %}?tipo=por_persona" target="_blank"
+           class="px-3.5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-sm">
+          Reporte por Personal
+        </a>
+      </div>
     {% else %}
-      <a href="{% url 'waiter_shift_report' business.slug %}?tipo=mi_turno" target="_blank"
-         class="px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
-        Generar Reporte de Fin de Turno
-      </a>
+      <div class="flex justify-end">
+        <a href="{% url 'waiter_shift_report' business.slug %}?tipo=mi_turno" target="_blank"
+           class="px-4 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
+          Generar Reporte de Fin de Turno
+        </a>
+      </div>
     {% endif %}
   </div>
 
-  <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-5">
+  <main class="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-4 pt-3 sm:pt-4 pb-24 sm:pb-8 space-y-3.5 sm:space-y-5">
     {% if messages %}
       <div class="space-y-1.5">
         {% for message in messages %}
@@ -80,7 +101,7 @@
     {% endif %}
 
     {% if is_owner_admin and admin_live_stats %}
-      <section class="bg-slate-900 text-white rounded-3xl p-4 sm:p-5 shadow-md space-y-3 text-xs">
+      <section :class="showAdminTools ? 'block' : 'hidden md:block'" class="bg-slate-900 text-white rounded-3xl p-4 sm:p-5 shadow-md space-y-3 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-[11px] font-black uppercase tracking-wider text-cyan-400">Monitor en Vivo del Local (Solo Admin)</span>
           <span class="text-[11px] text-slate-300">
@@ -184,30 +205,30 @@
     {% endif %}
 
     <!-- Navegación Táctil Principal -->
-    <div class="grid grid-cols-2 {% if is_owner_admin %}sm:grid-cols-4{% else %}sm:grid-cols-3{% endif %} gap-3">
+    <div class="grid grid-cols-2 {% if is_owner_admin %}sm:grid-cols-4{% else %}sm:grid-cols-3{% endif %} gap-2 sm:gap-3">
       <button type="button" @click="exitAppendMode(); viewMode = 'mesas'"
               :class="viewMode === 'mesas' ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-              class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
-        {% include 'partials/icon.html' with name='utensils' class='w-5 h-5' %}
+              class="min-h-[52px] py-2.5 sm:py-4 px-3 sm:px-4 rounded-2xl border-2 font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-1 transition">
+        {% include 'partials/icon.html' with name='utensils' class='w-4 h-4 sm:w-5 sm:h-5' %}
         <span>Mesas ({{ all_tables|length }})</span>
       </button>
       <button type="button" @click="exitAppendMode(); viewMode = 'carta'"
               :class="viewMode === 'carta' && !appendOrderId ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-              class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
-        {% include 'partials/icon.html' with name='clipboard' class='w-5 h-5' %}
+              class="min-h-[52px] py-2.5 sm:py-4 px-3 sm:px-4 rounded-2xl border-2 font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-1 transition">
+        {% include 'partials/icon.html' with name='clipboard' class='w-4 h-4 sm:w-5 sm:h-5' %}
         <span>Carta y Pedido</span>
       </button>
       <button type="button" @click="exitAppendMode(); viewMode = 'mis_pedidos'"
               :class="viewMode === 'mis_pedidos' ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-              class="{% if not is_owner_admin %}col-span-2 sm:col-span-1 {% endif %}py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
-        {% include 'partials/icon.html' with name='package' class='w-5 h-5' %}
+              class="{% if not is_owner_admin %}col-span-2 sm:col-span-1 {% endif %}min-h-[52px] py-2.5 sm:py-4 px-3 sm:px-4 rounded-2xl border-2 font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-1 transition">
+        {% include 'partials/icon.html' with name='package' class='w-4 h-4 sm:w-5 sm:h-5' %}
         <span>Mis Mesas ({{ my_orders|length }})</span>
       </button>
       {% if is_owner_admin %}
         <button type="button" @click="exitAppendMode(); viewMode = 'personal'"
                 :class="viewMode === 'personal' ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-                class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
-          {% include 'partials/icon.html' with name='users' class='w-5 h-5' %}
+                class="min-h-[52px] py-2.5 sm:py-4 px-3 sm:px-4 rounded-2xl border-2 font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-1 transition">
+          {% include 'partials/icon.html' with name='users' class='w-4 h-4 sm:w-5 sm:h-5' %}
           <span>Personal ({{ staff_members|length }})</span>
         </button>
       {% endif %}
@@ -360,19 +381,19 @@
               {% if not cat.parent_id %}
                 <button type="button" @click="selectCategory('{{ cat.id }}')"
                         :class="selectedCategory === '{{ cat.id }}' ? 'bg-sky-600 text-white shadow' : 'bg-slate-100 hover:bg-sky-50 text-slate-800 border border-slate-200'"
-                        class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold transition">
+                        class="min-h-[44px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold transition">
                   {{ cat.name }}
                 </button>
               {% endif %}
             {% endfor %}
             <button type="button" @click="selectedCategory = (selectedCategory === 'all' ? '' : 'all'); selectedSubcategory = 'all'"
                     :class="selectedCategory === 'all' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300'"
-                    class="px-3.5 py-2.5 rounded-2xl text-xs font-extrabold">
+                    class="min-h-[44px] px-3.5 py-2.5 rounded-2xl text-xs font-extrabold">
               Ver Toda la Carta
             </button>
           </div>
           <p x-show="!selectedCategory && !searchQuery.trim()" class="text-[11px] text-slate-500 font-semibold">
-            Elige una categoría o escribe en el buscador para agregar productos. Al seleccionar uno, volverás aquí automáticamente.
+            Elige una categoría o escribe en el buscador para agregar productos.
           </p>
 
           {% for cat in categories %}
@@ -400,8 +421,8 @@
       <form method="post"
             id="waiter-order-form"
             :action="appendOrderId ? appendActionUrl : '{% url 'waiter_create_order' business.slug %}'"
-            @submit="return validateBeforeSubmit($event)"
-            class="space-y-5 pb-20">
+            @submit="validateBeforeSubmit($event)"
+            class="space-y-4 pb-24">
         {% csrf_token %}
         <input type="hidden" name="table_number" :value="selectedTable">
 
@@ -409,7 +430,7 @@
           {% for prod in products %}
             {% with unit_price=prod.active_promo.promo_price|default:prod.base_price %}
             <div x-show="matchesProduct({{ prod.id }})"
-                 class="bg-white border border-slate-200 rounded-3xl p-4 shadow-sm flex items-center justify-between gap-3">
+                 class="bg-white border border-slate-200 rounded-3xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div class="flex items-start gap-3 min-w-0 flex-1">
                 <img src="{{ prod.image_url_or_default }}" alt="{{ prod.name }}"
                      class="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0 bg-slate-50">
@@ -422,22 +443,22 @@
                 </div>
               </div>
 
-              <div class="shrink-0 flex flex-col items-end gap-1.5">
+              <div class="w-full sm:w-auto shrink-0 flex flex-col sm:items-end gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                 <input type="hidden" :name="(appendOrderId ? 'add_qty_' : 'qty_') + '{{ prod.id }}'" :value="getQty({{ prod.id }})">
-                <div class="grid grid-cols-3 gap-1">
+                <div class="grid grid-cols-6 sm:grid-cols-3 gap-1.5">
                   {% for n in "123456" %}
                     <button type="button"
                             @click="toggleCircleQty({{ prod.id }}, {{ n }})"
                             :class="getQty({{ prod.id }}) === {{ n }} ? 'bg-sky-600 text-white border-sky-600 scale-105' : 'bg-slate-100 hover:bg-sky-100 text-slate-800 border-slate-300'"
-                            class="w-8 h-8 rounded-full border font-black text-xs flex items-center justify-center transition">
+                            class="h-11 sm:w-9 sm:h-9 rounded-full border font-black text-sm sm:text-xs flex items-center justify-center transition">
                       {{ n }}
                     </button>
                   {% endfor %}
                 </div>
-                <div class="flex items-center gap-1.5 pt-0.5">
-                  <button type="button" @click="stepQty({{ prod.id }}, -1)" class="w-8 h-8 rounded-xl bg-slate-200 font-black">−</button>
-                  <span class="min-w-[2.2rem] text-center px-2 py-1 rounded-xl bg-slate-50 border border-slate-300 font-mono font-black text-xs" x-text="getQty({{ prod.id }})"></span>
-                  <button type="button" @click="stepQty({{ prod.id }}, 1)" class="w-8 h-8 rounded-xl bg-sky-600 text-white font-black">+</button>
+                <div class="flex items-center justify-between sm:justify-end gap-2 pt-0.5">
+                  <button type="button" @click="stepQty({{ prod.id }}, -1)" class="w-11 h-11 sm:w-9 sm:h-9 rounded-xl bg-slate-200 hover:bg-slate-300 font-black text-base flex items-center justify-center">−</button>
+                  <span class="min-w-[2.75rem] h-11 sm:h-9 flex items-center justify-center px-2 rounded-xl bg-slate-50 border border-slate-300 font-mono font-black text-sm" x-text="getQty({{ prod.id }})"></span>
+                  <button type="button" @click="stepQty({{ prod.id }}, 1)" class="w-11 h-11 sm:w-9 sm:h-9 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-base flex items-center justify-center">+</button>
                 </div>
               </div>
             </div>
@@ -447,119 +468,86 @@
 
         <!-- Barra Flotante Fija: Volver a Categorías + Revisar y Enviar Comanda -->
         <div x-show="viewMode === 'carta' && (selectedCategory || searchQuery.trim() || totalSelectedItems() > 0)" x-cloak
-             class="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:right-6 sm:w-[430px] z-40 flex items-center gap-2">
+             class="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-6 sm:w-[430px] max-w-[calc(100vw-1.5rem)] z-40 flex items-center gap-2">
           <button type="button"
                   x-show="selectedCategory || searchQuery.trim()"
                   @click="selectedCategory = ''; selectedSubcategory = 'all'; searchQuery = ''; window.scrollTo({ top: 0, behavior: 'smooth' })"
-                  class="py-3.5 px-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border-2 border-slate-700 font-black text-xs shrink-0 transition">
+                  class="min-h-[48px] py-3 px-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border-2 border-slate-700 font-black text-xs shrink-0 transition">
             Categorías
           </button>
           <button type="button"
                   x-show="totalSelectedItems() > 0"
                   @click="reviewOrderModal = true"
-                  class="flex-1 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl border-2 border-emerald-400 flex items-center justify-between gap-2 font-black text-sm transition">
-            <span>Revisar y Enviar (<span x-text="totalSelectedItems()"></span>)</span>
-            <span class="px-2 py-0.5 rounded-xl bg-emerald-800 text-white text-xs">$<span x-text="formatCLP(totalSelectedAmount())"></span> →</span>
+                  class="min-h-[48px] flex-1 min-w-0 py-3 px-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl border-2 border-emerald-400 flex items-center justify-between gap-2 font-black text-xs sm:text-sm transition">
+            <span class="truncate">Revisar y Enviar (<span x-text="totalSelectedItems()"></span>)</span>
+            <span class="px-2 py-0.5 rounded-xl bg-emerald-800 text-white text-xs shrink-0">$<span x-text="formatCLP(totalSelectedAmount())"></span> →</span>
           </button>
         </div>
 
         <!-- Modal de Validación Rápida de Comanda con el Comensal -->
         <div x-show="reviewOrderModal" x-cloak
              class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div class="bg-white w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl text-xs"
+          <div class="bg-white w-full max-w-lg max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 space-y-4 shadow-2xl text-xs"
                @click.outside="reviewOrderModal = false">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 class="text-base font-black text-slate-900">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div class="min-w-0">
+                <h3 class="text-base font-black text-slate-900 truncate">
                   <span x-text="appendOrderId ? ('Anexar a Mesa ' + appendTableNumber) : ('Confirmar Comanda · Mesa ' + (selectedTable || '-'))"></span>
                 </h3>
                 <p class="text-[11px] text-slate-500">Valida el detalle con el comensal y ajusta cantidades antes de enviar.</p>
               </div>
-              <button type="button" @click="reviewOrderModal = false" class="text-slate-400 hover:text-slate-800 font-bold text-lg">✕</button>
+              <button type="button" @click="reviewOrderModal = false" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-lg flex items-center justify-center shrink-0">✕</button>
             </div>
 
-            <div class="divide-y divide-slate-100 bg-slate-50 border border-slate-200 rounded-2xl px-3">
+            <div class="divide-y divide-slate-200 bg-slate-50 border border-slate-200 rounded-2xl px-3">
               <template x-for="entry in selectedEntries()" :key="entry.id">
-                <div class="py-2.5 flex items-center justify-between gap-2">
-                  <div class="min-w-0 flex-1">
-                    <p class="font-extrabold text-slate-900 truncate" x-text="entry.name"></p>
-                    <p class="text-[11px] text-slate-500">$<span x-text="formatCLP(entry.price)"></span> c/u · Subtotal: <strong class="text-slate-800">$<span x-text="formatCLP(entry.qty * entry.price)"></span></strong></p>
+                <div class="py-3 flex flex-col gap-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                      <p class="font-extrabold text-sm text-slate-900 truncate" x-text="entry.name"></p>
+                      <p class="text-[11px] text-slate-500">$<span x-text="formatCLP(entry.price)"></span> c/u · Subtotal: <strong class="text-slate-800">$<span x-text="formatCLP(entry.qty * entry.price)"></span></strong></p>
+                    </div>
+                    <button type="button" @click="adjustQtyInline(entry.id, -entry.qty)"
+                            title="Quitar producto"
+                            class="w-10 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-black flex items-center justify-center shrink-0">
+                      {% include 'partials/icon.html' with name='trash' class='w-4 h-4' %}
+                    </button>
                   </div>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <button type="button" @click="adjustQtyInline(entry.id, -1)" class="w-7 h-7 rounded-lg bg-slate-200 font-black">−</button>
-                    <span class="min-w-[1.8rem] text-center font-mono font-black" x-text="entry.qty"></span>
-                    <button type="button" @click="adjustQtyInline(entry.id, 1)" class="w-7 h-7 rounded-lg bg-sky-600 text-white font-black">+</button>
-                    <button type="button" @click="adjustQtyInline(entry.id, -entry.qty)" class="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 font-black ml-1">✕</button>
+                  <div class="flex items-center justify-end gap-2">
+                    <button type="button" @click="adjustQtyInline(entry.id, -1)" class="w-11 h-11 rounded-xl bg-slate-200 hover:bg-slate-300 font-black text-base flex items-center justify-center">−</button>
+                    <span class="min-w-[2.5rem] text-center font-mono font-black text-sm" x-text="entry.qty"></span>
+                    <button type="button" @click="adjustQtyInline(entry.id, 1)" class="w-11 h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-base flex items-center justify-center">+</button>
                   </div>
                 </div>
               </template>
             </div>
 
-            <div class="flex items-center justify-between text-sm font-black text-slate-900 px-1">
-              <span>Total Comanda (<span x-text="totalSelectedItems()"></span> ítems):</span>
-              <span class="text-emerald-700">$<span x-text="formatCLP(totalSelectedAmount())"></span></span>
+            <div class="space-y-2">
+              <input type="text" name="notes" placeholder="Nota para cocina (opcional)..." class="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-xs font-semibold">
+              <select x-show="!appendOrderId" name="payment_method" class="w-full px-3.5 py-3 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                <option value="">Medio de pago (opcional · definir al cierre)</option>
+                <option value="cash">Efectivo</option>
+                <option value="card">Tarjeta / Redcompra</option>
+                <option value="transfer">Transferencia</option>
+              </select>
             </div>
 
-            <div class="flex gap-2 pt-1">
+            <div class="flex items-center justify-between text-sm font-black text-slate-900 px-1">
+              <span>Total Comanda (<span x-text="totalSelectedItems()"></span> ítems):</span>
+              <span class="text-emerald-700 text-base">$<span x-text="formatCLP(totalSelectedAmount())"></span></span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2 pt-1">
               <button type="button" @click="reviewOrderModal = false"
-                      class="px-4 py-3 rounded-xl border border-slate-300 font-bold text-slate-700">
+                      class="min-h-[48px] px-4 py-3 rounded-xl border border-slate-300 font-bold text-slate-700">
                 + Seguir Agregando
               </button>
               <button type="submit"
-                      class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow">
+                      class="min-h-[48px] flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow">
                 ✓ Confirmar y Enviar a Cocina
               </button>
             </div>
           </div>
-        </div>
-
-        <!-- Lista de Verificación -->
-        <div class="bg-white border-2 border-slate-900 rounded-3xl p-4 sm:p-5 shadow-md space-y-3">
-          <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-            <h2 class="text-sm font-black uppercase text-slate-900">
-              <span x-text="appendOrderId ? 'Ítems Nuevos a Anexar' : 'Verificación del Pedido'"></span>
-            </h2>
-            <button type="button" x-show="selectedEntries().length > 0" @click="clearOrder()" class="text-xs font-extrabold text-rose-600 hover:underline">
-              Limpiar todo
-            </button>
-          </div>
-
-          <div x-show="selectedEntries().length > 0" class="divide-y divide-slate-100 bg-slate-50 rounded-2xl border border-slate-200 px-3.5">
-            <template x-for="entry in selectedEntries()" :key="entry.id">
-              <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
-                <div class="min-w-0">
-                  <p class="font-black text-slate-900 truncate" x-text="entry.name"></p>
-                  <p class="text-[11px] text-slate-500">$<span x-text="formatCLP(entry.price)"></span> c/u</p>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <button type="button" @click="stepQty(entry.id, -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-black">−</button>
-                  <span class="font-mono font-black w-6 text-center" x-text="entry.qty"></span>
-                  <button type="button" @click="stepQty(entry.id, 1)" class="w-7 h-7 rounded-lg bg-sky-600 text-white font-black">+</button>
-                  <span class="font-extrabold text-slate-900 w-20 text-right">$<span x-text="formatCLP(entry.qty * entry.price)"></span></span>
-                </div>
-              </div>
-            </template>
-          </div>
-
-          <div class="flex items-center justify-between text-sm font-black text-slate-900">
-            <span>Total a enviar:</span>
-            <span class="text-lg text-emerald-700">$<span x-text="formatCLP(totalSelectedAmount())"></span></span>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <input type="text" name="notes" placeholder="Nota para cocina (opcional)..." class="px-4 py-3 rounded-2xl border border-slate-300 text-xs font-semibold">
-            <select x-show="!appendOrderId" name="payment_method" class="px-4 py-3 rounded-2xl border border-slate-300 bg-white text-xs font-bold">
-              <option value="">Medio de pago (opcional · definir al cierre)</option>
-              <option value="cash">Efectivo</option>
-              <option value="card">Tarjeta / Redcompra</option>
-              <option value="transfer">Transferencia</option>
-            </select>
-          </div>
-
-          <button type="submit"
-                  class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm sm:text-base shadow-md transition">
-            <span x-text="appendOrderId ? 'Anexar a Mesa ' + appendTableNumber : 'Registrar y Enviar Comanda'"></span>
-          </button>
         </div>
       </form>
     </section>
@@ -972,6 +960,7 @@
       const initialVista = params.get('vista') || '{{ initial_vista|default:"mesas"|escapejs }}';
       return {
         viewMode: focusOrder ? 'mis_pedidos' : initialVista,
+        showAdminTools: false,
         expandedOrderId: focusOrder,
         takeoverModal: { open: false, table: '', orderId: '', shortCode: '', waiterName: '' },
         selectedTable: '',
