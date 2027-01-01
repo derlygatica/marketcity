@@ -1145,17 +1145,18 @@ def public_menu(request, slug):
     session_verified_key = f"mc_qr_verified_{business.id}"
     _expire_stale_qr_orders(business)
 
-    if raw_table and raw_k and not _verify_table_qr_token(business, raw_table, raw_k):
+    valid_qr_token = ''
+    if raw_table and (not raw_k or not _verify_table_qr_token(business, raw_table, raw_k)):
         request.session.pop(session_key, None)
         request.session.pop(session_verified_key, None)
         raw_table = ''
-        messages.error(request, "El código QR de mesa no es válido. Escanea nuevamente el código físico de tu mesa.")
+        messages.error(request, "El código QR de mesa es inválido o incompleto. Escanea el QR físico de tu mesa.")
 
     is_qr_flow = (source == 'qr') or bool(raw_table) or bool(request.session.get(session_key))
     if raw_table and business.table_qr_auto_register and business.table_count > 0:
         request.session[session_key] = raw_table
-        if raw_k and _verify_table_qr_token(business, raw_table, raw_k):
-            request.session[session_verified_key] = raw_table
+        request.session[session_verified_key] = raw_table
+        valid_qr_token = raw_k
         prefill_table = raw_table
     elif business.table_qr_auto_register and business.table_count > 0 and request.session.get(session_key):
         prefill_table = request.session.get(session_key)
@@ -1226,6 +1227,7 @@ def public_menu(request, slug):
         'is_qr_flow': is_qr_flow,
         'table_options': table_options,
         'prefill_table': prefill_table,
+        'qr_token': valid_qr_token,
         'qr_table_blocked': qr_table_blocked,
         'auto_table_detected': bool(prefill_table and business.table_qr_auto_register and business.table_count > 0),
     })
@@ -3614,6 +3616,16 @@ def staff_or_owner_required(view_func):
     return _wrapped
 
 
+def _require_staff_roles(request, *allowed_roles):
+    """Restringe acceso por rol específico dentro del personal del local (dueño/admin siempre permitido)."""
+    staff = getattr(request, 'active_staff', None)
+    if staff is None:
+        return None
+    if any(r in staff.roles_list for r in allowed_roles):
+        return None
+    return HttpResponseForbidden("No tienes permisos de rol para acceder a este módulo.")
+
+
 def staff_login_view(request, slug):
     business = get_object_or_404(Business, slug=slug, is_active=True)
     if not _is_isolated_staff_auth_enabled(business=business):
@@ -3862,6 +3874,9 @@ def _filter_orders_for_actor(qs, request, staff):
 
 @staff_or_owner_required
 def waiter_dashboard(request, slug):
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = request.active_staff
     is_owner_admin = bool(
@@ -4059,6 +4074,9 @@ def waiter_dashboard(request, slug):
 @staff_or_owner_required
 @require_POST
 def waiter_takeover_table(request, slug):
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = request.active_staff
     order_id = request.POST.get('order_id', '').strip()
@@ -4141,6 +4159,9 @@ def _dispatch_items_to_kitchen_tickets(order, items, staff=None, is_addon=False,
 @require_POST
 def waiter_validate_qr_order(request, slug, order_id):
     """El garzón valida un pedido QR pendiente y recién ahí lo despacha a Cocina/Barra."""
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = getattr(request, 'active_staff', None)
     order = get_object_or_404(Order, pk=order_id, business=business, table_closed=False, is_paid=False)
@@ -4175,6 +4196,9 @@ def waiter_validate_qr_order(request, slug, order_id):
 @require_POST
 def waiter_deliver_ticket(request, slug, ticket_id):
     """El garzón confirma el retiro desde Cocina/Barra y entrega el ticket en la mesa."""
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     ticket = get_object_or_404(KitchenTicket, pk=ticket_id, business=business)
     now = timezone.now()
@@ -4221,6 +4245,9 @@ def _expire_stale_qr_orders(business, max_minutes=None):
 @require_POST
 def waiter_reactivate_qr_order(request, slug, order_id):
     """Reactiva un pedido QR vencido, asigna la mesa al garzón y lo abre en Mis Mesas."""
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = getattr(request, 'active_staff', None)
     order = get_object_or_404(Order, pk=order_id, business=business, status='qr_expired')
@@ -4261,6 +4288,9 @@ def waiter_reactivate_qr_order(request, slug, order_id):
 @require_POST
 def waiter_discard_qr_order(request, slug, order_id):
     """Permite a cualquier garzón descartar de inmediato un pedido QR falso, abandonado o vencido."""
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = getattr(request, 'active_staff', None)
     order = get_object_or_404(
@@ -4289,6 +4319,9 @@ def _is_waiter_owner_admin(request, business):
 @staff_or_owner_required
 def waiter_live_poll(request, slug):
     """Endpoint ligero para alertas sonoras, vibración y estado en vivo de QR/Cocina/Barra."""
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = getattr(request, 'active_staff', None)
     now = timezone.now()
@@ -4377,6 +4410,9 @@ def waiter_live_poll(request, slug):
 @staff_or_owner_required
 def kitchen_dashboard(request, slug):
     """Tablero KDS de Cocina: tickets nuevos, en preparación y listos."""
+    denied = _require_staff_roles(request, 'kitchen', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = getattr(request, 'active_staff', None)
     now_local = timezone.localtime(timezone.now())
@@ -4410,7 +4446,12 @@ def kitchen_dashboard(request, slug):
 @require_POST
 def kitchen_ticket_advance(request, slug, ticket_id):
     """Cocina avanza ticket: pending -> preparing -> ready (o bar_pending si Barra hace pase)."""
+    denied = _require_staff_roles(request, 'kitchen', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
+    if not business.is_kitchen_enabled:
+        return HttpResponseForbidden("El módulo de Cocina está desactivado en este local.")
     staff = getattr(request, 'active_staff', None)
     ticket = get_object_or_404(KitchenTicket, pk=ticket_id, business=business, station='kitchen')
     now = timezone.now()
@@ -4444,6 +4485,9 @@ def kitchen_ticket_advance(request, slug, ticket_id):
 
 @staff_or_owner_required
 def kitchen_live_poll(request, slug):
+    denied = _require_staff_roles(request, 'kitchen', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     now_local = timezone.localtime(timezone.now())
     base_qs = KitchenTicket.objects.filter(
@@ -4464,6 +4508,9 @@ def kitchen_live_poll(request, slug):
 @staff_or_owner_required
 def bar_dashboard(request, slug):
     """Tablero de Barra: estación de bebidas y/o pase intermedio desde Cocina."""
+    denied = _require_staff_roles(request, 'bar', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = getattr(request, 'active_staff', None)
     now_local = timezone.localtime(timezone.now())
@@ -4496,7 +4543,12 @@ def bar_dashboard(request, slug):
 @require_POST
 def bar_ticket_advance(request, slug, ticket_id):
     """Barra avanza ticket propio (pending->preparing->ready) o pase desde Cocina (bar_pending->bar_ready)."""
+    denied = _require_staff_roles(request, 'bar', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
+    if not business.is_bar_enabled:
+        return HttpResponseForbidden("El módulo de Barra está desactivado en este local.")
     staff = getattr(request, 'active_staff', None)
     ticket = get_object_or_404(KitchenTicket, pk=ticket_id, business=business)
     now = timezone.now()
@@ -4527,6 +4579,9 @@ def bar_ticket_advance(request, slug, ticket_id):
 
 @staff_or_owner_required
 def bar_live_poll(request, slug):
+    denied = _require_staff_roles(request, 'bar', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     now_local = timezone.localtime(timezone.now())
     base_qs = KitchenTicket.objects.filter(business=business, created_at__date=now_local.date())
@@ -4540,9 +4595,12 @@ def bar_live_poll(request, slug):
     })
 
 
+@staff_or_owner_required
 def order_display_screen(request, slug):
     """Pantalla de pedidos (TV/tablet en salón o barra) mostrando En Preparación y Listos."""
-    business = get_object_or_404(Business, slug=slug, is_active=True)
+    business = request.staff_business
+    if not business.is_bar_enabled and not business.is_kitchen_enabled:
+        return HttpResponseForbidden("La pantalla de pedidos requiere tener Cocina o Barra habilitada.")
     now_local = timezone.localtime(timezone.now())
     base_qs = KitchenTicket.objects.filter(
         business=business,
@@ -4562,6 +4620,9 @@ def order_display_screen(request, slug):
 @staff_or_owner_required
 @require_POST
 def waiter_create_order(request, slug):
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     staff = request.active_staff
 
@@ -4638,6 +4699,9 @@ def waiter_create_order(request, slug):
 @staff_or_owner_required
 @require_POST
 def waiter_edit_order(request, slug, order_id):
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     order = get_object_or_404(Order, pk=order_id, business=business)
     staff = getattr(request, 'active_staff', None)
@@ -4715,6 +4779,9 @@ def waiter_update_order_status(request, slug, order_id):
 @staff_or_owner_required
 @require_POST
 def waiter_checkout_order(request, slug, order_id):
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
     business = request.staff_business
     order = get_object_or_404(Order, pk=order_id, business=business)
     subtotal_items = sum(item.subtotal for item in order.items.all())
@@ -6363,8 +6430,14 @@ def api_create_order(request, business_id):
             return JsonResponse({'ok': False, 'error': 'Indica el número de mesa donde te encuentras.'}, status=400)
 
         req_k = str(data.get('qr_token') or '').strip()
-        if req_k and not _verify_table_qr_token(business, table_number, req_k):
-            return JsonResponse({'ok': False, 'error': 'Token QR de mesa inválido.'}, status=403)
+        sess_verified_table = str(request.session.get(f"mc_qr_verified_{business.id}", '')).strip()
+        has_valid_token = bool(req_k and _verify_table_qr_token(business, table_number, req_k))
+        has_verified_session = bool(sess_verified_table and sess_verified_table.lower() == table_number.lower())
+        if not has_valid_token and not has_verified_session:
+            return JsonResponse({
+                'ok': False,
+                'error': 'Token QR de mesa inválido o faltante. Escanea el código QR físico de tu mesa.',
+            }, status=403)
 
         session_order_id = str(request.session.get(f"mc_qr_order_{business.id}", '')).strip()
         if session_order_id and business.orders.filter(
