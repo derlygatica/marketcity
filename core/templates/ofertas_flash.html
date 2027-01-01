@@ -33,7 +33,7 @@
 
       {% if ad_banners %}
         {% with top_ad=ad_banners.0 %}
-          <a href="{{ top_ad.target_url }}" target="_blank" rel="noopener"
+          <a href="{% url 'ad_click_redirect' top_ad.id %}" target="_blank" rel="noopener"
              class="md:max-w-md w-full bg-slate-900 hover:bg-slate-800 text-white rounded-2xl p-3 border border-slate-800 shadow-sm flex items-center justify-between gap-3 transition">
             <div class="flex items-center gap-3 min-w-0 flex-1">
               {% if top_ad.image %}
@@ -268,7 +268,7 @@
     <div class="fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-slate-800 p-2">
       <div class="max-w-5xl mx-auto grid grid-cols-2 gap-2">
         {% for b in dual_banners %}
-          <a href="{{ b.target_url }}" target="_blank" rel="noopener"
+          <a href="{% url 'ad_click_redirect' b.id %}" target="_blank" rel="noopener"
              class="bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-white min-w-0">
             <div class="min-w-0">
               <span class="text-[9px] font-extrabold uppercase text-cyan-400 block">Espacio Patrocinado</span>

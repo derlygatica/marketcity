@@ -780,11 +780,17 @@
         <section x-show="tab === 'promos'" x-cloak class="space-y-4"
                  x-data="promoFormApp()">
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-xs font-extrabold uppercase tracking-wider text-cyan-800"
                   x-text="promoId ? 'Editar / Reactivar Promoción' : 'Crear / Programar Oferta o Rescate'"></h2>
-              <button type="button" x-show="promoId" @click="resetForm()"
-                      class="text-xs font-bold text-sky-600">+ Nueva Oferta</button>
+              <div class="flex items-center gap-2">
+                <a href="{% url 'ad_studio' %}"
+                   class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] transition">
+                  ★ Centro de Publicidad (Ads) →
+                </a>
+                <button type="button" x-show="promoId" @click="resetForm()"
+                        class="text-xs font-bold text-sky-600">+ Nueva Oferta</button>
+              </div>
             </div>
 
             {% if reactivate_promo %}

@@ -2,6 +2,10 @@ from django import forms
 from django.contrib import admin
 from .models import (
     AdBanner,
+    AdClickEvent,
+    AdRechargeRequest,
+    AdWallet,
+    AdWalletTransaction,
     AnalyticsEvent,
     Business,
     BusinessApplication,
@@ -174,8 +178,13 @@ class KitchenTicketAdmin(admin.ModelAdmin):
 
 @admin.register(AdBanner)
 class AdBannerAdmin(admin.ModelAdmin):
-    list_display = ('title', 'slot', 'is_dual_split', 'is_national', 'target_region', 'target_commune', 'valid_until', 'is_active')
-    list_filter = ('slot', 'is_dual_split', 'is_national', 'is_active', 'target_region', 'target_commune')
+    list_display = (
+        'title', 'owner', 'slot', 'reach_scope', 'approval_status',
+        'is_cpc_enabled', 'budget_clp', 'spent_clp', 'clicks_count', 'is_active', 'valid_until'
+    )
+    list_filter = ('slot', 'approval_status', 'reach_scope', 'is_cpc_enabled', 'is_dual_split', 'is_national', 'is_active', 'target_region', 'target_commune')
+    list_editable = ('approval_status', 'is_active')
+    search_fields = ('title', 'subtitle', 'keywords', 'owner__username', 'business__name')
     filter_horizontal = ('target_categories', 'excluded_categories')
 
 
@@ -241,3 +250,33 @@ class CustomerCouponAdmin(admin.ModelAdmin):
     list_display = ('code', 'user', 'business', 'discount_type', 'discount_value', 'non_stackable', 'expires_at', 'is_used')
     list_filter = ('is_used', 'non_stackable', 'discount_type', 'redeem_channel')
     search_fields = ('code', 'user__username', 'business__name')
+
+
+@admin.register(AdWallet)
+class AdWalletAdmin(admin.ModelAdmin):
+    list_display = ('user', 'balance_clp', 'total_recharged_clp', 'total_spent_clp', 'updated_at')
+    search_fields = ('user__username', 'user__email')
+    readonly_fields = ('updated_at',)
+
+
+@admin.register(AdRechargeRequest)
+class AdRechargeRequestAdmin(admin.ModelAdmin):
+    list_display = ('id', 'user', 'amount_clp', 'transfer_code', 'status', 'reviewed_by', 'created_at')
+    list_filter = ('status', 'created_at')
+    search_fields = ('user__username', 'transfer_code')
+    readonly_fields = ('created_at', 'reviewed_at')
+
+
+@admin.register(AdWalletTransaction)
+class AdWalletTransactionAdmin(admin.ModelAdmin):
+    list_display = ('wallet', 'tx_type', 'amount_clp', 'balance_after_clp', 'ad_banner', 'created_at')
+    list_filter = ('tx_type', 'created_at')
+    search_fields = ('wallet__user__username', 'note')
+    readonly_fields = ('wallet', 'tx_type', 'amount_clp', 'balance_after_clp', 'ad_banner', 'note', 'created_by', 'created_at')
+
+
+@admin.register(AdClickEvent)
+class AdClickEventAdmin(admin.ModelAdmin):
+    list_display = ('ad_banner', 'user', 'charged_clp', 'created_at')
+    list_filter = ('created_at',)
+    readonly_fields = ('ad_banner', 'user', 'session_key', 'ip_hash', 'charged_clp', 'created_at')

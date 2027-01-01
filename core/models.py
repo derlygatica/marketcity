@@ -7,8 +7,10 @@ from datetime import datetime, timedelta
 
 from PIL import Image, ImageOps
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
-from django.db import models
+from django.db import models, transaction
+from django.db.models import F
 from django.templatetags.static import static
 from django.utils import timezone
 from django.utils.text import slugify
@@ -1563,19 +1565,57 @@ class CustomerCoupon(models.Model):
 class AdBanner(models.Model):
     SLOT_CHOICES = [
         ('any', 'General / Cualquier espacio'),
-        ('directory_bottom', 'Directorio Inferior'),
-        ('profile_bar', 'Barra en Perfil / Directorio'),
-        ('menu_banner', 'Banner en Carta Digital'),
-        ('flash_deals', 'Vista Ofertas Flash'),
-        ('dual_fixed', 'Barra Fija Dual (50% / 50%)'),
+        ('directory_bottom', 'Directorio Inferior (1:1 · 400×400 px)'),
+        ('profile_bar', 'Barra en Perfil / Directorio (1:1 · 400×400 px)'),
+        ('menu_banner', 'Banner en Carta Digital (1:1 · 400×400 px)'),
+        ('flash_deals', 'Vista Ofertas Flash Superior (1:1 · 400×400 px)'),
+        ('dual_fixed', 'Barra Fija Dual (50% / 50% Solo Texto)'),
+        ('feed_card', 'Tarjeta Destacada en Vitrina (4:3 · 800×600 px)'),
+    ]
+    APPROVAL_STATUS_CHOICES = [
+        ('draft', 'Borrador'),
+        ('pending_review', 'En Revisión'),
+        ('approved', 'Aprobado'),
+        ('rejected', 'Rechazado'),
+    ]
+    CTA_TYPE_CHOICES = [
+        ('url', 'Enlace Web Externo'),
+        ('product', 'Ir a Producto / Carta'),
+        ('business', 'Ir a Ficha del Local'),
+        ('whatsapp', 'Abrir WhatsApp'),
+        ('contact_form', 'Formulario de Contacto'),
+    ]
+    REACH_SCOPE_CHOICES = [
+        ('km', 'Radio en Kilómetros'),
+        ('commune', 'Ciudad / Comuna'),
+        ('region', 'Región'),
+        ('country', 'Todo el País'),
     ]
 
+    owner = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='ad_banners', verbose_name='Anunciante (Usuario/Locatario)'
+    )
+    business = models.ForeignKey(
+        Business, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='ad_banners', verbose_name='Local Asociado (opcional)'
+    )
+    product = models.ForeignKey(
+        Product, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='ad_banners', verbose_name='Producto Destacado (opcional)'
+    )
     title = models.CharField(max_length=120, verbose_name='Título del Anuncio')
     subtitle = models.CharField(max_length=200, blank=True, verbose_name='Bajada / Texto corto')
     image = models.ImageField(upload_to='ads/', blank=True, null=True, verbose_name='Banner Gráfico')
     target_url = models.URLField(verbose_name='Enlace de destino')
+    cta_type = models.CharField(max_length=20, choices=CTA_TYPE_CHOICES, default='url', verbose_name='Tipo de Botón de Acción')
     cta_text = models.CharField(max_length=40, default='Conocer más', verbose_name='Texto del Botón')
     slot = models.CharField(max_length=30, choices=SLOT_CHOICES, default='any', verbose_name='Espacio en Interfaz')
+    keywords = models.CharField(max_length=255, blank=True, verbose_name='Palabras clave (separadas por coma)')
+    reach_scope = models.CharField(max_length=20, choices=REACH_SCOPE_CHOICES, default='country', verbose_name='Alcance Territorial')
+    reach_radius_km = models.PositiveSmallIntegerField(default=10, verbose_name='Radio en kilómetros')
+    center_lat = models.FloatField(null=True, blank=True, verbose_name='Latitud centro')
+    center_lng = models.FloatField(null=True, blank=True, verbose_name='Longitud centro')
     is_dual_split = models.BooleanField(default=False, verbose_name='Formato Dual 50% / 50% Horizontal')
     is_national = models.BooleanField(default=False, verbose_name='Alcance Nacional / Venta Online')
     target_region = models.CharField(max_length=80, blank=True, verbose_name='Región Objetivo (opcional)')
@@ -1588,6 +1628,23 @@ class AdBanner(models.Model):
         BusinessCategory, blank=True, related_name='excluded_ads',
         verbose_name='Excluir de estos rubros'
     )
+    approval_status = models.CharField(
+        max_length=20, choices=APPROVAL_STATUS_CHOICES, default='approved',
+        verbose_name='Estado de Revisión'
+    )
+    rejection_reason = models.CharField(max_length=240, blank=True, verbose_name='Motivo de rechazo')
+    reviewed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='reviewed_ads'
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    is_cpc_enabled = models.BooleanField(default=False, verbose_name='Usa presupuesto CPC')
+    budget_clp = models.PositiveIntegerField(default=0, verbose_name='Presupuesto asignado (CLP)')
+    spent_clp = models.PositiveIntegerField(default=0, verbose_name='Saldo consumido (CLP)')
+    cpc_clp = models.PositiveIntegerField(default=50, verbose_name='Costo por clic (CLP)')
+    max_clicks = models.PositiveIntegerField(null=True, blank=True, verbose_name='Límite de clics (opcional)')
+    max_views = models.PositiveIntegerField(null=True, blank=True, verbose_name='Límite de vistas (opcional)')
+    clicks_count = models.PositiveIntegerField(default=0, verbose_name='Clics registrados')
+    views_count = models.PositiveIntegerField(default=0, verbose_name='Vistas registradas')
     valid_until = models.DateTimeField(verbose_name='Vigente hasta')
     is_active = models.BooleanField(default=True, verbose_name='Activo')
 
@@ -1599,12 +1656,201 @@ class AdBanner(models.Model):
     def __str__(self):
         return self.title
 
+    def clean(self):
+        super().clean()
+        if self.target_url and not (self.target_url.startswith('http://') or self.target_url.startswith('https://')):
+            raise ValidationError({'target_url': 'El enlace debe comenzar con http:// o https://'})
+
+    @property
+    def remaining_budget_clp(self):
+        return max(0, int(self.budget_clp or 0) - int(self.spent_clp or 0))
+
+    @property
+    def has_available_budget(self):
+        if self.max_views is not None and self.views_count >= self.max_views:
+            return False
+        if self.max_clicks is not None and self.clicks_count >= self.max_clicks:
+            return False
+        if not self.is_cpc_enabled:
+            return True
+        return self.remaining_budget_clp >= int(self.cpc_clp or 0)
+
+    def record_safe_click(self, user=None, session_key='', ip_hash=''):
+        """Registra un clic con protección anti-fraude y descuento atómico de saldo CPC."""
+        now_ts = timezone.now()
+        with transaction.atomic():
+            ad = AdBanner.objects.select_for_update().get(pk=self.pk)
+            if not ad.is_active or ad.approval_status != 'approved' or ad.valid_until < now_ts:
+                return {'charged': False, 'reason': 'inactive'}
+            if user and getattr(user, 'is_authenticated', False) and ad.owner_id == user.id:
+                return {'charged': False, 'reason': 'owner_click'}
+
+            cutoff = now_ts - timedelta(minutes=30)
+            dup_q = AdClickEvent.objects.filter(ad_banner=ad, created_at__gte=cutoff)
+            is_duplicate = False
+            if session_key:
+                is_duplicate = dup_q.filter(session_key=session_key).exists()
+            elif ip_hash:
+                is_duplicate = dup_q.filter(ip_hash=ip_hash).exists()
+            if is_duplicate:
+                return {'charged': False, 'reason': 'duplicate'}
+
+            charged_amount = 0
+            if ad.is_cpc_enabled:
+                cost = max(1, int(ad.cpc_clp or 50))
+                if ad.remaining_budget_clp < cost or (ad.max_clicks is not None and ad.clicks_count >= ad.max_clicks):
+                    ad.is_active = False
+                    ad.save(update_fields=['is_active'])
+                    return {'charged': False, 'reason': 'budget_exhausted'}
+                ad.spent_clp = F('spent_clp') + cost
+                charged_amount = cost
+
+            ad.clicks_count = F('clicks_count') + 1
+            ad.save(update_fields=['clicks_count', 'spent_clp'] if charged_amount else ['clicks_count'])
+            ad.refresh_from_db(fields=['clicks_count', 'spent_clp', 'budget_clp', 'cpc_clp', 'max_clicks', 'is_active', 'is_cpc_enabled'])
+
+            AdClickEvent.objects.create(
+                ad_banner=ad,
+                user=user if (user and getattr(user, 'is_authenticated', False)) else None,
+                session_key=(session_key or '')[:64],
+                ip_hash=(ip_hash or '')[:64],
+                charged_clp=charged_amount,
+            )
+
+            if ad.is_cpc_enabled and ad.owner_id:
+                wallet = AdWallet.get_or_create_for(ad.owner)
+                AdWalletTransaction.objects.create(
+                    wallet=wallet,
+                    tx_type='cpc_charge',
+                    amount_clp=-charged_amount,
+                    balance_after_clp=wallet.balance_clp,
+                    ad_banner=ad,
+                    note=f'Clic CPC en anuncio #{ad.pk} ({ad.title[:40]})',
+                )
+                if ad.remaining_budget_clp < int(ad.cpc_clp or 1) or (ad.max_clicks is not None and ad.clicks_count >= ad.max_clicks):
+                    ad.is_active = False
+                    ad.save(update_fields=['is_active'])
+
+            return {'charged': bool(charged_amount), 'charged_clp': charged_amount}
+
     def save(self, *args, **kwargs):
+        if self.reach_scope == 'country':
+            self.is_national = True
         if self.image and hasattr(self.image, 'file') and not str(self.image.name).endswith('.webp'):
             compressed = compress_to_webp(self.image, max_width=1000, quality=82)
             if compressed:
                 self.image.save(compressed.name, compressed, save=False)
         super().save(*args, **kwargs)
+
+
+class AdWallet(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='ad_wallet')
+    balance_clp = models.PositiveIntegerField(default=0, verbose_name='Saldo disponible (CLP)')
+    total_recharged_clp = models.PositiveIntegerField(default=0, verbose_name='Total recargado (CLP)')
+    total_spent_clp = models.PositiveIntegerField(default=0, verbose_name='Total invertido (CLP)')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Billetera Publicitaria'
+        verbose_name_plural = 'Billeteras Publicitarias'
+
+    def __str__(self):
+        return f"Billetera @{self.user.username} (${self.balance_clp} CLP)"
+
+    @classmethod
+    def get_or_create_for(cls, user):
+        wallet, _ = cls.objects.get_or_create(user=user)
+        return wallet
+
+    @classmethod
+    def credit_recharge(cls, recharge_req, reviewer):
+        with transaction.atomic():
+            req = AdRechargeRequest.objects.select_for_update().get(pk=recharge_req.pk)
+            if req.status != 'pending':
+                return False
+            wallet, _ = cls.objects.select_for_update().get_or_create(user=req.user)
+            wallet.balance_clp = F('balance_clp') + req.amount_clp
+            wallet.total_recharged_clp = F('total_recharged_clp') + req.amount_clp
+            wallet.save(update_fields=['balance_clp', 'total_recharged_clp', 'updated_at'])
+            wallet.refresh_from_db()
+
+            req.status = 'approved'
+            req.reviewed_by = reviewer
+            req.reviewed_at = timezone.now()
+            req.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
+
+            AdWalletTransaction.objects.create(
+                wallet=wallet,
+                tx_type='recharge',
+                amount_clp=req.amount_clp,
+                balance_after_clp=wallet.balance_clp,
+                note=f'Recarga aprobada #{req.pk} (Comp: {req.transfer_code})',
+                created_by=reviewer,
+            )
+            return True
+
+
+class AdRechargeRequest(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pendiente de Validación'),
+        ('approved', 'Aprobada'),
+        ('rejected', 'Rechazada'),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='ad_recharges')
+    amount_clp = models.PositiveIntegerField(verbose_name='Monto transferido (CLP)')
+    transfer_code = models.CharField(max_length=120, verbose_name='Código / N° de transferencia')
+    receipt_image = models.ImageField(upload_to='ads/receipts/', blank=True, null=True, verbose_name='Comprobante')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    admin_notes = models.CharField(max_length=240, blank=True, verbose_name='Observación de revisión')
+    reviewed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='reviewed_ad_recharges'
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Solicitud de Recarga Ads'
+        verbose_name_plural = 'Solicitudes de Recarga Ads'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Recarga #{self.pk} @{self.user.username} (${self.amount_clp} CLP)"
+
+
+class AdWalletTransaction(models.Model):
+    TX_TYPE_CHOICES = [
+        ('recharge', 'Recarga Aprobada'),
+        ('reserve', 'Asignación a Anuncio'),
+        ('refund', 'Devolución de Saldo'),
+        ('cpc_charge', 'Consumo por Clic (CPC)'),
+    ]
+    wallet = models.ForeignKey(AdWallet, on_delete=models.CASCADE, related_name='transactions')
+    tx_type = models.CharField(max_length=20, choices=TX_TYPE_CHOICES)
+    amount_clp = models.IntegerField(verbose_name='Monto movimiento (CLP)')
+    balance_after_clp = models.PositiveIntegerField(verbose_name='Saldo billetera tras movimiento')
+    ad_banner = models.ForeignKey(AdBanner, on_delete=models.SET_NULL, null=True, blank=True, related_name='wallet_transactions')
+    note = models.CharField(max_length=240, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Movimiento de Billetera Ads'
+        verbose_name_plural = 'Movimientos de Billetera Ads'
+        ordering = ['-created_at']
+
+
+class AdClickEvent(models.Model):
+    ad_banner = models.ForeignKey(AdBanner, on_delete=models.CASCADE, related_name='click_events')
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    session_key = models.CharField(max_length=64, blank=True, db_index=True)
+    ip_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    charged_clp = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = 'Evento de Clic Ads'
+        verbose_name_plural = 'Eventos de Clic Ads'
+        ordering = ['-created_at']
 
 
 class AnalyticsEvent(models.Model):
@@ -1723,6 +1969,10 @@ class PlatformSettings(models.Model):
         blank=True,
         default='',
         verbose_name='Google Places API Key (opcional para reseñas)'
+    )
+    default_ad_cpc_clp = models.PositiveIntegerField(
+        default=50,
+        verbose_name='Costo base por clic en anuncios (CLP)'
     )
     updated_at = models.DateTimeField(auto_now=True)
 

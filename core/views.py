@@ -26,7 +26,7 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Max, Q, Sum
+from django.db.models import Count, F, Max, Q, Sum
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -39,6 +39,9 @@ from django.views.decorators.http import require_POST
 
 from .models import (
     AdBanner,
+    AdRechargeRequest,
+    AdWallet,
+    AdWalletTransaction,
     AnalyticsEvent,
     Business,
     BusinessApplication,
@@ -112,6 +115,7 @@ PLATFORM_MODULE_CATALOG = {
     'mod_cashier': 'Caja / POS de Cobro',
     'mod_loyalty': 'Fidelización: Seguidores, Misiones y Cupones',
     'mod_stories': 'Historias / Estados de Comercios',
+    'mod_ads_studio': 'Publicidad Autogestionada (Créditos, CPC y Alcance)',
 }
 
 CONNECTED_MODULE_CODES = {
@@ -136,6 +140,7 @@ CONNECTED_MODULE_CODES = {
     'mod_qr_table_orders',
     'mod_cashier',
     'mod_loyalty',
+    'mod_ads_studio',
 }
 
 
@@ -607,7 +612,7 @@ def _pick_ads_from_qs(pool_qs, business, target_commune, target_region, limit):
 
     if target_commune:
         for ad in pool_qs.filter(is_national=False, target_commune__iexact=target_commune).order_by('?'):
-            if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
+            if ad.id not in seen_ids and ad.has_available_budget and _filter_ad_for_business(ad, business):
                 local_pool.append(ad)
                 seen_ids.add(ad.id)
                 if len(local_pool) >= 3:
@@ -615,7 +620,7 @@ def _pick_ads_from_qs(pool_qs, business, target_commune, target_region, limit):
 
     if len(local_pool) < 3 and target_region:
         for ad in pool_qs.filter(is_national=False, target_region__iexact=target_region).order_by('?'):
-            if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
+            if ad.id not in seen_ids and ad.has_available_budget and _filter_ad_for_business(ad, business):
                 local_pool.append(ad)
                 seen_ids.add(ad.id)
                 if len(local_pool) >= 3:
@@ -623,7 +628,7 @@ def _pick_ads_from_qs(pool_qs, business, target_commune, target_region, limit):
 
     if len(local_pool) < 3:
         for ad in pool_qs.filter(is_national=False, target_commune='').order_by('?'):
-            if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
+            if ad.id not in seen_ids and ad.has_available_budget and _filter_ad_for_business(ad, business):
                 local_pool.append(ad)
                 seen_ids.add(ad.id)
                 if len(local_pool) >= 3:
@@ -631,7 +636,7 @@ def _pick_ads_from_qs(pool_qs, business, target_commune, target_region, limit):
 
     national_pool = []
     for ad in pool_qs.filter(is_national=True).order_by('?'):
-        if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
+        if ad.id not in seen_ids and ad.has_available_budget and _filter_ad_for_business(ad, business):
             national_pool.append(ad)
             seen_ids.add(ad.id)
             if len(national_pool) >= 2:
@@ -650,17 +655,22 @@ def get_contextual_ad_banners(business=None, slot=None, commune='', region='', l
     if business and not business.should_show_ads:
         return []
     now = timezone.now()
-    all_active_qs = AdBanner.objects.filter(is_active=True, valid_until__gte=now)
+    all_active_qs = AdBanner.objects.filter(
+        is_active=True, approval_status='approved', valid_until__gte=now
+    )
     target_commune = ((business.commune if business else commune) or '').strip()
     target_region = ((business.region if business else region) or '').strip()
 
+    picked = []
     if slot:
         slot_qs = all_active_qs.filter(Q(slot='any') | Q(slot=slot))
         picked = _pick_ads_from_qs(slot_qs, business, target_commune, target_region, limit)
-        if picked:
-            return picked
+    if not picked:
+        picked = _pick_ads_from_qs(all_active_qs, business, target_commune, target_region, limit)
 
-    return _pick_ads_from_qs(all_active_qs, business, target_commune, target_region, limit)
+    if picked:
+        AdBanner.objects.filter(pk__in=[a.pk for a in picked]).update(views_count=F('views_count') + 1)
+    return picked
 
 
 def get_dual_fixed_banners(business=None, commune=''):
@@ -670,6 +680,7 @@ def get_dual_fixed_banners(business=None, commune=''):
     now = timezone.now()
     qs = AdBanner.objects.filter(
         is_active=True,
+        approval_status='approved',
         valid_until__gte=now
     ).filter(Q(is_dual_split=True) | Q(slot='dual_fixed')).order_by('-valid_until', '-id')
 
@@ -679,11 +690,30 @@ def get_dual_fixed_banners(business=None, commune=''):
 
     matched = []
     for ad in qs:
-        if _filter_ad_for_business(ad, business):
+        if ad.has_available_budget and _filter_ad_for_business(ad, business):
             matched.append(ad)
             if len(matched) >= 2:
                 break
+    if matched:
+        AdBanner.objects.filter(pk__in=[a.pk for a in matched]).update(views_count=F('views_count') + 1)
     return matched
+
+
+def ad_click_redirect_view(request, ad_id):
+    """Registra clic seguro con descuento CPC anti-fraude y redirige al destino."""
+    ad = get_object_or_404(AdBanner, pk=ad_id)
+    if not request.session.session_key:
+        request.session.create()
+    session_key = request.session.session_key or ''
+    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    raw_ip = (xff.split(',')[0].strip() if xff else request.META.get('REMOTE_ADDR', '')) or ''
+    ip_hash = hashlib.sha256(f"{raw_ip}:{settings.SECRET_KEY}".encode('utf-8')).hexdigest() if raw_ip else ''
+
+    ad.record_safe_click(user=request.user, session_key=session_key, ip_hash=ip_hash)
+    dest = (ad.target_url or '').strip()
+    if dest.startswith('http://') or dest.startswith('https://'):
+        return redirect(dest)
+    return redirect('home')
 
 
 def get_active_regions_and_communes():
@@ -1977,6 +2007,243 @@ def my_account_view(request):
         'purchase_history': purchase_history,
         'account_flash_offers': account_flash_offers,
         'ad_banners': ad_banners,
+    })
+
+
+@login_required
+def ad_studio_view(request):
+    """Centro transversal de publicidad (Ad Studio): Billetera, Recargas y Creador con CPC."""
+    if not _is_module_globally_enabled('mod_ads_studio', default=True):
+        messages.error(request, "El módulo de Publicidad Autogestionada está deshabilitado temporalmente.")
+        return redirect('my_account')
+
+    cfg = PlatformSettings.get_solo()
+    default_cpc = max(1, int(getattr(cfg, 'default_ad_cpc_clp', 50) or 50))
+    wallet = AdWallet.get_or_create_for(request.user)
+    user_businesses = list(
+        Business.objects.filter(owner=request.user, is_active=True)
+        .prefetch_related('products')
+        .order_by('name')
+    )
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '').strip()
+
+        if action == 'request_recharge':
+            try:
+                amount_clp = int(request.POST.get('amount_clp', '0') or 0)
+            except ValueError:
+                amount_clp = 0
+            transfer_code = request.POST.get('transfer_code', '').strip()[:120]
+            receipt_file = request.FILES.get('receipt_image')
+            if amount_clp < 1000:
+                messages.error(request, "El monto mínimo de recarga es $1.000 CLP.")
+                return redirect('ad_studio')
+            if not transfer_code:
+                messages.error(request, "Ingresa el código o número de transferencia.")
+                return redirect('ad_studio')
+            AdRechargeRequest.objects.create(
+                user=request.user,
+                amount_clp=amount_clp,
+                transfer_code=transfer_code,
+                receipt_image=receipt_file,
+                status='pending',
+            )
+            messages.success(request, f"✓ Solicitud de recarga por ${amount_clp} CLP enviada. Administración la validará pronto.")
+            return redirect('ad_studio')
+
+        if action == 'create_ad':
+            title = request.POST.get('title', '').strip()[:120]
+            subtitle = request.POST.get('subtitle', '').strip()[:200]
+            keywords = request.POST.get('keywords', '').strip()[:255]
+            slot = request.POST.get('slot', 'directory_bottom').strip()
+            if slot not in dict(AdBanner.SLOT_CHOICES):
+                slot = 'directory_bottom'
+            cta_type = request.POST.get('cta_type', 'url').strip()
+            if cta_type not in dict(AdBanner.CTA_TYPE_CHOICES):
+                cta_type = 'url'
+            cta_text = (request.POST.get('cta_text', '').strip() or 'Conocer más')[:40]
+            reach_scope = request.POST.get('reach_scope', 'commune').strip()
+            if reach_scope not in dict(AdBanner.REACH_SCOPE_CHOICES):
+                reach_scope = 'commune'
+            try:
+                reach_radius_km = max(1, min(200, int(request.POST.get('reach_radius_km', 10) or 10)))
+            except ValueError:
+                reach_radius_km = 10
+            target_region = request.POST.get('target_region', '').strip()[:80]
+            target_commune = request.POST.get('target_commune', '').strip()[:80]
+
+            try:
+                budget_clp = max(0, int(request.POST.get('budget_clp', 0) or 0))
+            except ValueError:
+                budget_clp = 0
+            try:
+                days_valid = max(1, min(90, int(request.POST.get('days_valid', 15) or 15)))
+            except ValueError:
+                days_valid = 15
+            max_clicks_raw = request.POST.get('max_clicks', '').strip()
+            max_views_raw = request.POST.get('max_views', '').strip()
+            max_clicks = int(max_clicks_raw) if max_clicks_raw.isdigit() and int(max_clicks_raw) > 0 else None
+            max_views = int(max_views_raw) if max_views_raw.isdigit() and int(max_views_raw) > 0 else None
+
+            if not title:
+                messages.error(request, "Ingresa un título para tu anuncio.")
+                return redirect('ad_studio')
+            if budget_clp < default_cpc:
+                messages.error(request, f"El presupuesto mínimo debe cubrir al menos 1 clic (${default_cpc} CLP).")
+                return redirect('ad_studio')
+
+            biz_obj = None
+            prod_obj = None
+            biz_id = request.POST.get('business_id', '').strip()
+            prod_id = request.POST.get('product_id', '').strip()
+            if biz_id.isdigit():
+                biz_obj = Business.objects.filter(pk=int(biz_id), owner=request.user).first()
+            if prod_id.isdigit():
+                prod_obj = Product.objects.filter(pk=int(prod_id), business__owner=request.user).select_related('business').first()
+                if prod_obj and not biz_obj:
+                    biz_obj = prod_obj.business
+
+            raw_target_url = request.POST.get('target_url', '').strip()
+            if cta_type == 'business' and biz_obj:
+                raw_target_url = request.build_absolute_uri(reverse('business_profile', args=[biz_obj.slug]))
+            elif cta_type == 'product' and biz_obj:
+                raw_target_url = request.build_absolute_uri(reverse('public_menu', args=[biz_obj.slug]))
+            elif cta_type == 'whatsapp':
+                wa_digits = re.sub(r'\D+', '', request.POST.get('whatsapp_phone', '').strip())
+                if not wa_digits and biz_obj and biz_obj.whatsapp_number:
+                    wa_digits = re.sub(r'\D+', '', biz_obj.whatsapp_number)
+                if wa_digits:
+                    raw_target_url = f"https://wa.me/{wa_digits}"
+
+            if not (raw_target_url.startswith('http://') or raw_target_url.startswith('https://')):
+                messages.error(request, "El enlace de destino debe comenzar con https:// o http:// (o selecciona un local/WhatsApp válido).")
+                return redirect('ad_studio')
+
+            image_file = request.FILES.get('image')
+            if not image_file:
+                cropped_b64 = request.POST.get('cropped_image_b64', '').strip()
+                if cropped_b64.startswith('data:image/') and ';base64,' in cropped_b64:
+                    import base64
+                    from django.core.files.base import ContentFile
+                    try:
+                        _hdr, b64_data = cropped_b64.split(';base64,', 1)
+                        decoded = base64.b64decode(b64_data)
+                        if len(decoded) <= 6 * 1024 * 1024:
+                            image_file = ContentFile(decoded, name=f"ad_{request.user.pk}_{secrets.token_hex(4)}.webp")
+                    except Exception:
+                        image_file = None
+
+            with transaction.atomic():
+                locked_wallet = AdWallet.objects.select_for_update().get(pk=wallet.pk)
+                if locked_wallet.balance_clp < budget_clp:
+                    messages.error(request, f"Saldo insuficiente en tu billetera (${locked_wallet.balance_clp} CLP disponibles).")
+                    return redirect('ad_studio')
+                locked_wallet.balance_clp = F('balance_clp') - budget_clp
+                locked_wallet.total_spent_clp = F('total_spent_clp') + budget_clp
+                locked_wallet.save(update_fields=['balance_clp', 'total_spent_clp', 'updated_at'])
+                locked_wallet.refresh_from_db()
+
+                ad = AdBanner(
+                    owner=request.user,
+                    business=biz_obj,
+                    product=prod_obj,
+                    title=title,
+                    subtitle=subtitle,
+                    keywords=keywords,
+                    slot=slot,
+                    is_dual_split=(slot == 'dual_fixed'),
+                    cta_type=cta_type,
+                    cta_text=cta_text,
+                    target_url=raw_target_url,
+                    reach_scope=reach_scope,
+                    reach_radius_km=reach_radius_km,
+                    center_lat=biz_obj.latitude if biz_obj else None,
+                    center_lng=biz_obj.longitude if biz_obj else None,
+                    is_national=(reach_scope == 'country'),
+                    target_region=target_region if reach_scope in ('region', 'commune') else '',
+                    target_commune=target_commune if reach_scope == 'commune' else '',
+                    image=image_file,
+                    approval_status='pending_review',
+                    is_cpc_enabled=True,
+                    budget_clp=budget_clp,
+                    spent_clp=0,
+                    cpc_clp=default_cpc,
+                    max_clicks=max_clicks,
+                    max_views=max_views,
+                    valid_until=timezone.now() + timedelta(days=days_valid),
+                    is_active=True,
+                )
+                ad.save()
+                cat_ids = [int(cid) for cid in request.POST.getlist('target_categories') if str(cid).isdigit()]
+                if cat_ids:
+                    ad.target_categories.set(BusinessCategory.objects.filter(pk__in=cat_ids))
+
+                AdWalletTransaction.objects.create(
+                    wallet=locked_wallet,
+                    tx_type='reserve',
+                    amount_clp=-budget_clp,
+                    balance_after_clp=locked_wallet.balance_clp,
+                    ad_banner=ad,
+                    note=f'Presupuesto reservado para anuncio #{ad.pk} ({ad.title[:40]})',
+                    created_by=request.user,
+                )
+
+            messages.success(request, "✓ Tu anuncio fue enviado a revisión del administrador. Se activará al ser aprobado.")
+            return redirect('ad_studio')
+
+        if action == 'toggle_ad':
+            ad_id = request.POST.get('ad_id', '').strip()
+            if ad_id.isdigit():
+                ad = get_object_or_404(AdBanner, pk=int(ad_id), owner=request.user)
+                if not ad.is_active and not ad.has_available_budget:
+                    messages.error(request, "Este anuncio ya agotó su presupuesto o límite.")
+                else:
+                    ad.is_active = not ad.is_active
+                    ad.save(update_fields=['is_active'])
+                    messages.success(request, f"✓ Anuncio {'reactivado' if ad.is_active else 'pausado'}.")
+            return redirect('ad_studio')
+
+        if action == 'refund_ad':
+            ad_id = request.POST.get('ad_id', '').strip()
+            if ad_id.isdigit():
+                with transaction.atomic():
+                    ad = get_object_or_404(AdBanner.objects.select_for_update(), pk=int(ad_id), owner=request.user)
+                    rem = ad.remaining_budget_clp
+                    if rem > 0 and ad.is_cpc_enabled:
+                        locked_wallet = AdWallet.objects.select_for_update().get(pk=wallet.pk)
+                        locked_wallet.balance_clp = F('balance_clp') + rem
+                        locked_wallet.save(update_fields=['balance_clp', 'updated_at'])
+                        locked_wallet.refresh_from_db()
+                        ad.budget_clp = ad.spent_clp
+                        ad.is_active = False
+                        ad.save(update_fields=['budget_clp', 'is_active'])
+                        AdWalletTransaction.objects.create(
+                            wallet=locked_wallet,
+                            tx_type='refund',
+                            amount_clp=rem,
+                            balance_after_clp=locked_wallet.balance_clp,
+                            ad_banner=ad,
+                            note=f'Reembolso saldo no utilizado anuncio #{ad.pk}',
+                            created_by=request.user,
+                        )
+                        messages.success(request, f"✓ Se devolvieron ${rem} CLP a tu billetera.")
+            return redirect('ad_studio')
+
+    regions_list, _communes_by_region, all_communes = get_active_regions_and_communes()
+    return render(request, 'ad_studio.html', {
+        'wallet': wallet,
+        'transactions': wallet.transactions.all()[:20],
+        'recharges': AdRechargeRequest.objects.filter(user=request.user)[:15],
+        'my_ads': AdBanner.objects.filter(owner=request.user).order_by('-id')[:30],
+        'user_businesses': user_businesses,
+        'categories': BusinessCategory.objects.all().order_by('name'),
+        'regions_list': regions_list,
+        'all_communes': all_communes,
+        'default_cpc': default_cpc,
+        'slot_choices': AdBanner.SLOT_CHOICES,
+        'cta_choices': AdBanner.CTA_TYPE_CHOICES,
+        'reach_choices': AdBanner.REACH_SCOPE_CHOICES,
     })
 
 
@@ -5878,6 +6145,8 @@ def superadmin_dashboard(request):
         'order_statuses': Order.STATUS_CHOICES,
         'promotions': Promotion.objects.select_related('business').all()[:50],
         'banners': AdBanner.objects.prefetch_related('target_categories', 'excluded_categories').all(),
+        'pending_ad_recharges': AdRechargeRequest.objects.filter(status='pending').select_related('user')[:30],
+        'pending_ad_banners': AdBanner.objects.filter(approval_status='pending_review').select_related('owner', 'business')[:30],
         'banner_slots': AdBanner.SLOT_CHOICES,
         'system_modules': system_modules_list,
         'available_module_choices': available_module_choices,
@@ -6449,6 +6718,69 @@ def superadmin_promo_action(request, promo_id):
         'is_active': promo.is_active,
         'message': f"Promo '{promo.title}': {'Activa' if promo.is_active else 'Pausada'}.",
     })
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
+def superadmin_ad_recharge_action(request, req_id):
+    req = get_object_or_404(AdRechargeRequest, pk=req_id)
+    action = request.POST.get('action', '').strip()
+    if action == 'approve':
+        if AdWallet.credit_recharge(req, request.user):
+            messages.success(request, f"✓ Recarga #{req.pk} (${req.amount_clp} CLP) acreditada a @{req.user.username}.")
+        else:
+            messages.info(request, "Esta recarga ya fue procesada.")
+    elif action == 'reject':
+        if req.status == 'pending':
+            req.status = 'rejected'
+            req.admin_notes = (request.POST.get('admin_notes', '').strip() or 'Comprobante no válido')[:240]
+            req.reviewed_by = request.user
+            req.reviewed_at = timezone.now()
+            req.save(update_fields=['status', 'admin_notes', 'reviewed_by', 'reviewed_at'])
+            messages.success(request, f"Recarga #{req.pk} rechazada.")
+    return redirect('/superadmin/?tab=banners')
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
+def superadmin_ad_review_action(request, ad_id):
+    action = request.POST.get('action', '').strip()
+    with transaction.atomic():
+        ad = get_object_or_404(AdBanner.objects.select_for_update(), pk=ad_id)
+        if action == 'approve':
+            ad.approval_status = 'approved'
+            ad.rejection_reason = ''
+            ad.reviewed_by = request.user
+            ad.reviewed_at = timezone.now()
+            ad.is_active = True
+            ad.save(update_fields=['approval_status', 'rejection_reason', 'reviewed_by', 'reviewed_at', 'is_active'])
+            messages.success(request, f"✓ Anuncio «{ad.title}» aprobado y publicado.")
+        elif action == 'reject':
+            reason = (request.POST.get('rejection_reason', '').strip() or 'No cumple con las políticas de contenido.')[:240]
+            rem = ad.remaining_budget_clp
+            ad.approval_status = 'rejected'
+            ad.rejection_reason = reason
+            ad.reviewed_by = request.user
+            ad.reviewed_at = timezone.now()
+            ad.is_active = False
+            if rem > 0 and ad.is_cpc_enabled and ad.owner_id:
+                wallet, _ = AdWallet.objects.select_for_update().get_or_create(user=ad.owner)
+                wallet.balance_clp = F('balance_clp') + rem
+                wallet.save(update_fields=['balance_clp', 'updated_at'])
+                wallet.refresh_from_db()
+                ad.budget_clp = ad.spent_clp
+                AdWalletTransaction.objects.create(
+                    wallet=wallet,
+                    tx_type='refund',
+                    amount_clp=rem,
+                    balance_after_clp=wallet.balance_clp,
+                    ad_banner=ad,
+                    note=f'Reembolso por rechazo de anuncio #{ad.pk}',
+                    created_by=request.user,
+                )
+            ad.save(update_fields=['approval_status', 'rejection_reason', 'reviewed_by', 'reviewed_at', 'is_active', 'budget_clp'])
+            messages.success(request, f"Anuncio «{ad.title}» rechazado y saldo devuelto.")
+    return redirect('/superadmin/?tab=banners')
 
 
 @user_passes_test(_is_superadmin, login_url='panel_login')

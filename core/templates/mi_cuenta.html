@@ -70,6 +70,13 @@
           <p class="text-base font-black text-white leading-tight">{{ purchase_history|length }}</p>
         </button>
       </div>
+      <div class="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-2">
+        <span class="text-[11px] text-indigo-100 font-semibold">¿Quieres promocionar un producto o servicio?</span>
+        <a href="{% url 'ad_studio' %}"
+           class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] shrink-0 transition">
+          Publicar Anuncio →
+        </a>
+      </div>
     </section>
 
     <!-- BARRA DE PESTAÑAS COMPACTA -->

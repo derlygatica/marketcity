@@ -1262,6 +1262,75 @@
     <!-- SECCIÓN 5: PUBLICIDAD SEGMENTADA                                      -->
     <!-- ===================================================================== -->
     <section x-show="section === 'banners'" x-cloak class="space-y-4">
+      {% if pending_ad_recharges %}
+      <div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 shadow-sm space-y-2.5 text-xs">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+          Recargas de Créditos Ads Pendientes ({{ pending_ad_recharges|length }})
+        </h2>
+        <div class="space-y-2">
+          {% for req in pending_ad_recharges %}
+            <div class="bg-white border border-amber-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-black text-slate-900">@{{ req.user.username }} · <span class="text-emerald-700">${{ req.amount_clp }} CLP</span></p>
+                <p class="text-[11px] text-slate-500">Comprobante: <strong>{{ req.transfer_code }}</strong> · {{ req.created_at|date:"d/m/Y H:i" }}
+                  {% if req.receipt_image %} · <a href="{{ req.receipt_image.url }}" target="_blank" rel="noopener" class="text-sky-600 font-bold hover:underline">Ver imagen ↗</a>{% endif %}
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <form method="post" action="{% url 'superadmin_ad_recharge_action' req.id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="approve">
+                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Aprobar</button>
+                </form>
+                <form method="post" action="{% url 'superadmin_ad_recharge_action' req.id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="reject">
+                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-extrabold">Rechazar</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if pending_ad_banners %}
+      <div class="bg-sky-50 border border-sky-300 rounded-2xl p-4 shadow-sm space-y-2.5 text-xs">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-sky-900">
+          Anuncios de Usuarios Pendientes de Revisión ({{ pending_ad_banners|length }})
+        </h2>
+        <div class="space-y-2">
+          {% for pad in pending_ad_banners %}
+            <div class="bg-white border border-sky-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                {% if pad.image %}
+                  <img src="{{ pad.image.url }}" alt="{{ pad.title }}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0">
+                {% endif %}
+                <div class="min-w-0">
+                  <p class="font-black text-slate-900 truncate">{{ pad.title }} <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px]">{{ pad.get_slot_display }}</span></p>
+                  <p class="text-[11px] text-slate-500 truncate">@{{ pad.owner.username|default:'admin' }} · Alcance: {{ pad.get_reach_scope_display }} · Presupuesto: <strong>${{ pad.budget_clp }} CLP</strong> (${{ pad.cpc_clp }}/clic)</p>
+                  <a href="{{ pad.target_url }}" target="_blank" rel="noopener" class="text-[11px] text-sky-600 hover:underline truncate block">{{ pad.target_url }} ↗</a>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <form method="post" action="{% url 'superadmin_ad_review_action' pad.id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="approve">
+                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Aprobar y Publicar</button>
+                </form>
+                <form method="post" action="{% url 'superadmin_ad_review_action' pad.id %}" class="flex items-center gap-1">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="reject">
+                  <input type="text" name="rejection_reason" placeholder="Motivo (opcional)" class="px-2 py-1 rounded-lg border border-slate-300 text-[11px] w-32">
+                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-extrabold">Rechazar</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewAd: false }">
         <div class="flex items-center justify-between">
           <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Banners Publicitarios ({{ banners|length }})</h2>

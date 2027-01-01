@@ -1,0 +1,869 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ad Studio · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style>[x-cloak]{display:none !important;}</style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
+  {% include 'partials/session_bar.html' %}
+  {% include 'partials/site_header.html' with active_nav='ad_studio' %}
+
+  {% if messages %}
+    <div class="w-full max-w-6xl mx-auto px-3 sm:px-4 pt-3 space-y-1.5">
+      {% for message in messages %}
+        <div class="p-3 rounded-2xl shadow-sm flex items-center gap-2 text-xs font-bold {% if message.tags == 'success' %}bg-emerald-50 border border-emerald-200 text-emerald-900{% elif message.tags == 'info' %}bg-sky-50 border border-sky-200 text-sky-900{% else %}bg-rose-50 border border-rose-200 text-rose-800{% endif %}">
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <main class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-4 text-xs"
+        x-data="adStudioApp({
+          defaultCpc: {{ default_cpc|default:50 }},
+          walletBalance: {{ wallet.balance_clp|default:0 }},
+          initialSlot: '{{ slot_choices.1.0|default:"directory_bottom"|escapejs }}'
+        })">
+
+    <!-- CABECERA COMPACTA CON GRADIENTE Y BILLETERA -->
+    <section class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-sky-900 text-white p-4 sm:p-5 shadow-md">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="min-w-0">
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-400/15 border border-cyan-300/30 text-cyan-200 text-[10px] font-black uppercase tracking-wider mb-1.5">
+            <span>Ad Studio</span>
+            <span>·</span>
+            <span>${{ default_cpc }} CLP/clic</span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight leading-tight">
+            Centro de Publicidad Market City
+          </h1>
+          <p class="text-[11px] sm:text-xs text-sky-200/90 mt-0.5">
+            Crea anuncios locales por clic (CPC), recorta tu imagen al formato exacto y controla tu presupuesto.
+          </p>
+        </div>
+
+        <button type="button" @click="tab = 'billetera'"
+                class="min-h-[44px] px-4 py-2 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs shadow-sm transition shrink-0 inline-flex items-center justify-center gap-1.5">
+          <span>+ Recargar Billetera</span>
+        </button>
+      </div>
+
+      <!-- KPIs BILLETERA -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
+        <div class="rounded-2xl bg-white/10 border border-white/15 px-3 py-2.5">
+          <p class="text-[10px] text-emerald-200 font-bold uppercase tracking-wide">Saldo Disponible</p>
+          <p class="text-base sm:text-lg font-black text-white leading-tight">${{ wallet.balance_clp }} <span class="text-[10px] font-bold text-sky-200">CLP</span></p>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-white/15 px-3 py-2.5">
+          <p class="text-[10px] text-cyan-200 font-bold uppercase tracking-wide">Total Recargado</p>
+          <p class="text-base sm:text-lg font-black text-white leading-tight">${{ wallet.total_recharged_clp }} <span class="text-[10px] font-bold text-sky-200">CLP</span></p>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-white/15 px-3 py-2.5">
+          <p class="text-[10px] text-amber-200 font-bold uppercase tracking-wide">Total Invertido</p>
+          <p class="text-base sm:text-lg font-black text-white leading-tight">${{ wallet.total_spent_clp }} <span class="text-[10px] font-bold text-sky-200">CLP</span></p>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-white/15 px-3 py-2.5">
+          <p class="text-[10px] text-indigo-200 font-bold uppercase tracking-wide">Costo Base</p>
+          <p class="text-base sm:text-lg font-black text-white leading-tight">${{ default_cpc }} <span class="text-[10px] font-bold text-sky-200">CLP/clic</span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- BARRA DE PESTAÑAS -->
+    <nav class="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm sticky top-2 z-20" aria-label="Secciones de Ad Studio">
+      <button type="button" @click="tab = 'crear'"
+              :class="tab === 'crear' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+              class="min-h-[44px] px-2 sm:px-3 py-2 rounded-xl font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition">
+        <span>Crear Anuncio</span>
+      </button>
+      <button type="button" @click="tab = 'campanas'"
+              :class="tab === 'campanas' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+              class="min-h-[44px] px-2 sm:px-3 py-2 rounded-xl font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition">
+        <span>Mis Campañas ({{ my_ads|length }})</span>
+      </button>
+      <button type="button" @click="tab = 'billetera'"
+              :class="tab === 'billetera' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+              class="min-h-[44px] px-2 sm:px-3 py-2 rounded-xl font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition">
+        <span>Billetera y Recargas</span>
+      </button>
+    </nav>
+
+    <!-- PESTAÑA 1: CREAR ANUNCIO -->
+    <section x-show="tab === 'crear'" x-cloak>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+        <!-- FORMULARIO (IZQUIERDA EN DESKTOP) -->
+        <form method="post" enctype="multipart/form-data" @submit="prepareSubmit($event)"
+              class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-5">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_ad">
+          <input type="hidden" name="cropped_image_b64" :value="croppedImageB64">
+
+          <!-- 1. FORMATO / SLOT -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-black text-slate-900">1. Elige el formato del anuncio</h2>
+              <span class="text-[11px] font-bold text-indigo-600" x-text="slotSpecLabel"></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {% for val, label in slot_choices %}
+                <label class="cursor-pointer rounded-2xl border p-3 transition flex items-start gap-2.5 min-h-[44px]"
+                       :class="slot === '{{ val|escapejs }}' ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20' : 'border-slate-200 hover:border-slate-300 bg-white'">
+                  <input type="radio" name="slot" value="{{ val }}" x-model="slot"
+                         @change="onSlotChange()" class="mt-0.5 accent-indigo-600 shrink-0">
+                  <div class="min-w-0 flex-1">
+                    <p class="font-extrabold text-slate-900 text-xs leading-snug">{{ label }}</p>
+                    <p class="text-[10px] font-bold mt-0.5 {% if val == 'dual_fixed' %}text-amber-700{% elif val == 'feed_card' %}text-emerald-700{% else %}text-slate-500{% endif %}">
+                      {% if val == 'dual_fixed' %}
+                        Solo Texto · Barra 50%/50%
+                      {% elif val == 'feed_card' %}
+                        Proporción 4:3 · 800×600 px
+                      {% else %}
+                        Proporción 1:1 · 400×400 px
+                      {% endif %}
+                    </p>
+                  </div>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- 2. RECORTADOR DE IMAGEN HTML5 CANVAS -->
+          <div class="space-y-2.5 pt-2 border-t border-slate-100" x-show="!isTextOnly" x-cloak>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-black text-slate-900">2. Imagen y Recorte Táctil</h2>
+                <p class="text-[11px] text-slate-500">Sube tu foto y arrastra con el dedo o mouse para encuadrar (<span class="font-bold text-slate-700" x-text="slotSpecLabel"></span>).</p>
+              </div>
+              <label class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs cursor-pointer inline-flex items-center justify-center transition">
+                <span x-text="hasImage ? 'Cambiar foto' : 'Subir foto'"></span>
+                <input type="file" name="image" x-ref="fileInput" accept="image/*" class="sr-only" @change="onFileSelected($event)">
+              </label>
+            </div>
+
+            <div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3 space-y-3">
+              <div x-show="!hasImage" class="py-8 text-center space-y-1.5">
+                <p class="font-extrabold text-slate-700 text-xs">Aún no has seleccionado una imagen</p>
+                <p class="text-[11px] text-slate-500">Formato recomendado: JPG, PNG o WebP. Se ajustará automáticamente a <span class="font-bold" x-text="slotSpecLabel"></span>.</p>
+              </div>
+
+              <div x-show="hasImage" class="space-y-3">
+                <div class="w-full max-w-sm mx-auto rounded-2xl overflow-hidden bg-slate-900 shadow-inner border border-slate-300 relative"
+                     :class="isFourThree ? 'aspect-[4/3]' : 'aspect-square'">
+                  <canvas x-ref="cropCanvas"
+                          class="w-full h-full block touch-none select-none cursor-grab active:cursor-grabbing"
+                          @pointerdown="startDrag($event)"
+                          @pointermove="onDrag($event)"
+                          @pointerup="endDrag($event)"
+                          @pointercancel="endDrag($event)"></canvas>
+                  <div class="pointer-events-none absolute inset-0 border-2 border-white/30 rounded-2xl"></div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-white p-2.5 rounded-xl border border-slate-200">
+                  <label class="flex items-center gap-2 flex-1 text-[11px] font-bold text-slate-700">
+                    <span class="shrink-0">Zoom</span>
+                    <input type="range" min="1" max="3" step="0.05" x-model.number="zoom"
+                           @input="drawCanvas()" class="w-full accent-indigo-600 min-h-[32px]">
+                    <span class="w-10 text-right font-mono text-slate-600" x-text="zoom.toFixed(1) + 'x'"></span>
+                  </label>
+                  <button type="button" @click="resetCrop()"
+                          class="min-h-[44px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition shrink-0">
+                    Centrar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div x-show="isTextOnly" x-cloak class="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-amber-900 font-bold text-[11px]">
+            El formato <strong>Barra Fija Dual</strong> es 100% texto de alto contraste, por lo que no requiere imagen.
+          </div>
+
+          <!-- 3. TEXTOS + ASISTENTE DE CALIDAD -->
+          <div class="space-y-3 pt-2 border-t border-slate-100">
+            <h2 class="text-sm font-black text-slate-900">3. Contenido del Anuncio</h2>
+
+            <!-- TÍTULO -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label for="ad-title" class="font-extrabold text-slate-800">Título principal *</label>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                        :class="qualityBadgeClass" x-text="qualityLabel"></span>
+                  <span class="text-[11px] font-mono text-slate-500" x-text="title.length + '/120'"></span>
+                </div>
+              </div>
+              <input id="ad-title" type="text" name="title" maxlength="120" required
+                     spellcheck="true" lang="es-CL" x-model="title"
+                     placeholder="Ej: 2x1 en Sushi Handroll hoy en Providencia"
+                     class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+
+              <!-- ALERTAS DE CALIDAD EN VIVO -->
+              <div class="space-y-1" x-show="excessiveCaps || hasDoubleSpaces || hasUrlInTitle" x-cloak>
+                <p x-show="excessiveCaps" class="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                  Evita escribir más del 60% en MAYÚSCULAS; reduce la legibilidad y puede parecer spam.
+                </p>
+                <p x-show="hasDoubleSpaces" class="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                  Detectamos espacios dobles en tu título.
+                </p>
+                <p x-show="hasUrlInTitle" class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1">
+                  No incluyas URLs o enlaces web en el título; usa el botón de acción (CTA) más abajo.
+                </p>
+              </div>
+            </div>
+
+            <!-- SUBTÍTULO -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <label for="ad-subtitle" class="font-extrabold text-slate-800">Subtítulo / Descripción corta</label>
+                <span class="text-[11px] font-mono text-slate-500" x-text="subtitle.length + '/200'"></span>
+              </div>
+              <textarea id="ad-subtitle" name="subtitle" rows="2" maxlength="200"
+                        spellcheck="true" lang="es-CL" x-model="subtitle"
+                        placeholder="Ej: Retiro en local o despacho rápido. Válido hasta agotar stock."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            </div>
+
+            <!-- KEYWORDS -->
+            <div class="space-y-1">
+              <label for="ad-keywords" class="font-extrabold text-slate-800">Palabras clave (opcional)</label>
+              <input id="ad-keywords" type="text" name="keywords" maxlength="255"
+                     spellcheck="true" lang="es-CL"
+                     placeholder="sushi, promo, delivery"
+                     class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+
+            <!-- RUBROS / CATEGORÍAS -->
+            {% if categories %}
+              <div class="space-y-1.5">
+                <p class="font-extrabold text-slate-800">Rubros objetivo (opcional, vacío = todos)</p>
+                <div class="flex flex-wrap gap-1.5">
+                  {% for cat in categories %}
+                    <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 min-h-[36px]">
+                      <input type="checkbox" name="target_categories" value="{{ cat.id }}" class="accent-indigo-600">
+                      <span>{{ cat.name }}</span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endif %}
+          </div>
+
+          <!-- 4. BOTÓN DE ACCIÓN (CTA) -->
+          <div class="space-y-3 pt-2 border-t border-slate-100">
+            <h2 class="text-sm font-black text-slate-900">4. Botón de Acción (CTA)</h2>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="ad-cta-type" class="font-extrabold text-slate-800">Destino al hacer clic</label>
+                <select id="ad-cta-type" name="cta_type" x-model="ctaType"
+                        class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  {% for val, label in cta_choices %}
+                    <option value="{{ val }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label for="ad-cta-text" class="font-extrabold text-slate-800">Texto del botón</label>
+                <input id="ad-cta-text" type="text" name="cta_text" maxlength="40" x-model="ctaText"
+                       spellcheck="true" lang="es-CL"
+                       class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+            </div>
+
+            {% if user_businesses %}
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="space-y-1">
+                  <label for="ad-business" class="font-extrabold text-slate-800">Local asociado (opcional)</label>
+                  <select id="ad-business" name="business_id" x-model="businessId"
+                          class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="">-- Ninguno --</option>
+                    {% for biz in user_businesses %}
+                      <option value="{{ biz.id }}">{{ biz.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="space-y-1">
+                  <label for="ad-product" class="font-extrabold text-slate-800">Producto destacado (opcional)</label>
+                  <select id="ad-product" name="product_id"
+                          class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="">-- Ninguno --</option>
+                    {% for biz in user_businesses %}
+                      {% for prod in biz.products.all %}
+                        <option value="{{ prod.id }}">{{ biz.name }} · {{ prod.name }}</option>
+                      {% endfor %}
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+            {% endif %}
+
+            <div x-show="ctaType === 'whatsapp'" x-cloak class="space-y-1">
+              <label for="ad-whatsapp" class="font-extrabold text-slate-800">Número de WhatsApp</label>
+              <input id="ad-whatsapp" type="tel" name="whatsapp_phone" placeholder="+56 9 1234 5678"
+                     class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+
+            <div x-show="ctaType === 'url' || ctaType === 'contact_form'" x-cloak class="space-y-1">
+              <label for="ad-target-url" class="font-extrabold text-slate-800">Enlace de destino (URL)</label>
+              <input id="ad-target-url" type="url" name="target_url" placeholder="https://..."
+                     class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+
+          <!-- 5. ALCANCE TERRITORIAL -->
+          <div class="space-y-3 pt-2 border-t border-slate-100">
+            <h2 class="text-sm font-black text-slate-900">5. Alcance Territorial</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="ad-reach-scope" class="font-extrabold text-slate-800">Cobertura</label>
+                <select id="ad-reach-scope" name="reach_scope" x-model="reachScope"
+                        class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  {% for val, label in reach_choices %}
+                    <option value="{{ val }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div x-show="reachScope === 'km'" x-cloak class="space-y-1">
+                <label for="ad-radius-km" class="font-extrabold text-slate-800">Radio (1 a 200 km)</label>
+                <input id="ad-radius-km" type="number" name="reach_radius_km" min="1" max="200" value="10"
+                       class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+
+              <div x-show="reachScope === 'commune'" x-cloak class="space-y-1">
+                <label for="ad-commune" class="font-extrabold text-slate-800">Comuna objetivo</label>
+                <select id="ad-commune" name="target_commune"
+                        class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="">Todas las comunas</option>
+                  {% for commune in all_communes %}
+                    <option value="{{ commune }}">{{ commune }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div x-show="reachScope === 'region'" x-cloak class="space-y-1">
+                <label for="ad-region" class="font-extrabold text-slate-800">Región objetivo</label>
+                <select id="ad-region" name="target_region"
+                        class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="">Todas las regiones</option>
+                  {% for region in regions_list %}
+                    <option value="{{ region }}">{{ region }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. PRESUPUESTO Y LÍMITES -->
+          <div class="space-y-3 pt-2 border-t border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-black text-slate-900">6. Presupuesto y Duración</h2>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-black text-[11px]">
+                ≈ <span x-text="estimatedClicks"></span> clics estimados
+              </span>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button type="button" @click="budgetClp = 2000"
+                      :class="budgetClp == 2000 ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'"
+                      class="min-h-[44px] px-4 py-2 rounded-xl border font-black text-xs transition">$2.000</button>
+              <button type="button" @click="budgetClp = 5000"
+                      :class="budgetClp == 5000 ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'"
+                      class="min-h-[44px] px-4 py-2 rounded-xl border font-black text-xs transition">$5.000</button>
+              <button type="button" @click="budgetClp = 10000"
+                      :class="budgetClp == 10000 ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'"
+                      class="min-h-[44px] px-4 py-2 rounded-xl border font-black text-xs transition">$10.000</button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="col-span-2 sm:col-span-1 space-y-1">
+                <label for="ad-budget" class="font-extrabold text-slate-800">Presupuesto (CLP) *</label>
+                <input id="ad-budget" type="number" name="budget_clp" min="{{ default_cpc }}" step="100" required
+                       x-model.number="budgetClp"
+                       class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-black focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+              <div class="space-y-1">
+                <label for="ad-days" class="font-extrabold text-slate-800">Días vigencia</label>
+                <input id="ad-days" type="number" name="days_valid" min="1" max="90" value="15"
+                       class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+              <div class="space-y-1">
+                <label for="ad-max-clicks" class="font-extrabold text-slate-800">Máx. clics (opc.)</label>
+                <input id="ad-max-clicks" type="number" name="max_clicks" min="1" placeholder="Sin límite"
+                       class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+              <div class="space-y-1">
+                <label for="ad-max-views" class="font-extrabold text-slate-800">Máx. vistas (opc.)</label>
+                <input id="ad-max-views" type="number" name="max_views" min="1" placeholder="Sin límite"
+                       class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </div>
+            </div>
+
+            <p x-show="budgetClp > walletBalance" x-cloak class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2.5">
+              Tu presupuesto supera tu saldo actual (${{ wallet.balance_clp }} CLP). Recarga tu billetera o ajusta el monto.
+            </p>
+          </div>
+
+          <button type="submit"
+                  class="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-sm transition">
+            Enviar Anuncio a Revisión
+          </button>
+        </form>
+
+        <!-- VISTA PREVIA EN VIVO (DERECHA FIJA EN DESKTOP) -->
+        <aside class="lg:col-span-5 lg:sticky lg:top-16 space-y-3">
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm font-black text-slate-900">Vista Previa en Vivo</h2>
+              <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                <button type="button" @click="previewMode = 'mobile'"
+                        :class="previewMode === 'mobile' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'"
+                        class="min-h-[36px] px-3 py-1 rounded-lg font-extrabold text-[11px] transition">
+                  Móvil
+                </button>
+                <button type="button" @click="previewMode = 'desktop'"
+                        :class="previewMode === 'desktop' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'"
+                        class="min-h-[36px] px-3 py-1 rounded-lg font-extrabold text-[11px] transition">
+                  Desktop
+                </button>
+              </div>
+            </div>
+
+            <!-- MARCO DE PREVISUALIZACIÓN -->
+            <div class="rounded-2xl bg-slate-100 border border-slate-200 p-3 sm:p-4 flex justify-center">
+              <div class="w-full transition-all duration-200"
+                   :class="previewMode === 'mobile' ? 'max-w-[320px]' : 'max-w-full'">
+
+                <!-- PREVIEW SOLO TEXTO (dual_fixed) -->
+                <template x-if="isTextOnly">
+                  <div class="rounded-2xl bg-gradient-to-r from-slate-900 to-indigo-900 text-white p-3.5 shadow-md flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <span class="inline-block text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/15 text-cyan-200 mb-1">Patrocinado</span>
+                      <p class="font-black text-xs sm:text-sm leading-snug truncate" x-text="title || 'Tu título aparecerá aquí'"></p>
+                      <p class="text-[11px] text-sky-200 truncate" x-text="subtitle || 'Subtítulo breve de tu promoción'"></p>
+                    </div>
+                    <span class="shrink-0 px-3 py-2 rounded-xl bg-emerald-400 text-slate-950 font-black text-[11px]"
+                          x-text="ctaText || 'Conocer más'"></span>
+                  </div>
+                </template>
+
+                <!-- PREVIEW CON IMAGEN (1:1 o 4:3) -->
+                <template x-if="!isTextOnly">
+                  <div class="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
+                    <div class="bg-slate-200 relative overflow-hidden"
+                         :class="isFourThree ? 'aspect-[4/3]' : 'aspect-square'">
+                      <img x-show="croppedImageB64" :src="croppedImageB64" alt="Vista previa del anuncio"
+                           class="w-full h-full object-cover">
+                      <div x-show="!croppedImageB64" class="w-full h-full flex flex-col items-center justify-center text-slate-500 p-4 text-center">
+                        <span class="font-black text-xs" x-text="slotSpecLabel"></span>
+                        <span class="text-[11px] mt-0.5">Sube una imagen para previsualizar</span>
+                      </div>
+                      <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[9px] font-black uppercase tracking-wider">
+                        Patrocinado
+                      </span>
+                    </div>
+                    <div class="p-3.5 space-y-2">
+                      <p class="font-black text-slate-900 text-sm leading-snug break-words"
+                         x-text="title || 'Título atractivo de tu anuncio'"></p>
+                      <p class="text-[11px] text-slate-600 leading-relaxed break-words"
+                         x-text="subtitle || 'Describe tu oferta, horario o beneficio principal para atraer clics.'"></p>
+                      <div class="pt-1">
+                        <span class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center justify-center text-center"
+                              x-text="ctaText || 'Conocer más'"></span>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+
+              </div>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </section>
+
+    <!-- PESTAÑA 2: MIS CAMPAÑAS -->
+    <section x-show="tab === 'campanas'" x-cloak class="space-y-3">
+      {% if my_ads %}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {% for ad in my_ads %}
+            <article class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3">
+              <div class="flex items-start gap-3">
+                {% if ad.image %}
+                  <img src="{{ ad.image.url }}" alt="{{ ad.title }}"
+                       class="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0 bg-slate-100">
+                {% else %}
+                  <div class="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] font-black text-slate-500 shrink-0 text-center p-1">
+                    Texto
+                  </div>
+                {% endif %}
+
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black
+                      {% if ad.approval_status == 'approved' %}bg-emerald-100 text-emerald-800
+                      {% elif ad.approval_status == 'rejected' %}bg-rose-100 text-rose-800
+                      {% else %}bg-amber-100 text-amber-800{% endif %}">
+                      {{ ad.get_approval_status_display }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                      {{ ad.get_slot_display }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-800">
+                      {{ ad.get_reach_scope_display }}
+                    </span>
+                  </div>
+                  <h3 class="font-black text-slate-900 text-sm leading-snug break-words">{{ ad.title }}</h3>
+                  {% if ad.rejection_reason %}
+                    <p class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                      Motivo rechazo: {{ ad.rejection_reason }}
+                    </p>
+                  {% endif %}
+                </div>
+              </div>
+
+              <!-- MÉTRICAS -->
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 rounded-2xl p-2.5 border border-slate-100 text-center">
+                <div>
+                  <p class="text-[10px] font-bold text-slate-500">Vistas</p>
+                  <p class="font-black text-slate-900">{{ ad.views_count }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold text-slate-500">Clics</p>
+                  <p class="font-black text-slate-900">{{ ad.clicks_count }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold text-slate-500">Gastado</p>
+                  <p class="font-black text-slate-900">${{ ad.spent_clp }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold text-slate-500">Restante</p>
+                  <p class="font-black text-emerald-700">${{ ad.remaining_budget_clp }}</p>
+                </div>
+              </div>
+
+              <!-- ACCIONES -->
+              <div class="flex flex-wrap gap-2 pt-1">
+                <form method="post" class="flex-1">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="toggle_ad">
+                  <input type="hidden" name="ad_id" value="{{ ad.id }}">
+                  <button type="submit"
+                          class="w-full min-h-[44px] px-3 py-2 rounded-xl font-extrabold text-xs border transition
+                          {% if ad.is_active %}bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900{% else %}bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-900{% endif %}">
+                    {% if ad.is_active %}Pausar{% else %}Reactivar{% endif %}
+                  </button>
+                </form>
+
+                {% if ad.remaining_budget_clp > 0 %}
+                  <form method="post" class="flex-1" onsubmit="return confirm('¿Devolver ${{ ad.remaining_budget_clp }} CLP restantes a tu billetera y detener este anuncio?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="refund_ad">
+                    <input type="hidden" name="ad_id" value="{{ ad.id }}">
+                    <button type="submit"
+                            class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 font-extrabold text-xs transition">
+                      Devolver saldo (${{ ad.remaining_budget_clp }})
+                    </button>
+                  </form>
+                {% endif %}
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-3">
+          <p class="font-black text-slate-800 text-sm">Aún no tienes campañas creadas</p>
+          <p class="text-xs text-slate-500">Crea tu primer anuncio en la pestaña "Crear Anuncio" para llegar a clientes cercanos.</p>
+          <button type="button" @click="tab = 'crear'"
+                  class="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs transition">
+            Crear mi primer anuncio
+          </button>
+        </div>
+      {% endif %}
+    </section>
+
+    <!-- PESTAÑA 3: BILLETERA Y RECARGAS -->
+    <section x-show="tab === 'billetera'" x-cloak class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- FORMULARIO RECARGA -->
+      <form method="post" enctype="multipart/form-data"
+            class="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3.5">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="request_recharge">
+        <h2 class="text-sm font-black text-slate-900">Solicitar Recarga de Billetera</h2>
+        <p class="text-[11px] text-slate-500">Ingresa el monto transferido y el comprobante para que administración acredite tu saldo.</p>
+
+        <div class="space-y-1">
+          <label for="rec-amount" class="font-extrabold text-slate-800">Monto (CLP, mín. $1.000) *</label>
+          <input id="rec-amount" type="number" name="amount_clp" min="1000" step="500" required placeholder="10000"
+                 class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-black focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div class="space-y-1">
+          <label for="rec-code" class="font-extrabold text-slate-800">Código / N° de Transferencia *</label>
+          <input id="rec-code" type="text" name="transfer_code" maxlength="120" required placeholder="Ej: TRF-984512"
+                 class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div class="space-y-1">
+          <label for="rec-receipt" class="font-extrabold text-slate-800">Comprobante (imagen opcional)</label>
+          <input id="rec-receipt" type="file" name="receipt_image" accept="image/*"
+                 class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-700 text-xs">
+        </div>
+
+        <button type="submit"
+                class="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-sm transition">
+          Enviar Solicitud de Recarga
+        </button>
+      </form>
+
+      <!-- HISTORIAL RECARGAS Y MOVIMIENTOS -->
+      <div class="lg:col-span-7 space-y-4">
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+          <h3 class="text-sm font-black text-slate-900">Solicitudes de Recarga</h3>
+          {% if recharges %}
+            <div class="divide-y divide-slate-100">
+              {% for rec in recharges %}
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="font-black text-slate-900">${{ rec.amount_clp }} CLP</p>
+                    <p class="text-[11px] text-slate-500 truncate">Código: {{ rec.transfer_code }} · {{ rec.created_at|date:"d/m/Y H:i" }}</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full text-[10px] font-black shrink-0
+                    {% if rec.status == 'approved' %}bg-emerald-100 text-emerald-800
+                    {% elif rec.status == 'rejected' %}bg-rose-100 text-rose-800
+                    {% else %}bg-amber-100 text-amber-800{% endif %}">
+                    {{ rec.get_status_display }}
+                  </span>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="text-xs text-slate-500 py-2">No tienes solicitudes de recarga registradas.</p>
+          {% endif %}
+        </div>
+
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+          <h3 class="text-sm font-black text-slate-900">Movimientos de Billetera</h3>
+          {% if transactions %}
+            <div class="divide-y divide-slate-100">
+              {% for tx in transactions %}
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="font-extrabold text-slate-900">{{ tx.get_tx_type_display }}</p>
+                    <p class="text-[11px] text-slate-500 truncate">{{ tx.note|default:"Movimiento" }} · {{ tx.created_at|date:"d/m/Y H:i" }}</p>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <p class="font-black {% if tx.amount_clp >= 0 %}text-emerald-700{% else %}text-rose-700{% endif %}">
+                      {% if tx.amount_clp >= 0 %}+{% endif %}${{ tx.amount_clp }}
+                    </p>
+                    <p class="text-[10px] text-slate-400">Saldo: ${{ tx.balance_after_clp }}</p>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="text-xs text-slate-500 py-2">Sin movimientos recientes en tu billetera.</p>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  {% include 'partials/site_footer.html' %}
+
+  <script>
+    function adStudioApp(cfg) {
+      return {
+        tab: 'crear',
+        previewMode: 'mobile',
+        defaultCpc: cfg.defaultCpc || 50,
+        walletBalance: cfg.walletBalance || 0,
+        slot: cfg.initialSlot || 'directory_bottom',
+        title: '',
+        subtitle: '',
+        ctaType: 'url',
+        ctaText: 'Conocer más',
+        businessId: '',
+        reachScope: 'commune',
+        budgetClp: 5000,
+
+        // Canvas cropper state
+        hasImage: false,
+        imgObj: null,
+        baseScale: 1,
+        zoom: 1,
+        offsetX: 0,
+        offsetY: 0,
+        dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        croppedImageB64: '',
+
+        get isTextOnly() {
+          return this.slot === 'dual_fixed';
+        },
+        get isFourThree() {
+          return this.slot === 'feed_card';
+        },
+        get slotSpecLabel() {
+          if (this.isTextOnly) return 'Solo Texto · 50% / 50%';
+          return this.isFourThree ? '4:3 · 800×600 px' : '1:1 · 400×400 px';
+        },
+        get estimatedClicks() {
+          const b = Number(this.budgetClp) || 0;
+          return Math.max(0, Math.floor(b / Math.max(1, this.defaultCpc)));
+        },
+        get excessiveCaps() {
+          const letters = this.title.match(/[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]/g) || [];
+          const uppers = this.title.match(/[A-ZÁÉÍÓÚÑÜ]/g) || [];
+          return letters.length >= 6 && (uppers.length / letters.length) > 0.6;
+        },
+        get hasDoubleSpaces() {
+          return /\s{2,}/.test(this.title);
+        },
+        get hasUrlInTitle() {
+          return /(https?:\/\/|www\.|\b[a-z0-9-]+\.(cl|com|net|org|io)\b)/i.test(this.title);
+        },
+        get qualityLabel() {
+          if (!this.title.trim()) return 'Sin título';
+          if (this.hasUrlInTitle || this.excessiveCaps) return 'Revisar';
+          if (this.hasDoubleSpaces || this.title.trim().length < 10) return 'Mejorable';
+          return 'Excelente';
+        },
+        get qualityBadgeClass() {
+          if (!this.title.trim()) return 'bg-slate-100 text-slate-600';
+          if (this.hasUrlInTitle || this.excessiveCaps) return 'bg-rose-100 text-rose-800';
+          if (this.hasDoubleSpaces || this.title.trim().length < 10) return 'bg-amber-100 text-amber-800';
+          return 'bg-emerald-100 text-emerald-800';
+        },
+
+        onSlotChange() {
+          if (this.hasImage && !this.isTextOnly) {
+            this.$nextTick(() => this.fitAndDraw());
+          }
+        },
+
+        onFileSelected(event) {
+          const file = event.target.files && event.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              this.imgObj = img;
+              this.hasImage = true;
+              this.$nextTick(() => this.fitAndDraw());
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        },
+
+        fitAndDraw() {
+          const canvas = this.$refs.cropCanvas;
+          if (!canvas || !this.imgObj) return;
+          canvas.width = this.isFourThree ? 800 : 400;
+          canvas.height = this.isFourThree ? 600 : 400;
+          this.baseScale = Math.max(canvas.width / this.imgObj.width, canvas.height / this.imgObj.height);
+          this.zoom = 1;
+          this.offsetX = 0;
+          this.offsetY = 0;
+          this.drawCanvas();
+        },
+
+        resetCrop() {
+          this.zoom = 1;
+          this.offsetX = 0;
+          this.offsetY = 0;
+          this.drawCanvas();
+        },
+
+        drawCanvas() {
+          const canvas = this.$refs.cropCanvas;
+          if (!canvas || !this.imgObj) return;
+          const ctx = canvas.getContext('2d');
+          const scale = this.baseScale * this.zoom;
+          const drawW = this.imgObj.width * scale;
+          const drawH = this.imgObj.height * scale;
+
+          const maxOffX = Math.max(0, (drawW - canvas.width) / 2);
+          const maxOffY = Math.max(0, (drawH - canvas.height) / 2);
+          this.offsetX = Math.max(-maxOffX, Math.min(maxOffX, this.offsetX));
+          this.offsetY = Math.max(-maxOffY, Math.min(maxOffY, this.offsetY));
+
+          const x = (canvas.width - drawW) / 2 + this.offsetX;
+          const y = (canvas.height - drawH) / 2 + this.offsetY;
+
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(this.imgObj, x, y, drawW, drawH);
+
+          let out = canvas.toDataURL('image/webp', 0.85);
+          if (!out.startsWith('data:image/webp')) {
+            out = canvas.toDataURL('image/jpeg', 0.85);
+          }
+          this.croppedImageB64 = out;
+        },
+
+        startDrag(e) {
+          if (!this.hasImage) return;
+          this.dragging = true;
+          this.dragStartX = e.clientX;
+          this.dragStartY = e.clientY;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        },
+
+        onDrag(e) {
+          if (!this.dragging) return;
+          const canvas = this.$refs.cropCanvas;
+          const rect = canvas.getBoundingClientRect();
+          const ratioX = canvas.width / Math.max(1, rect.width);
+          const ratioY = canvas.height / Math.max(1, rect.height);
+          this.offsetX += (e.clientX - this.dragStartX) * ratioX;
+          this.offsetY += (e.clientY - this.dragStartY) * ratioY;
+          this.dragStartX = e.clientX;
+          this.dragStartY = e.clientY;
+          this.drawCanvas();
+        },
+
+        endDrag(e) {
+          this.dragging = false;
+          if (e.currentTarget.hasPointerCapture && e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        },
+
+        prepareSubmit(e) {
+          if (this.hasImage && !this.isTextOnly) {
+            this.drawCanvas();
+            try {
+              if (this.croppedImageB64 && window.DataTransfer && this.$refs.fileInput) {
+                const parts = this.croppedImageB64.split(',');
+                const mime = parts[0].match(/:(.*?);/)[1];
+                const bstr = atob(parts[1]);
+                const u8 = new Uint8Array(bstr.length);
+                for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
+                const ext = mime === 'image/webp' ? 'webp' : 'jpg';
+                const file = new File([u8], `ad_crop.${ext}`, { type: mime });
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                this.$refs.fileInput.files = dt.files;
+              }
+            } catch (_err) {
+              // Fallback: cropped_image_b64 hidden input still carries the cropped image
+            }
+          }
+        }
+      };
+    }
+  </script>
+</body>
+</html>
