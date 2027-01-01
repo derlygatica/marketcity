@@ -564,27 +564,12 @@ def _filter_ad_for_business(ad, business):
     return True
 
 
-def get_contextual_ad_banners(business=None, slot=None, commune='', region='', limit=5):
-    """
-    REQ-19: Devuelve hasta 5 anuncios por carga de página:
-    - Hasta 3 locales/cercanos (priorizando comuna/ciudad -> región -> generales locales)
-    - Hasta 2 nacionales / venta online (is_national=True)
-    """
-    if business and not business.should_show_ads:
-        return []
-    now = timezone.now()
-    base_qs = AdBanner.objects.filter(is_active=True, valid_until__gte=now)
-    if slot:
-        base_qs = base_qs.filter(Q(slot='any') | Q(slot=slot))
-
-    target_commune = ((business.commune if business else commune) or '').strip()
-    target_region = ((business.region if business else region) or '').strip()
-
+def _pick_ads_from_qs(pool_qs, business, target_commune, target_region, limit):
     local_pool = []
     seen_ids = set()
 
     if target_commune:
-        for ad in base_qs.filter(is_national=False, target_commune__iexact=target_commune).order_by('?'):
+        for ad in pool_qs.filter(is_national=False, target_commune__iexact=target_commune).order_by('?'):
             if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
                 local_pool.append(ad)
                 seen_ids.add(ad.id)
@@ -592,7 +577,7 @@ def get_contextual_ad_banners(business=None, slot=None, commune='', region='', l
                     break
 
     if len(local_pool) < 3 and target_region:
-        for ad in base_qs.filter(is_national=False, target_region__iexact=target_region).order_by('?'):
+        for ad in pool_qs.filter(is_national=False, target_region__iexact=target_region).order_by('?'):
             if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
                 local_pool.append(ad)
                 seen_ids.add(ad.id)
@@ -600,7 +585,7 @@ def get_contextual_ad_banners(business=None, slot=None, commune='', region='', l
                     break
 
     if len(local_pool) < 3:
-        for ad in base_qs.filter(is_national=False, target_commune='').order_by('?'):
+        for ad in pool_qs.filter(is_national=False, target_commune='').order_by('?'):
             if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
                 local_pool.append(ad)
                 seen_ids.add(ad.id)
@@ -608,7 +593,7 @@ def get_contextual_ad_banners(business=None, slot=None, commune='', region='', l
                     break
 
     national_pool = []
-    for ad in base_qs.filter(is_national=True).order_by('?'):
+    for ad in pool_qs.filter(is_national=True).order_by('?'):
         if ad.id not in seen_ids and _filter_ad_for_business(ad, business):
             national_pool.append(ad)
             seen_ids.add(ad.id)
@@ -616,6 +601,29 @@ def get_contextual_ad_banners(business=None, slot=None, commune='', region='', l
                 break
 
     return (local_pool[:3] + national_pool[:2])[:limit]
+
+
+def get_contextual_ad_banners(business=None, slot=None, commune='', region='', limit=5):
+    """
+    REQ-19: Devuelve hasta 5 anuncios por carga de página:
+    - Hasta 3 locales/cercanos (priorizando comuna/ciudad -> región -> generales locales)
+    - Hasta 2 nacionales / venta online (is_national=True)
+    Si no hay anuncios en el slot específico, hace fallback a anuncios activos generales.
+    """
+    if business and not business.should_show_ads:
+        return []
+    now = timezone.now()
+    all_active_qs = AdBanner.objects.filter(is_active=True, valid_until__gte=now)
+    target_commune = ((business.commune if business else commune) or '').strip()
+    target_region = ((business.region if business else region) or '').strip()
+
+    if slot:
+        slot_qs = all_active_qs.filter(Q(slot='any') | Q(slot=slot))
+        picked = _pick_ads_from_qs(slot_qs, business, target_commune, target_region, limit)
+        if picked:
+            return picked
+
+    return _pick_ads_from_qs(all_active_qs, business, target_commune, target_region, limit)
 
 
 def get_dual_fixed_banners(business=None, commune=''):

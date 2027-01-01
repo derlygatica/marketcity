@@ -10,22 +10,7 @@
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="menuCartApp()">
   {% include 'partials/session_bar.html' %}
-  <!-- Barra Superior de Ecosistema -->
-  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
-    <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-3 min-w-0">
-        {% include 'partials/site_brand.html' %}
-        <a href="{% url 'business_profile' business.slug %}?src={{ traffic_source }}"
-           class="inline-flex items-center gap-1 text-xs font-bold text-cyan-300 hover:text-white truncate">
-          <span>←</span>
-          <span class="truncate">{{ business.name }}</span>
-        </a>
-      </div>
-      <a href="{% url 'explore_directory' %}" class="text-[11px] font-bold text-slate-300 hover:text-white shrink-0">
-        Explorar
-      </a>
-    </div>
-  </header>
+  {% include 'partials/site_header.html' %}
 
   <main class="flex-1 w-full max-w-2xl mx-auto px-4 pt-4 pb-8 space-y-5">
     <!-- Encabezado Compacto del Comercio -->
@@ -33,8 +18,13 @@
       <img src="{{ business.logo_url_or_default }}" alt="{{ business.name }}"
            class="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0">
       <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center justify-between gap-2">
           <h1 class="font-extrabold text-lg text-slate-900 truncate">{{ business.name }}</h1>
+          <a href="{% url 'business_profile' business.slug %}?src={{ traffic_source }}"
+             class="shrink-0 text-[11px] font-bold text-sky-600 hover:text-sky-700 hover:underline">
+            ← Ficha
+          </a>
+        </div>
           {% if qr_table_blocked %}
           <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 font-bold flex items-start gap-1.5">
             {% include 'partials/icon.html' with name='alert' class='w-4 h-4 shrink-0 text-rose-600 mt-0.5' %}
@@ -53,7 +43,7 @@
 
     <!-- Aviso si el local está cerrado o abre pronto -->
     {% if not can_order_now and business.has_active_orders %}
-      <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-start gap-2">
+      <div class="sticky top-14 z-20 p-3.5 rounded-2xl bg-amber-50/95 backdrop-blur-xs border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2 shadow-md">
         {% include 'partials/icon.html' with name='clock' class='w-4 h-4 shrink-0 text-amber-700 mt-0.5' %}
         <span>Estado actual: <strong>{{ live_status.label }}</strong> ({{ live_status.detail }}). Puedes revisar la carta; los pedidos en línea se habilitan en horario de atención.</span>
       </div>
@@ -127,8 +117,9 @@
         <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800 pt-1">{{ cat.name }}</h2>
         <div class="space-y-2.5">
           {% for prod in cat.products.all %}
-            <div x-show="matchesSearch('{{ prod.name|escapejs }}', '{{ prod.description|escapejs }}')"
-                 class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3 {% if not prod.is_available %}opacity-60{% endif %}">
+            <div id="prod-{{ prod.id }}"
+                 x-show="matchesSearch('{{ prod.name|escapejs }}', '{{ prod.description|escapejs }}')"
+                 class="scroll-mt-20 target:ring-2 target:ring-sky-500 target:border-sky-500 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3 {% if not prod.is_available %}opacity-60{% endif %}">
               <img src="{{ prod.image_url_or_default }}" alt="{{ prod.name }}"
                    class="w-16 h-16 rounded-xl object-cover border border-slate-100 shrink-0 bg-slate-50">
               <div class="min-w-0 flex-1">
@@ -193,8 +184,9 @@
         <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-800 pt-1">Carta General</h2>
         <div class="space-y-2.5">
           {% for prod in uncategorized_products %}
-            <div x-show="matchesSearch('{{ prod.name|escapejs }}', '{{ prod.description|escapejs }}')"
-                 class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3 {% if not prod.is_available %}opacity-60{% endif %}">
+            <div id="prod-{{ prod.id }}"
+                 x-show="matchesSearch('{{ prod.name|escapejs }}', '{{ prod.description|escapejs }}')"
+                 class="scroll-mt-20 target:ring-2 target:ring-sky-500 target:border-sky-500 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex items-center gap-3 {% if not prod.is_available %}opacity-60{% endif %}">
               <img src="{{ prod.image_url_or_default }}" alt="{{ prod.name }}"
                    class="w-16 h-16 rounded-xl object-cover border border-slate-100 shrink-0 bg-slate-50">
               <div class="min-w-0 flex-1">
@@ -225,31 +217,31 @@
       </section>
     {% endif %}
 
-  </main>
-
-  {% include 'partials/site_footer.html' with footer_extra_class='pb-36' %}
-
-  <!-- Publicidad Fija Inferior Rotativa cada 2 segundos -->
-  {% include 'partials/rotating_ad_banner.html' with ad_bottom_class='bottom-16' %}
-
-  <!-- Barra Flotante del Carrito -->
-  {% if can_order_now %}
-    <div x-show="totalCount > 0" x-cloak
-         class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 p-3 shadow-lg">
-      <div class="max-w-2xl mx-auto">
+    <!-- Botón Flotante Sticky del Carrito (flota al recorrer la carta y se detiene antes de publicidad/footer) -->
+    {% if can_order_now %}
+      <div x-show="totalCount > 0" x-cloak
+           class="sticky bottom-20 z-30 flex justify-end pointer-events-none pt-2">
         <button type="button" @click="checkoutModal = true"
-                class="w-full py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-between shadow-md transition">
-          <span class="inline-flex items-center gap-1.5">
-            {% if auto_table_detected %}
-              {% include 'partials/icon.html' with name='utensils' class='w-4 h-4' %} Pedir desde Mesa {{ prefill_table }} (<span x-text="totalCount"></span> ítems)
-            {% else %}
-              {% include 'partials/icon.html' with name='message' class='w-4 h-4' %} Revisar y Pedir (<span x-text="totalCount"></span> ítems)
-            {% endif %}
+                class="pointer-events-auto inline-flex items-center gap-2.5 pl-3.5 pr-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm shadow-xl border border-emerald-400/30 transition transform hover:scale-[1.02] active:scale-95">
+          <span class="relative inline-flex items-center justify-center">
+            {% include 'partials/icon.html' with name='cart' class='w-4 h-4' %}
+            <span class="ml-1 px-1.5 py-0.5 rounded-full bg-white text-emerald-700 text-[10px] font-black leading-none tabular-nums" x-text="totalCount"></span>
           </span>
-          <span>$<span x-text="formatCLP(totalAmount)"></span></span>
+          <span>{% if auto_table_detected %}Mesa {{ prefill_table }}{% else %}Mi Pedido{% endif %}</span>
+          <span class="pl-2 border-l border-emerald-400/50 tabular-nums">$<span x-text="formatCLP(totalAmount)"></span></span>
         </button>
       </div>
-    </div>
+    {% endif %}
+
+  </main>
+
+  <!-- Publicidad Fija Inferior Unificada -->
+  {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
+
+  {% include 'partials/site_footer.html' %}
+
+  <!-- Modal de Checkout del Carrito -->
+  {% if can_order_now %}
 
     <!-- Modal de Checkout -->
     <div x-show="checkoutModal" x-cloak

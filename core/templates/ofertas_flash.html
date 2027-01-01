@@ -9,15 +9,7 @@
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
   {% include 'partials/session_bar.html' %}
-  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-      {% include 'partials/site_brand.html' %}
-      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-400 hover:text-white shrink-0">
-        <span>←</span>
-        <span>Directorio</span>
-      </a>
-    </div>
-  </header>
+  {% include 'partials/site_header.html' with active_nav='ofertas' %}
 
   <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-4">
     <!-- Encabezado compacto + Publicidad Superior Patrocinada (distinta a la barra inferior) -->
@@ -186,7 +178,7 @@
             {% endif %}
           </div>
 
-          <div class="relative z-10 rounded-xl bg-slate-950/80 backdrop-blur-xs border border-white/10 px-2.5 py-2 space-y-1">
+          <div class="relative z-10 rounded-xl bg-slate-950/60 backdrop-blur-xs border border-white/15 px-2.5 py-2 space-y-1">
             <div class="flex items-baseline justify-between gap-2">
               <h2 class="font-extrabold text-sm text-white leading-tight line-clamp-1">{{ promo.title }}</h2>
               {% if promo.business.has_active_prices %}
@@ -250,7 +242,9 @@
 
   </main>
 
-  {% include 'partials/site_footer.html' with footer_extra_class='pb-24' %}
+  {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
+
+  {% include 'partials/site_footer.html' %}
 
   <!-- Barra Fija Publicitaria Dual (50% / 50% Horizontal) si existe -->
   {% if dual_banners %}

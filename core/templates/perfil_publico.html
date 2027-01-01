@@ -9,16 +9,7 @@
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
   {% include 'partials/session_bar.html' %}
-  <!-- Barra Superior de Ecosistema -->
-  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800">
-    <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-      {% include 'partials/site_brand.html' %}
-      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-300 hover:text-white shrink-0">
-        <span>←</span>
-        <span>Explorar locales</span>
-      </a>
-    </div>
-  </header>
+  {% include 'partials/site_header.html' %}
 
   <main class="flex-1 w-full max-w-2xl mx-auto pb-8">
     <!-- Portada y Cabecera Comercial -->
@@ -227,11 +218,12 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {% for prod in star_products %}
-              <div class="flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50">
+              <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}#prod-{{ prod.id }}"
+                 class="group flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50 hover:border-sky-300 hover:bg-sky-50/50 transition">
                 <img src="{{ prod.image_url_or_default }}" alt="{{ prod.name }}"
                      class="w-14 h-14 rounded-lg object-cover shrink-0 bg-white">
                 <div class="min-w-0 flex-1">
-                  <p class="font-bold text-slate-900 text-xs truncate">{{ prod.name }}</p>
+                  <p class="font-bold text-slate-900 text-xs truncate group-hover:text-sky-700 transition">{{ prod.name }}</p>
                   {% if business.has_active_prices %}
                     {% if prod.active_promo %}
                       <p class="text-xs font-extrabold text-sky-600 mt-0.5">
@@ -243,7 +235,16 @@
                     {% endif %}
                   {% endif %}
                 </div>
-              </div>
+                {% if live_status.is_open and business.has_active_orders %}
+                  <span class="shrink-0 px-2.5 py-1 rounded-lg bg-sky-600 group-hover:bg-sky-700 text-white text-[10px] font-extrabold transition">
+                    Pedir →
+                  </span>
+                {% else %}
+                  <span class="shrink-0 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 group-hover:border-sky-300 group-hover:text-sky-700 text-[10px] font-bold transition">
+                    Ver →
+                  </span>
+                {% endif %}
+              </a>
             {% endfor %}
           </div>
         </section>
@@ -271,10 +272,10 @@
     </div>
   </main>
 
-  {% include 'partials/site_footer.html' with footer_extra_class='pb-36' %}
+  <!-- Publicidad Fija Inferior Unificada -->
+  {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
 
-  <!-- Publicidad Fija Inferior Rotativa cada 2 segundos (ubicada sobre la barra flotante) -->
-  {% include 'partials/rotating_ad_banner.html' with ad_bottom_class='bottom-16' %}
+  {% include 'partials/site_footer.html' with footer_extra_class='pb-16' %}
 
   <!-- Barra Flotante Persistente Inferior -->
   <div class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 shadow-lg">

@@ -4,9 +4,60 @@
 <html lang="es-CL">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Explorar Locales y Ofertas | {{ platform_settings.site_name|default:'Market City App' }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explorar Locales y Ofertas{% if selected_commune %} en {{ selected_commune }}{% endif %} | {{ platform_settings.site_name|default:'Market City App' }}</title>
+    <meta name="description" content="Descubre comercios locales abiertos ahora, cartas digitales, precios, ubicación exacta y ofertas flash{% if selected_commune %} en {{ selected_commune }}{% elif selected_region %} en {{ selected_region }}{% endif %} en {{ platform_settings.site_name|default:'Market City App' }}.">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% url 'explore_directory' %}">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="es_CL">
+    <meta property="og:title" content="Explorar Locales y Ofertas | {{ platform_settings.site_name|default:'Market City App' }}">
+    <meta property="og:description" content="{{ platform_settings.footer_description|default:'Directorio hiperlocal en vivo de comercios, cartas digitales y ofertas flash.' }}">
+    <meta property="og:url" content="{{ request.build_absolute_uri }}">
     <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      "name": "Directorio de Comercios y Ofertas | {{ platform_settings.site_name|default:'Market City App'|escapejs }}",
+      "description": "{{ platform_settings.footer_description|default:'Directorio hiperlocal de comercios locales, cartas digitales y ofertas en vivo.'|escapejs }}",
+      "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'explore_directory' %}",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "{{ platform_settings.site_name|default:'Market City App'|escapejs }}",
+        "url": "{{ request.scheme }}://{{ request.get_host }}/",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "{{ request.scheme }}://{{ request.get_host }}{% url 'explore_directory' %}?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      },
+      "mainEntity": {
+        "@type": "ItemList",
+        "numberOfItems": {{ businesses|length }},
+        "itemListElement": [
+          {% for b in businesses|slice:":20" %}
+          {
+            "@type": "ListItem",
+            "position": {{ forloop.counter }},
+            "item": {
+              "@type": "LocalBusiness",
+              "name": "{{ b.name|escapejs }}",
+              "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' b.slug %}",
+              "address": {
+                "@type": "PostalAddress",
+                "streetAddress": "{{ b.address|default:''|escapejs }}",
+                "addressLocality": "{{ b.commune|default:''|escapejs }}",
+                "addressRegion": "{{ b.region|default:''|escapejs }}",
+                "addressCountry": "CL"
+              }
+            }
+          }{% if not forloop.last %},{% endif %}
+          {% endfor %}
+        ]
+      }
+    }
+    </script>
     <style>
         body { background-color: #F8FAFC; color: #0F172A; font-family: system-ui, -apple-system, sans-serif; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -16,39 +67,7 @@
 <body class="bg-slate-50 text-slate-900 antialiased min-h-dvh flex flex-col overflow-x-clip relative">
     {% include 'partials/session_bar.html' %}
 
-    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-sm">
-
-        <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2 min-w-0">
-            {% include 'partials/site_brand.html' %}
-
-            {% if not request.user.is_authenticated and client_auth_enabled %}
-            <div class="flex items-center gap-1.5 shrink-0">
-              <a href="{% url 'client_login' %}"
-                 class="inline-flex items-center gap-1.5 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 text-white px-2.5 sm:px-3 py-1.5 rounded-full shadow-sm transition">
-                {% include 'partials/icon.html' with name='user' class='w-3.5 h-3.5 shrink-0' %}
-                <span>Ingresar</span>
-              </a>
-              <a href="{% url 'client_register' %}"
-                 class="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 sm:px-3 py-1.5 rounded-full shadow-sm transition">
-                <span>Registrarse</span>
-              </a>
-              {% if google_oauth_operational %}
-                <a href="{% url 'google_oauth_login' %}"
-                   class="inline-flex items-center gap-1.5 text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-900 px-3 py-1.5 rounded-full border border-slate-200 shadow-sm shrink-0 transition">
-                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"/>
-                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"/>
-                        <path fill="#FBBC05" d="M5.28 14.29A7.22 7.22 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"/>
-                        <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"/>
-                    </svg>
-                    <span class="sm:hidden">Google</span>
-                    <span class="hidden sm:inline">Google</span>
-                </a>
-              {% endif %}
-            </div>
-            {% endif %}
-        </div>
-    </header>
+    {% include 'partials/site_header.html' with active_nav='explorar' %}
 
     {% if messages %}
     <div class="max-w-5xl w-full mx-auto px-3 sm:px-4 pt-2.5 space-y-1.5">
@@ -185,10 +204,10 @@
                         </div>
                     </div>
 
-                    <div id="promo-slider-track" class="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-0.5">
+                    <div id="promo-slider-track" class="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-0.5 {% if active_promotions|length <= 3 %}sm:grid sm:grid-cols-{{ active_promotions|length }} sm:overflow-visible{% endif %}">
                         {% for promo in active_promotions %}
                         {% with promo_img=promo.image_url %}
-                        <article class="promo-slide group snap-center sm:snap-start shrink-0 w-full sm:w-72 h-48 relative overflow-hidden rounded-xl border border-slate-200 {% if not promo_img %}bg-slate-900{% endif %} text-white shadow-sm flex flex-col justify-between p-2">
+                        <article class="promo-slide group snap-center sm:snap-start shrink-0 w-full {% if active_promotions|length <= 3 %}sm:w-auto{% else %}sm:w-72{% endif %} h-48 relative overflow-hidden rounded-xl border border-slate-200 {% if not promo_img %}bg-slate-900{% endif %} text-white shadow-sm flex flex-col justify-between p-2">
                             {% if promo_img %}
                               <img src="{{ promo_img }}" alt="{{ promo.title }}" class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                               <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/10 to-transparent"></div>
@@ -203,7 +222,7 @@
                                 </span>
                             </div>
 
-                            <div class="relative z-10 rounded-lg bg-slate-950/80 backdrop-blur-xs border border-white/10 px-2 py-1.5 space-y-1">
+                            <div class="relative z-10 rounded-lg bg-slate-950/60 backdrop-blur-xs border border-white/15 px-2 py-1.5 space-y-1">
                                 <div class="flex items-baseline justify-between gap-2">
                                     <h3 class="font-extrabold text-xs text-white leading-tight line-clamp-1">{{ promo.title }}</h3>
                                     {% if promo.business.has_active_prices %}
@@ -271,7 +290,8 @@
                     </button>
                 </div>
 
-                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <div class="relative">
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-6 sm:pr-0">
                     <button type="button" onclick="toggleFiltroAbiertos()"
                             class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition
                             {% if only_open %}bg-emerald-600 text-white border-emerald-600 shadow-sm{% else %}bg-white text-slate-700 border-slate-200{% endif %}">
@@ -295,28 +315,40 @@
                         {% endfor %}
                     {% endif %}
                 </div>
+                <div class="pointer-events-none absolute right-0 inset-y-0 w-6 bg-gradient-to-l from-slate-50 to-transparent sm:hidden"></div>
+                </div>
             </form>
         </div>
     </section>
 
-    <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-5">
-        <section class="space-y-3">
+    <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-10 space-y-5">
+        <h1 class="sr-only">Directorio de comercios locales, cartas digitales y ofertas en vivo{% if selected_commune %} en {{ selected_commune }}{% endif %}</h1>
+        <section class="space-y-3" aria-label="Comercios disponibles">
             <h2 class="text-xs font-black uppercase tracking-wider text-slate-500">
                 Comercios Disponibles ({{ businesses|length }})
             </h2>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {% for b in businesses %}
                 {% with live=b.computed_live %}
-                <article class="bg-white rounded-2xl p-4 shadow-sm border {% if b.is_featured %}border-sky-400 ring-1 ring-sky-200{% else %}border-slate-200{% endif %} flex flex-col justify-between transition">
-                    <div>
-                        <div class="flex items-start justify-between gap-2.5">
-                            <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}" class="flex items-center gap-3 min-w-0 flex-1">
-                                <img src="{{ b.logo_url_or_default }}" alt="{{ b.name }}" class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
-                                <div class="min-w-0">
-                                    <h3 class="font-black text-base text-slate-900 truncate">{{ b.name }}</h3>
-                                    <p class="text-xs font-bold text-sky-600 truncate">{{ b.display_category_name }} · {{ b.commune }}</p>
-                                </div>
-                            </a>
+                <article class="group bg-white rounded-2xl overflow-hidden shadow-sm border {% if b.is_featured %}border-sky-400 ring-1 ring-sky-200{% else %}border-slate-200{% endif %} flex flex-col justify-between transition hover:shadow-md">
+                    <div class="relative h-28 w-full overflow-hidden {% if not b.cover_photo %}bg-gradient-to-br from-slate-800 via-slate-900 to-sky-950{% else %}bg-slate-900{% endif %}">
+                        <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}" class="block w-full h-full">
+                            {% if b.cover_photo %}
+                              <img src="{{ b.cover_photo.url }}" alt="Portada de {{ b.name }}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                              <div class="absolute inset-0 bg-gradient-to-b from-slate-950/60 via-transparent to-slate-950/35"></div>
+                            {% endif %}
+                        </a>
+                        <div class="absolute top-2 inset-x-2 flex items-start justify-between gap-1.5 pointer-events-none">
+                            <div class="flex items-center gap-1 flex-wrap min-w-0">
+                                <span class="text-[9px] font-extrabold uppercase tracking-wide text-slate-900 bg-white/95 px-2 py-0.5 rounded-full shadow-xs truncate">
+                                    {{ b.display_category_name }}
+                                </span>
+                                {% if b.is_featured %}
+                                    <span class="text-[9px] font-extrabold uppercase tracking-wide text-amber-950 bg-amber-300 px-2 py-0.5 rounded-full shadow-xs">
+                                        Destacado
+                                    </span>
+                                {% endif %}
+                            </div>
                             <div data-semaforo-widget
                                  data-dynamic="{% if b.is_dynamic_status %}1{% else %}0{% endif %}"
                                  data-status-url="{% url 'api_check_status' b.id %}"
@@ -326,49 +358,88 @@
                                  data-opens-next="{{ live.opens_next|default:'' }}"
                                  class="shrink-0 text-right">
                                 {% if live.state == 'open' %}
-                                    <span data-semaforo-badge class="inline-flex items-center gap-1.5 bg-emerald-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
-                                        <span class="w-2 h-2 rounded-full bg-white"></span> Abierto Ahora
+                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-emerald-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow-xs">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-white"></span> Abierto
                                     </span>
-                                    <p data-semaforo-subtext class="text-[10px] font-bold text-emerald-700 mt-0.5 tabular-nums {% if not live.closes_at %}hidden{% endif %}">
-                                        {% if live.closes_at %}Cierra a las {{ live.closes_at }}{% endif %}
-                                    </p>
                                 {% elif live.state == 'closing_soon' %}
-                                    <span data-semaforo-badge class="inline-flex items-center gap-1.5 bg-amber-500 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
-                                        <span class="w-2 h-2 rounded-full bg-white"></span> Cierra Pronto
+                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow-xs">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-white"></span> Cierra Pronto
                                     </span>
-                                    <p data-semaforo-subtext class="text-[10px] font-bold text-amber-800 mt-0.5 tabular-nums {% if not live.closes_at %}hidden{% endif %}">
-                                        {% if live.closes_at %}Cierra a las {{ live.closes_at }}{% endif %}
-                                    </p>
                                 {% elif live.state == 'opening_soon' %}
-                                    <span data-semaforo-badge class="inline-flex items-center gap-1.5 bg-sky-600 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-sm">
-                                        <span class="w-2 h-2 rounded-full bg-white"></span> Abre Pronto
+                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-sky-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow-xs">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-white"></span> Abre Pronto
                                     </span>
-                                    <p data-semaforo-subtext class="text-[10px] font-bold text-sky-700 mt-0.5 tabular-nums {% if not live.opens_next and not live.opens_at %}hidden{% endif %}">
-                                        {% if live.opens_next %}Abre {{ live.opens_next }}{% elif live.opens_at %}Abre a las {{ live.opens_at }}{% endif %}
-                                    </p>
                                 {% else %}
-                                    <span data-semaforo-badge class="inline-flex items-center gap-1.5 bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
-                                        <span class="w-2 h-2 rounded-full bg-rose-500"></span> Cerrado
+                                    <span data-semaforo-badge class="inline-flex items-center gap-1 bg-rose-600/90 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow-xs">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-white"></span> Cerrado
                                     </span>
-                                    <p data-semaforo-subtext class="text-[10px] font-semibold text-slate-500 mt-0.5 tabular-nums {% if not live.opens_next %}hidden{% endif %}">
-                                        {% if live.opens_next %}Abre {{ live.opens_next }}{% endif %}
-                                    </p>
                                 {% endif %}
                             </div>
                         </div>
-                        {% if b.distance_label %}
-                        <div class="mt-2.5 flex items-center gap-2 flex-wrap bg-cyan-50 border border-cyan-200 text-cyan-950 text-xs font-extrabold px-3 py-1.5 rounded-xl">
-                            <span class="inline-flex items-center gap-1">{% include 'partials/icon.html' with name='map-pin' class='w-3.5 h-3.5 text-cyan-700' %} A {{ b.distance_label }}</span>
-                            <span class="inline-flex items-center gap-1">· {% include 'partials/icon.html' with name='walk' class='w-3.5 h-3.5 text-cyan-700' %} {{ b.walk_mins }}</span>
-                            <span class="inline-flex items-center gap-1">· {% include 'partials/icon.html' with name='car' class='w-3.5 h-3.5 text-cyan-700' %} {{ b.drive_mins }}</span>
-                        </div>
-                        {% endif %}
                     </div>
-                    <div class="mt-3 pt-2.5 border-t border-slate-100 flex gap-2">
-                        <a href="{% url 'business_profile' b.slug %}?src=web" class="flex-1 inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs py-2.5 px-3 rounded-xl">{% include 'partials/icon.html' with name='store' class='w-3.5 h-3.5' %} Ver Ficha</a>
-                        {% if b.has_visible_catalog %}
-                        <a href="{% url 'public_menu' b.slug %}?src=web" class="flex-1 inline-flex items-center justify-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs py-2.5 px-3 rounded-xl">{% include 'partials/icon.html' with name='clipboard' class='w-3.5 h-3.5' %} Ver Carta</a>
-                        {% endif %}
+
+                    <div class="px-3.5 pb-3.5 pt-0 flex-1 flex flex-col justify-between bg-white">
+                        <div>
+                            <div class="flex items-end justify-between gap-2 -mt-6 mb-1.5 relative z-10">
+                                <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}" class="shrink-0">
+                                    {% if b.logo %}
+                                      <img src="{{ b.logo.url }}" alt="{{ b.name }}" loading="lazy" class="w-12 h-12 rounded-xl object-cover border-2 border-white shadow-sm bg-white">
+                                    {% else %}
+                                      <div class="w-12 h-12 rounded-xl bg-slate-900 text-cyan-400 flex items-center justify-center font-black text-lg border-2 border-white shadow-sm">
+                                        {{ b.name|slice:":1"|upper }}
+                                      </div>
+                                    {% endif %}
+                                </a>
+                                {% if live.state == 'open' and live.closes_at %}
+                                  <span class="text-[10px] font-bold text-emerald-700 tabular-nums">Cierra {{ live.closes_at }}</span>
+                                {% elif live.state == 'closing_soon' and live.closes_at %}
+                                  <span class="text-[10px] font-bold text-amber-700 tabular-nums">Cierra {{ live.closes_at }}</span>
+                                {% elif live.opens_next %}
+                                  <span class="text-[10px] font-semibold text-slate-500 tabular-nums truncate">Abre {{ live.opens_next }}</span>
+                                {% elif live.opens_at %}
+                                  <span class="text-[10px] font-semibold text-slate-500 tabular-nums">Abre {{ live.opens_at }}</span>
+                                {% endif %}
+                            </div>
+
+                            <a href="{% url 'business_profile' b.slug %}?src=web{% if has_gps %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}" class="block">
+                                <h3 class="font-black text-sm text-slate-900 leading-snug line-clamp-2">{{ b.name }}</h3>
+                                <p class="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+                                    {% if b.address %}{{ b.address }}, {% endif %}{{ b.commune }}
+                                </p>
+                            </a>
+
+                            {% if b.accepts_pickup or b.accepts_delivery or b.accepts_dine_in %}
+                            <div class="mt-2 flex flex-wrap items-center gap-1 text-[10px] font-bold text-slate-600">
+                                {% if b.accepts_pickup %}
+                                  <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80">{% include 'partials/icon.html' with name='bag' class='w-2.5 h-2.5 text-slate-500' %} Retiro</span>
+                                {% endif %}
+                                {% if b.accepts_delivery %}
+                                  <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80">{% include 'partials/icon.html' with name='truck' class='w-2.5 h-2.5 text-slate-500' %} Delivery</span>
+                                {% endif %}
+                                {% if b.accepts_dine_in %}
+                                  <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80">{% include 'partials/icon.html' with name='utensils' class='w-2.5 h-2.5 text-slate-500' %} En mesa</span>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+
+                            {% if b.distance_label %}
+                            <div class="mt-2 flex items-center gap-1.5 flex-wrap bg-cyan-50 border border-cyan-200 text-cyan-950 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
+                                <span class="inline-flex items-center gap-1">{% include 'partials/icon.html' with name='map-pin' class='w-3 h-3 text-cyan-700' %} {{ b.distance_label }}</span>
+                                <span class="inline-flex items-center gap-0.5">· {% include 'partials/icon.html' with name='walk' class='w-3 h-3 text-cyan-700' %} {{ b.walk_mins }}</span>
+                                <span class="inline-flex items-center gap-0.5">· {% include 'partials/icon.html' with name='car' class='w-3 h-3 text-cyan-700' %} {{ b.drive_mins }}</span>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mt-2.5 pt-2 border-t border-slate-100 flex gap-1.5">
+                            <a href="{% url 'business_profile' b.slug %}?src=web"
+                               class="flex-1 h-8 inline-flex items-center justify-center gap-1 {% if b.has_visible_catalog %}bg-slate-100 hover:bg-slate-200 text-slate-800{% else %}bg-slate-900 hover:bg-slate-800 text-white{% endif %} font-extrabold text-[11px] px-2.5 rounded-lg transition">
+                                {% include 'partials/icon.html' with name='store' class='w-3 h-3' %} Ver Ficha
+                            </a>
+                            {% if b.has_visible_catalog %}
+                            <a href="{% url 'public_menu' b.slug %}?src=web" class="flex-1 h-8 inline-flex items-center justify-center gap-1 bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-[11px] px-2.5 rounded-lg transition">{% include 'partials/icon.html' with name='clipboard' class='w-3 h-3' %} Ver Carta</a>
+                            {% endif %}
+                        </div>
                     </div>
                 </article>
                 {% endwith %}
