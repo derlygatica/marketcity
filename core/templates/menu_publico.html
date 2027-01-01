@@ -1,4 +1,5 @@
 {% load static %}
+{% load l10n %}
 <!DOCTYPE html>
 <html lang="es-cl">
 <head>
@@ -69,6 +70,11 @@
             <span>La <strong>Mesa {{ qr_table_blocked }}</strong> ya está ocupada en este momento. Selecciona otra mesa libre o solicita ayuda a un garzón.</span>
           </div>
         {% endif %}
+        <div x-show="qrOutOfRangeMsg" x-cloak
+             class="mt-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 font-bold flex items-start gap-1.5">
+          {% include 'partials/icon.html' with name='map-pin' class='w-4 h-4 shrink-0 text-amber-700 mt-0.5' %}
+          <span x-text="qrOutOfRangeMsg"></span>
+        </div>
       </div>
     </section>
 
@@ -542,6 +548,7 @@
         customerName: '{{ request.user.get_full_name|default:request.user.username|escapejs }}' ? '{% if request.user.is_authenticated %}{{ request.user.get_full_name|default:request.user.username|escapejs }}{% endif %}' : '',
         customerPhone: '{% if request.user.is_authenticated and request.user.profile.phone %}{{ request.user.profile.phone|escapejs }}{% endif %}',
         notes: '',
+        qrOutOfRangeMsg: '',
         init() {
           if (window.__PRELOADED_PROMO__) {
             this.promotions.push(window.__PRELOADED_PROMO__);
@@ -552,6 +559,26 @@
               quantity: 1
             });
           }
+          {% if is_qr_flow and business.latitude != None and business.longitude != None %}
+          if (navigator.geolocation && this.deliveryType === 'dine_in') {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                const toRad = d => (d * Math.PI) / 180;
+                const bLat = {{ business.latitude|unlocalize }};
+                const bLng = {{ business.longitude|unlocalize }};
+                const dLat = toRad(pos.coords.latitude - bLat);
+                const dLng = toRad(pos.coords.longitude - bLng);
+                const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(bLat)) * Math.cos(toRad(pos.coords.latitude)) * Math.sin(dLng / 2) ** 2;
+                const distKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                if (distKm > 0.25) {
+                  this.qrOutOfRangeMsg = 'Estás fuera del radio del local (250 m). Puedes revisar la carta, pero para pedir en mesa debes estar físicamente en el local.';
+                }
+              },
+              () => {},
+              { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 }
+            );
+          }
+          {% endif %}
         },
         matchesSearch(name, desc) {
           if (!this.searchQuery.trim()) return true;
