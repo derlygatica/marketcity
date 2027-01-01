@@ -7,8 +7,8 @@
   <title>Ingresar al Panel · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
 </head>
-<body class="bg-slate-900 text-white min-h-screen flex flex-col">
-  <main class="flex-1 w-full flex flex-col items-center justify-center p-4 gap-5">
+<body class="bg-slate-900 text-white min-h-dvh flex flex-col">
+  <main class="flex-1 w-full flex flex-col items-center justify-center p-3 sm:p-4 gap-3.5">
   <div class="w-full max-w-md flex items-center justify-between">
     <div class="text-white [&_a]:text-white [&_span]:text-white">
       {% include 'partials/site_brand.html' %}
@@ -18,13 +18,13 @@
     </a>
   </div>
 
-  <div class="w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-5">
-    <div class="text-center space-y-2">
+  <div class="w-full max-w-md bg-white text-slate-900 rounded-3xl p-5 shadow-2xl space-y-4">
+    <div class="text-center space-y-1.5">
       {% if platform_settings and platform_settings.logo_url %}
         <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
-             class="w-16 h-16 rounded-2xl object-contain border border-slate-200 mx-auto shadow-sm bg-slate-50 p-1">
+             class="w-14 h-14 rounded-2xl object-contain border border-slate-200 mx-auto shadow-sm bg-slate-50 p-1">
       {% else %}
-        <div class="w-16 h-16 rounded-2xl bg-cyan-500 text-slate-950 flex items-center justify-center font-black text-2xl mx-auto shadow-sm">
+        <div class="w-14 h-14 rounded-2xl bg-cyan-500 text-slate-950 flex items-center justify-center font-black text-xl mx-auto shadow-sm">
           {{ platform_settings.site_name|slice:":1"|default:"M" }}
         </div>
       {% endif %}
