@@ -3092,6 +3092,7 @@ def update_profile_settings(request):
         business.bar_mode = bar_mode
     business.enable_qr_table_orders = request.POST.get('enable_qr_table_orders') == 'on'
     business.qr_expiration_minutes = max(1, min(120, _safe_int(request.POST.get('qr_expiration_minutes', 20) or 20, default=20)))
+    business.enable_cashier_module = request.POST.get('enable_cashier_module') == 'on'
     business.accepts_dine_in = request.POST.get('accepts_dine_in') == 'on'
     business.accepts_pickup = request.POST.get('accepts_pickup') == 'on'
     business.accepts_delivery = request.POST.get('accepts_delivery') == 'on'
@@ -3554,6 +3555,8 @@ def _staff_home_url(business, staff):
     """Redirige al panel correspondiente según el rol del funcionario."""
     if staff is not None:
         roles = staff.roles_list
+        if 'cashier' in roles and 'waiter' not in roles and 'supervisor' not in roles:
+            return reverse('cashier_dashboard', kwargs={'slug': business.slug})
         if 'kitchen' in roles and 'waiter' not in roles and 'supervisor' not in roles:
             return reverse('kitchen_dashboard', kwargs={'slug': business.slug})
         if 'bar' in roles and 'waiter' not in roles and 'supervisor' not in roles:
@@ -4776,14 +4779,8 @@ def waiter_update_order_status(request, slug, order_id):
     return redirect('waiter_dashboard', slug=business.slug)
 
 
-@staff_or_owner_required
-@require_POST
-def waiter_checkout_order(request, slug, order_id):
-    denied = _require_staff_roles(request, 'waiter', 'supervisor')
-    if denied:
-        return denied
-    business = request.staff_business
-    order = get_object_or_404(Order, pk=order_id, business=business)
+def _apply_order_payment(order, request, staff=None, is_cashier=False):
+    """Valida y aplica cobro, propina, vuelto y referencia de voucher/transferencia a una orden."""
     subtotal_items = sum(item.subtotal for item in order.items.all())
 
     use_suggested_tip = request.POST.get('use_suggested_tip') == 'on'
@@ -4795,7 +4792,72 @@ def waiter_checkout_order(request, slug, order_id):
     else:
         order.tip_amount = 0
 
+    payment_method = request.POST.get('payment_method', '').strip()
+    if payment_method not in ('cash', 'transfer', 'card', 'payment_link'):
+        return False, "Selecciona el medio de pago para cerrar la cuenta.", 0
+
+    order.payment_method = payment_method
+    order.payment_reference = request.POST.get('payment_reference', '').strip()[:80]
+    total_general = subtotal_items + order.tip_amount
+    paid_raw = request.POST.get('payment_amount', '').strip()
+    paid_amount = int(paid_raw) if paid_raw.isdigit() else 0
+
+    if payment_method == 'cash':
+        if paid_amount < total_general:
+            return False, f"El monto recibido en efectivo (${paid_amount}) debe ser mayor o igual al total (${total_general}). Usa 'Exacto' o ingresa el monto.", 0
+        order.payment_amount = paid_amount
+        order.change_due = paid_amount - total_general
+    else:
+        order.payment_amount = total_general
+        order.change_due = 0
+
+    if order.initial_waiter_staff is None and order.waiter_staff is not None:
+        order.initial_waiter_staff = order.waiter_staff
+    if is_cashier:
+        if staff is not None:
+            order.cashier_staff = staff
+    else:
+        if staff is not None:
+            order.waiter_staff = staff
+        elif request.user.is_authenticated:
+            order.waiter = request.user
+            order.waiter_staff = None
+
+    closer_name = _get_waiter_display_name(request, staff)
+    now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
+    ref_txt = f" · Ref: {order.payment_reference}" if order.payment_reference else ""
+    role_prefix = "Cobrado en Caja" if is_cashier else "Cerrado y cobrado"
+    close_note = f"[{now_str}] {role_prefix} por: {closer_name}{ref_txt}."
+    order.handover_notes = f"{order.handover_notes}\n{close_note}".strip() if order.handover_notes else close_note
+
+    order.total_amount = total_general
+    order.is_paid = True
+    if order.status in ('awaiting_waiter', 'pending'):
+        order.status = 'ready'
+    order.table_closed = True if is_cashier else (request.POST.get('release_table') == 'on')
+    if not order.delivered_at:
+        order.delivered_at = timezone.now()
+    order.save(update_fields=[
+        'waiter', 'waiter_staff', 'initial_waiter_staff', 'cashier_staff', 'handover_notes',
+        'tip_amount', 'payment_method', 'payment_reference', 'payment_amount', 'change_due',
+        'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
+    ])
+    return True, "", total_general
+
+
+@staff_or_owner_required
+@require_POST
+def waiter_checkout_order(request, slug, order_id):
+    denied = _require_staff_roles(request, 'waiter', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
     staff = getattr(request, 'active_staff', None)
+    if business.is_cashier_enabled and staff is not None:
+        messages.error(request, "Este local tiene habilitado el Módulo de Caja. El cobro se realiza exclusivamente en Caja.")
+        return redirect('waiter_dashboard', slug=business.slug)
+
+    order = get_object_or_404(Order, pk=order_id, business=business)
     if (
         staff is not None
         and 'supervisor' not in staff.roles_list
@@ -4812,49 +4874,11 @@ def waiter_checkout_order(request, slug, order_id):
     if staff is None:
         fail_url += "&modo=admin"
 
-    payment_method = request.POST.get('payment_method', '').strip()
-    if payment_method not in ('cash', 'transfer', 'card'):
-        messages.error(request, "Selecciona el medio de pago para cerrar la cuenta.")
+    ok, err_msg, total_general = _apply_order_payment(order, request, staff=staff, is_cashier=False)
+    if not ok:
+        messages.error(request, err_msg)
         return redirect(fail_url)
-    order.payment_method = payment_method
 
-    total_general = subtotal_items + order.tip_amount
-    paid_raw = request.POST.get('payment_amount', '').strip()
-    paid_amount = int(paid_raw) if paid_raw.isdigit() else 0
-    if payment_method == 'cash':
-        if paid_amount < total_general:
-            messages.error(request, f"El monto recibido en efectivo (${paid_amount}) debe ser mayor o igual al total (${total_general}). Usa 'Exacto' o ingresa el monto.")
-            return redirect(fail_url)
-        order.payment_amount = paid_amount
-        order.change_due = paid_amount - total_general
-    else:
-        order.payment_amount = total_general
-        order.change_due = 0
-
-    if order.initial_waiter_staff is None and order.waiter_staff is not None:
-        order.initial_waiter_staff = order.waiter_staff
-    if staff is not None:
-        order.waiter_staff = staff
-    elif request.user.is_authenticated:
-        order.waiter = request.user
-        order.waiter_staff = None
-
-    closer_name = _get_waiter_display_name(request, staff)
-    now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
-    close_note = f"[{now_str}] Cerrado y cobrado por: {closer_name}."
-    order.handover_notes = f"{order.handover_notes}\n{close_note}".strip() if order.handover_notes else close_note
-
-    order.total_amount = total_general
-    order.is_paid = True
-    order.status = 'ready'
-    order.table_closed = request.POST.get('release_table') == 'on'
-    if not order.delivered_at:
-        order.delivered_at = timezone.now()
-    order.save(update_fields=[
-        'waiter', 'waiter_staff', 'initial_waiter_staff', 'handover_notes',
-        'tip_amount', 'payment_method', 'payment_amount', 'change_due',
-        'total_amount', 'is_paid', 'status', 'table_closed', 'delivered_at'
-    ])
     messages.success(
         request,
         f"Cobro registrado para {order.short_code} · Total: ${total_general:,} (Propina: ${order.tip_amount:,})".replace(',', '.')
@@ -4863,6 +4887,246 @@ def waiter_checkout_order(request, slug, order_id):
     if staff is None:
         ok_url += "?modo=admin"
     return redirect(ok_url)
+
+
+def _build_cashier_day_summary(business, day_date):
+    paid_qs = business.orders.filter(created_at__date=day_date, is_paid=True).exclude(status='cancelled')
+    void_qs = business.orders.filter(created_at__date=day_date, status='cancelled')
+    return {
+        'paid_orders': list(paid_qs.select_related('waiter_staff', 'cashier_staff').prefetch_related('items').order_by('-delivered_at', '-created_at')),
+        'voided_orders': list(void_qs.select_related('waiter_staff', 'cashier_staff').order_by('-created_at')),
+        'paid_count': paid_qs.count(),
+        'void_count': void_qs.count(),
+        'total_sales': paid_qs.aggregate(s=Sum('total_amount'))['s'] or 0,
+        'total_tips': paid_qs.aggregate(s=Sum('tip_amount'))['s'] or 0,
+        'cash_total': paid_qs.filter(payment_method='cash').aggregate(s=Sum('total_amount'))['s'] or 0,
+        'card_total': paid_qs.filter(payment_method='card').aggregate(s=Sum('total_amount'))['s'] or 0,
+        'transfer_total': paid_qs.filter(payment_method='transfer').aggregate(s=Sum('total_amount'))['s'] or 0,
+        'link_total': paid_qs.filter(payment_method='payment_link').aggregate(s=Sum('total_amount'))['s'] or 0,
+    }
+
+
+@staff_or_owner_required
+def cashier_dashboard(request, slug):
+    """POS táctil de Caja: mesas, retiro/web/WA, agregar productos, venta rápida, anulación y cierre."""
+    denied = _require_staff_roles(request, 'cashier', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    now_local = timezone.localtime(timezone.now())
+    _expire_stale_qr_orders(business)
+
+    unpaid_qs = business.orders.filter(
+        created_at__date=now_local.date(),
+        is_paid=False,
+    ).exclude(status__in=['cancelled', 'qr_expired']).select_related('waiter_staff').prefetch_related('items').order_by('created_at')
+
+    table_orders = []
+    other_orders = []
+    for ord_obj in unpaid_qs:
+        sub = sum(i.subtotal for i in ord_obj.items.all())
+        ord_obj.items_subtotal = sub
+        ord_obj.tip_10_suggested = round_half_up_int(sub * 10, 100)
+        if ord_obj.delivery_type == 'dine_in':
+            table_orders.append(ord_obj)
+        else:
+            other_orders.append(ord_obj)
+
+    summary = _build_cashier_day_summary(business, now_local.date())
+    categories = business.product_categories.prefetch_related('subcategories').order_by('name')
+    products = business.products.filter(is_available=True).select_related('category').order_by('-is_star_item', 'name')
+
+    return render(request, 'panel_caja.html', {
+        'business': business,
+        'module_enabled': business.is_cashier_enabled,
+        'staff_display_name': _get_waiter_display_name(request, staff),
+        'is_owner_admin': _is_waiter_owner_admin(request, business),
+        'table_orders': table_orders,
+        'other_orders': other_orders,
+        'paid_orders': summary['paid_orders'],
+        'voided_orders': summary['voided_orders'],
+        'cashier_summary': summary,
+        'categories': categories,
+        'products': products,
+        'now_local': now_local,
+    })
+
+
+@staff_or_owner_required
+@require_POST
+def cashier_checkout_order(request, slug, order_id):
+    denied = _require_staff_roles(request, 'cashier', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
+    if not business.is_cashier_enabled:
+        return HttpResponseForbidden("El módulo de Caja está desactivado en este local.")
+    staff = getattr(request, 'active_staff', None)
+    order = get_object_or_404(Order, pk=order_id, business=business, is_paid=False)
+
+    ok, err_msg, total_general = _apply_order_payment(order, request, staff=staff, is_cashier=True)
+    if not ok:
+        messages.error(request, err_msg)
+        return redirect(f"{reverse('cashier_dashboard', kwargs={'slug': business.slug})}?focus_order={order.id}")
+
+    messages.success(
+        request,
+        f"Cobro en Caja registrado para {order.short_code} · Total: ${total_general:,}.".replace(',', '.')
+    )
+    return redirect('cashier_dashboard', slug=business.slug)
+
+
+@staff_or_owner_required
+@require_POST
+def cashier_add_items(request, slug, order_id):
+    """Permite al cajero agregar productos adicionales a una orden antes de cobrarla."""
+    denied = _require_staff_roles(request, 'cashier', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
+    if not business.is_cashier_enabled:
+        return HttpResponseForbidden("El módulo de Caja está desactivado en este local.")
+    staff = getattr(request, 'active_staff', None)
+    order = get_object_or_404(Order, pk=order_id, business=business, is_paid=False)
+
+    added_count = 0
+    added_items = []
+    for prod in business.products.filter(is_available=True):
+        qty_raw = (request.POST.get(f"add_qty_{prod.id}") or request.POST.get(f"qty_{prod.id}") or '0').strip()
+        if qty_raw.isdigit() and int(qty_raw) > 0:
+            qty = min(50, int(qty_raw))
+            price = prod.active_promo.promo_price if prod.active_promo else prod.base_price
+            oi = OrderItem.objects.create(
+                order=order,
+                product=prod,
+                product_name=prod.name,
+                unit_price=price,
+                quantity=qty,
+                is_delivered=False,
+            )
+            added_items.append(oi)
+            added_count += qty
+
+    if added_count > 0:
+        order.recalculate_totals()
+        if order.status != 'awaiting_waiter':
+            _dispatch_items_to_kitchen_tickets(order, added_items, staff=staff, is_addon=True, notes='Agregado en Caja')
+        messages.success(request, f"Se agregaron {added_count} ítem(s) a {order.short_code}.")
+    else:
+        messages.warning(request, "Selecciona al menos 1 producto para agregar.")
+    return redirect(f"{reverse('cashier_dashboard', kwargs={'slug': business.slug})}?focus_order={order.id}")
+
+
+@staff_or_owner_required
+@require_POST
+def cashier_quick_sale(request, slug):
+    """Venta rápida directa en Caja (mostrador / retiro inmediato)."""
+    denied = _require_staff_roles(request, 'cashier', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
+    if not business.is_cashier_enabled:
+        return HttpResponseForbidden("El módulo de Caja está desactivado en este local.")
+    staff = getattr(request, 'active_staff', None)
+
+    customer_name = request.POST.get('customer_name', '').strip()[:120] or 'Venta Rápida en Caja'
+    notes = request.POST.get('notes', '').strip()
+    order = Order.objects.create(
+        business=business,
+        order_channel='table',
+        delivery_type='pickup',
+        customer_name=customer_name,
+        cashier_staff=staff,
+        status='pending',
+        notes=notes,
+    )
+
+    created_items = []
+    total = 0
+    for prod in business.products.filter(is_available=True):
+        qty_raw = (request.POST.get(f"qty_{prod.id}") or '0').strip()
+        if qty_raw.isdigit() and int(qty_raw) > 0:
+            qty = min(50, int(qty_raw))
+            price = prod.active_promo.promo_price if prod.active_promo else prod.base_price
+            oi = OrderItem.objects.create(
+                order=order,
+                product=prod,
+                product_name=prod.name,
+                unit_price=price,
+                quantity=qty,
+            )
+            created_items.append(oi)
+            total += price * qty
+
+    if not created_items:
+        order.delete()
+        messages.error(request, "Agrega al menos 1 producto para registrar la venta en Caja.")
+        return redirect(f"{reverse('cashier_dashboard', kwargs={'slug': business.slug})}?vista=venta_rapida")
+
+    order.total_amount = total
+    order.save(update_fields=['total_amount'])
+    _dispatch_items_to_kitchen_tickets(order, created_items, staff=staff, is_addon=False, notes=notes)
+
+    if request.POST.get('charge_now') == '1':
+        ok, err_msg, total_general = _apply_order_payment(order, request, staff=staff, is_cashier=True)
+        if not ok:
+            messages.warning(request, f"Venta {order.short_code} creada sin cobro: {err_msg}")
+            return redirect(f"{reverse('cashier_dashboard', kwargs={'slug': business.slug})}?vista=otros&focus_order={order.id}")
+        messages.success(request, f"Venta rápida {order.short_code} cobrada por ${total_general:,}.".replace(',', '.'))
+        return redirect('cashier_dashboard', slug=business.slug)
+
+    messages.success(request, f"Pedido {order.short_code} registrado en Caja (pendiente de cobro).")
+    return redirect(f"{reverse('cashier_dashboard', kwargs={'slug': business.slug})}?vista=otros&focus_order={order.id}")
+
+
+@staff_or_owner_required
+@require_POST
+def cashier_void_order(request, slug, order_id):
+    """Anula una venta o pedido desde Caja dejando registro de auditoría."""
+    denied = _require_staff_roles(request, 'cashier', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
+    if not business.is_cashier_enabled:
+        return HttpResponseForbidden("El módulo de Caja está desactivado en este local.")
+    staff = getattr(request, 'active_staff', None)
+    order = get_object_or_404(Order, pk=order_id, business=business)
+
+    reason = request.POST.get('void_reason', '').strip()[:180] or 'Anulado en Caja'
+    actor_name = _get_waiter_display_name(request, staff)
+    now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
+    note = f"[{now_str}] ANULADO en Caja por {actor_name}: {reason}"
+
+    order.status = 'cancelled'
+    order.is_paid = False
+    order.table_closed = True
+    order.void_reason = reason
+    if staff is not None:
+        order.cashier_staff = staff
+    order.handover_notes = f"{order.handover_notes}\n{note}".strip() if order.handover_notes else note
+    order.save(update_fields=['status', 'is_paid', 'table_closed', 'void_reason', 'cashier_staff', 'handover_notes'])
+    order.kitchen_tickets.exclude(status__in=['delivered', 'cancelled']).update(status='cancelled')
+    messages.info(request, f"Venta/Pedido {order.short_code} anulado correctamente.")
+    return redirect('cashier_dashboard', slug=business.slug)
+
+
+@staff_or_owner_required
+def cashier_closing_report(request, slug):
+    """Reporte imprimible de Cierre de Caja del día."""
+    denied = _require_staff_roles(request, 'cashier', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    now_local = timezone.localtime(timezone.now())
+    summary = _build_cashier_day_summary(business, now_local.date())
+    return render(request, 'reporte_cierre_caja.html', {
+        'business': business,
+        'staff_display_name': _get_waiter_display_name(request, staff),
+        'now_local': now_local,
+        'summary': summary,
+    })
 
 
 @staff_or_owner_required

@@ -1,0 +1,76 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cierre de Caja · {{ business.name }}</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+</head>
+<body class="bg-white text-slate-900 p-6 max-w-4xl mx-auto space-y-5 text-xs">
+  <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+    <div>
+      <h1 class="text-xl font-black">Reporte de Cierre de Caja · {{ business.name }}</h1>
+      <p class="text-slate-500">Fecha: {{ now_local|date:"d/m/Y H:i" }} · Responsable: <strong>{{ staff_display_name }}</strong></p>
+    </div>
+    <button type="button" onclick="window.print()" class="print:hidden px-4 py-2 rounded-xl bg-slate-900 text-white font-black">Imprimir</button>
+  </div>
+
+  <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+    <div class="p-3 rounded-2xl bg-slate-900 text-white">
+      <span class="text-[10px] uppercase text-cyan-400 font-black">Total Ventas</span>
+      <p class="text-lg font-black">${{ summary.total_sales }}</p>
+    </div>
+    <div class="p-3 rounded-2xl border border-slate-200">
+      <span class="text-[10px] uppercase text-slate-500 font-black">Efectivo</span>
+      <p class="text-base font-black">${{ summary.cash_total }}</p>
+    </div>
+    <div class="p-3 rounded-2xl border border-slate-200">
+      <span class="text-[10px] uppercase text-slate-500 font-black">Tarjeta</span>
+      <p class="text-base font-black">${{ summary.card_total }}</p>
+    </div>
+    <div class="p-3 rounded-2xl border border-slate-200">
+      <span class="text-[10px] uppercase text-slate-500 font-black">Transferencia</span>
+      <p class="text-base font-black">${{ summary.transfer_total }}</p>
+    </div>
+    <div class="p-3 rounded-2xl border border-slate-200">
+      <span class="text-[10px] uppercase text-slate-500 font-black">Propinas</span>
+      <p class="text-base font-black">${{ summary.total_tips }}</p>
+    </div>
+  </div>
+
+  <table class="w-full text-left border-collapse">
+    <thead>
+      <tr class="border-b border-slate-300 text-slate-500 uppercase text-[10px]">
+        <th class="py-2">Código</th>
+        <th class="py-2">Mesa / Origen</th>
+        <th class="py-2">Medio</th>
+        <th class="py-2">Ref. Voucher / Transf.</th>
+        <th class="py-2 text-right">Propina</th>
+        <th class="py-2 text-right">Total</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for po in summary.paid_orders %}
+      <tr>
+        <td class="py-2 font-mono font-bold">{{ po.short_code }}</td>
+        <td class="py-2">{% if po.table_number %}Mesa {{ po.table_number }}{% else %}{{ po.get_delivery_type_display }}{% endif %}</td>
+        <td class="py-2">{{ po.get_payment_method_display }}</td>
+        <td class="py-2 font-mono">{{ po.payment_reference|default:"-" }}</td>
+        <td class="py-2 text-right">${{ po.tip_amount }}</td>
+        <td class="py-2 text-right font-black">${{ po.total_amount }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if summary.voided_orders %}
+  <div class="pt-3 border-t border-slate-200">
+    <h2 class="font-black text-rose-800 uppercase mb-1">Anulaciones del Día ({{ summary.void_count }})</h2>
+    {% for vo in summary.voided_orders %}
+      <p>• {{ vo.short_code }} (${{ vo.total_amount }}) — {{ vo.void_reason|default:"Anulado" }}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+</body>
+</html>

@@ -270,6 +270,12 @@
                         Barra →
                       </a>
                     {% endif %}
+                    {% if card.business.is_cashier_enabled %}
+                      <a href="{% url 'cashier_dashboard' card.business.slug %}?modo=admin"
+                         class="py-2.5 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-center font-extrabold text-xs transition shrink-0">
+                        Caja →
+                      </a>
+                    {% endif %}
                   {% endif %}
                 </div>
               </form>
@@ -1586,6 +1592,10 @@
                            class="w-20 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-center font-bold text-slate-900">
                   </div>
                 </div>
+                <label class="flex items-center justify-between pt-1 border-t border-slate-200/70">
+                  <span>Submódulo #7: Caja / POS de Cobro (centraliza cobros, si está apagado cobra el garzón)</span>
+                  <input type="checkbox" name="enable_cashier_module" {% if business.enable_cashier_module %}checked{% endif %}>
+                </label>
               </div>
             </div>
 

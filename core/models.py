@@ -382,6 +382,7 @@ class Business(models.Model):
     )
     enable_qr_table_orders = models.BooleanField(default=True, verbose_name='Módulo QR Autoservicio en Mesa activo')
     qr_expiration_minutes = models.PositiveSmallIntegerField(default=20, verbose_name='Expiración pedidos QR (minutos)')
+    enable_cashier_module = models.BooleanField(default=False, verbose_name='Módulo Caja / POS de Cobro activo')
     accepts_dine_in = models.BooleanField(default=True, verbose_name='Consumo en Local / Mesa')
     accepts_pickup = models.BooleanField(default=True, verbose_name='Retiro en Local / Ventanilla')
     accepts_delivery = models.BooleanField(default=False, verbose_name='Despacho a Domicilio Propio')
@@ -578,6 +579,10 @@ class Business(models.Model):
     @property
     def is_qr_table_orders_enabled(self):
         return bool(self.enable_qr_table_orders and self.can_use_table_orders and self._is_global_module_enabled('mod_qr_table_orders', default_val=True))
+
+    @property
+    def is_cashier_enabled(self):
+        return bool(self.enable_cashier_module and self._is_global_module_enabled('mod_cashier', default_val=True))
 
     @property
     def is_service_provider(self):
@@ -842,6 +847,7 @@ class BusinessStaff(models.Model):
         ('supervisor', 'Encargado de Salón'),
         ('kitchen', 'Cocina / Preparación'),
         ('bar', 'Barra / Pase de Entrega'),
+        ('cashier', 'Caja / Cobro'),
     ]
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='staff_members', verbose_name='Comercio')
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name='business_staff_roles', verbose_name='Usuario (legacy)')
@@ -1237,11 +1243,17 @@ class Order(models.Model):
     delivery_address = models.CharField(max_length=220, blank=True)
 
     payment_method = models.CharField(max_length=20, choices=PAYMENT_CHOICES, blank=True, default='')
+    payment_reference = models.CharField(max_length=80, blank=True, default='', verbose_name='Código Voucher / Transferencia')
     payment_amount = models.PositiveIntegerField(default=0, verbose_name='Con cuánto paga (Efectivo)')
     change_due = models.PositiveIntegerField(default=0, verbose_name='Vuelto calculado')
     tip_amount = models.PositiveIntegerField(default=0, verbose_name='Propina (10% opcional)')
     total_amount = models.PositiveIntegerField(default=0, verbose_name='Total Pedido (CLP)')
     is_paid = models.BooleanField(default=False, verbose_name='¿Pagado?')
+    cashier_staff = models.ForeignKey(
+        BusinessStaff, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='cashier_orders', verbose_name='Cajero que registró el cobro'
+    )
+    void_reason = models.CharField(max_length=180, blank=True, default='', verbose_name='Motivo de anulación')
     table_closed = models.BooleanField(default=False, verbose_name='¿Mesa cerrada / liberada?')
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
