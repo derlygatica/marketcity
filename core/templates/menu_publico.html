@@ -85,14 +85,33 @@
                 {% endif %}
                 <p class="text-[11px] text-slate-500 mt-0.5">Válida hasta {{ promo.valid_until|date:"d/m H:i" }} · Sujeta a stock</p>
               </div>
-              {% if business.has_active_prices %}
-                <div class="text-right shrink-0">
-                  <div class="text-base font-extrabold text-sky-600">${{ promo.promo_price }}</div>
-                  {% if promo.original_price > promo.promo_price %}
-                    <div class="text-xs text-slate-400 line-through">${{ promo.original_price }}</div>
-                  {% endif %}
-                </div>
-              {% endif %}
+              <div class="text-right shrink-0 flex flex-col items-end gap-1.5">
+                {% if business.has_active_prices %}
+                  <div>
+                    <div class="text-base font-extrabold text-sky-600">${{ promo.promo_price }}</div>
+                    {% if promo.original_price > promo.promo_price %}
+                      <div class="text-xs text-slate-400 line-through">${{ promo.original_price }}</div>
+                    {% endif %}
+                  </div>
+                {% endif %}
+                {% if can_order_now %}
+                  <div class="flex items-center gap-1" x-show="getQty('promo-{{ promo.id }}') > 0" x-cloak>
+                    <button type="button"
+                            @click="removeItem('promo-{{ promo.id }}')"
+                            class="w-7 h-7 rounded-lg bg-slate-200 hover:bg-slate-300 font-bold text-slate-800">-</button>
+                    <span class="w-5 text-center text-xs font-extrabold" x-text="getQty('promo-{{ promo.id }}')"></span>
+                    <button type="button"
+                            @click="addItem('promo-{{ promo.id }}', 'Oferta: {{ promo.title|escapejs }}', {{ promo.promo_price }})"
+                            class="w-7 h-7 rounded-lg bg-sky-600 hover:bg-sky-700 font-bold text-white">+</button>
+                  </div>
+                  <button type="button"
+                          x-show="getQty('promo-{{ promo.id }}') === 0"
+                          @click="addItem('promo-{{ promo.id }}', 'Oferta: {{ promo.title|escapejs }}', {{ promo.promo_price }})"
+                          class="px-3 py-1 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs">
+                    + Agregar
+                  </button>
+                {% endif %}
+              </div>
             </div>
           {% endfor %}
         </div>
@@ -501,6 +520,15 @@
           } else {
             this.items.push({ product_id: id, name: name, price: price, quantity: 1 });
           }
+          if (typeof id === 'string' && id.startsWith('promo-')) {
+            const promoId = Number(id.replace('promo-', ''));
+            const foundPromo = this.promotions.find(p => Number(p.promotion_id) === promoId);
+            if (foundPromo) {
+              foundPromo.quantity = (foundPromo.quantity || 1) + 1;
+            } else {
+              this.promotions.push({ promotion_id: promoId, name: name, price: price, quantity: 1 });
+            }
+          }
         },
         removeItem(id) {
           const idx = this.items.findIndex(i => i.product_id === id);
@@ -509,6 +537,17 @@
               this.items[idx].quantity -= 1;
             } else {
               this.items.splice(idx, 1);
+            }
+          }
+          if (typeof id === 'string' && id.startsWith('promo-')) {
+            const promoId = Number(id.replace('promo-', ''));
+            const pIdx = this.promotions.findIndex(p => Number(p.promotion_id) === promoId);
+            if (pIdx > -1) {
+              if ((this.promotions[pIdx].quantity || 1) > 1) {
+                this.promotions[pIdx].quantity -= 1;
+              } else {
+                this.promotions.splice(pIdx, 1);
+              }
             }
           }
         },
