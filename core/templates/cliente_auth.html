@@ -9,28 +9,28 @@
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
 <body class="bg-slate-900 text-white min-h-dvh flex flex-col">
-  <main class="flex-1 w-full flex flex-col items-center justify-center p-3 sm:p-4 gap-3.5">
-  <div class="w-full max-w-md bg-white text-slate-900 rounded-3xl p-5 shadow-2xl space-y-3.5"
-       x-data="{ mode: '{{ initial_mode|default:'login' }}' }">
+  <main class="flex-1 w-full flex flex-col items-center p-3 sm:p-4">
+  <div class="w-full max-w-md my-auto bg-white text-slate-900 rounded-3xl p-5 shadow-2xl space-y-3.5"
+       x-data="clientAuthForm('{{ initial_mode|default:'login'|escapejs }}', '{{ reg_data.full_name|default:''|escapejs }}', '{{ reg_data.email|default:''|escapejs }}', '{{ reg_data.phone|default:''|escapejs }}')">
     <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
       <div class="flex items-center gap-2.5 min-w-0">
         {% if platform_settings and platform_settings.logo_url %}
           <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
-               class="w-9 h-9 rounded-xl object-contain border border-slate-200 bg-slate-50 p-0.5 shrink-0">
+               class="w-10 h-10 rounded-xl object-contain border border-slate-200 bg-slate-50 p-0.5 shrink-0">
         {% else %}
-          <div class="w-9 h-9 rounded-xl bg-cyan-500 text-slate-950 flex items-center justify-center font-black text-base shrink-0">
+          <div class="w-10 h-10 rounded-xl bg-cyan-500 text-slate-950 flex items-center justify-center font-black text-base shrink-0">
             {{ platform_settings.site_name|slice:":1"|default:"M" }}
           </div>
         {% endif %}
         <div class="min-w-0">
-          <p class="text-[11px] font-black uppercase tracking-wider text-sky-700 leading-none mb-0.5">
+          <p class="text-[11px] font-black uppercase tracking-wider text-sky-700 leading-tight">
             {{ platform_settings.site_name|default:'Market City' }}
           </p>
-          <h1 class="text-base font-black text-slate-900 leading-tight">Cuenta de Cliente</h1>
-          <p class="text-[11px] text-slate-500 leading-snug">Para pedidos Web y tu historial de compras.</p>
+          <h1 class="text-base font-black text-slate-900 leading-tight">Tu Cuenta Market City</h1>
+          <p class="text-[11px] text-slate-500 leading-snug">Compra en locales o solicita publicar tu comercio o servicio.</p>
         </div>
       </div>
-      <a href="{% url 'explore_directory' %}" class="text-xs font-extrabold text-sky-700 hover:underline shrink-0">← Directorio</a>
+      <a href="{% url 'explore_directory' %}" class="text-xs font-extrabold text-sky-700 hover:underline shrink-0 pt-0.5">← Directorio</a>
     </div>
 
     {% if messages %}
@@ -71,13 +71,17 @@
     </div>
 
     <!-- LOGIN CONVENCIONAL -->
-    <form x-show="mode === 'login'" method="post" action="{% url 'client_login' %}" class="space-y-3 text-xs">
+    <form x-show="mode === 'login'" method="post" action="{% url 'client_login' %}" @submit="validateLogin($event)" novalidate class="space-y-3 text-xs">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next_url|default:'' }}">
       <div>
         <label class="block font-bold text-slate-700 mb-1">Correo electrónico o usuario *</label>
-        <input type="text" name="identifier" required placeholder="tu@correo.cl"
-               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <input type="text" name="identifier" x-model="loginId"
+               @blur="touched.loginId = true; validateField('loginId')" @input="if (touched.loginId) validateField('loginId')"
+               required placeholder="tu@correo.cl"
+               :class="fieldClass('loginId')"
+               class="w-full px-3 py-2.5 rounded-xl border bg-slate-50 focus:bg-white focus:outline-none font-semibold transition">
+        <p x-show="touched.loginId && errors.loginId" x-text="errors.loginId" class="text-[11px] text-rose-600 font-bold mt-1"></p>
       </div>
       <div>
         <div class="flex items-center justify-between mb-1">
@@ -86,8 +90,12 @@
             ¿Olvidaste tu contraseña?
           </a>
         </div>
-        <input type="password" name="password" required placeholder="••••••••"
-               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <input type="password" name="password" x-model="loginPass"
+               @blur="touched.loginPass = true; validateField('loginPass')" @input="if (touched.loginPass) validateField('loginPass')"
+               required placeholder="••••••••"
+               :class="fieldClass('loginPass')"
+               class="w-full px-3 py-2.5 rounded-xl border bg-slate-50 focus:bg-white focus:outline-none font-semibold transition">
+        <p x-show="touched.loginPass && errors.loginPass" x-text="errors.loginPass" class="text-[11px] text-rose-600 font-bold mt-1"></p>
       </div>
       <button type="submit" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm transition">
         Ingresar a Market City
@@ -99,33 +107,53 @@
     </form>
 
     <!-- REGISTRO CONVENCIONAL -->
-    <form x-show="mode === 'register'" x-cloak method="post" action="{% url 'client_register' %}" class="space-y-3 text-xs">
+    <form x-show="mode === 'register'" x-cloak method="post" action="{% url 'client_register' %}" @submit="validateRegister($event)" novalidate class="space-y-3 text-xs">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next_url|default:'' }}">
       <div>
         <label class="block font-bold text-slate-700 mb-1">Nombre Completo *</label>
-        <input type="text" name="full_name" value="{{ reg_data.full_name|default:'' }}" required placeholder="Ej: Camila Rojas"
-               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <input type="text" name="full_name" x-model="regName"
+               @blur="touched.regName = true; validateField('regName')" @input="if (touched.regName) validateField('regName')"
+               required placeholder="Ej: Camila Rojas"
+               :class="fieldClass('regName')"
+               class="w-full px-3 py-2.5 rounded-xl border bg-slate-50 focus:bg-white focus:outline-none font-semibold transition">
+        <p x-show="touched.regName && errors.regName" x-text="errors.regName" class="text-[11px] text-rose-600 font-bold mt-1"></p>
       </div>
       <div>
         <label class="block font-bold text-slate-700 mb-1">Correo Electrónico *</label>
-        <input type="email" name="email" value="{{ reg_data.email|default:'' }}" required placeholder="camila@correo.cl"
-               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <input type="email" name="email" x-model="regEmail"
+               @blur="touched.regEmail = true; validateField('regEmail')" @input="if (touched.regEmail) validateField('regEmail')"
+               required placeholder="camila@correo.cl"
+               :class="fieldClass('regEmail')"
+               class="w-full px-3 py-2.5 rounded-xl border bg-slate-50 focus:bg-white focus:outline-none font-semibold transition">
+        <p x-show="touched.regEmail && errors.regEmail" x-text="errors.regEmail" class="text-[11px] text-rose-600 font-bold mt-1"></p>
       </div>
       <div>
         <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp * (+56 9 ...)</label>
-        <input type="tel" name="phone" value="{{ reg_data.phone|default:'' }}" required placeholder="Ej: +56 9 1234 5678"
-               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <input type="tel" name="phone" x-model="regPhone"
+               @blur="touched.regPhone = true; validateField('regPhone')" @input="if (touched.regPhone) validateField('regPhone')"
+               required placeholder="Ej: +56 9 1234 5678"
+               :class="fieldClass('regPhone')"
+               class="w-full px-3 py-2.5 rounded-xl border bg-slate-50 focus:bg-white focus:outline-none font-semibold transition">
+        <p x-show="touched.regPhone && errors.regPhone" x-text="errors.regPhone" class="text-[11px] text-rose-600 font-bold mt-1"></p>
       </div>
       <div>
         <label class="block font-bold text-slate-700 mb-1">Contraseña * (mín. 8 caracteres)</label>
-        <input type="password" name="password" required minlength="8" placeholder="Mínimo 8 caracteres"
-               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <input type="password" name="password" x-model="regPass"
+               @blur="touched.regPass = true; validateField('regPass')" @input="touched.regPass = true; validateField('regPass')"
+               required minlength="8" placeholder="Mínimo 8 caracteres"
+               :class="fieldClass('regPass')"
+               class="w-full px-3 py-2.5 rounded-xl border bg-slate-50 focus:bg-white focus:outline-none font-semibold transition">
+        <p x-show="touched.regPass && errors.regPass" x-text="errors.regPass" class="text-[11px] text-rose-600 font-bold mt-1"></p>
       </div>
       <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm transition">
-        Crear Mi Cuenta de Cliente
+        Crear Mi Cuenta
       </button>
-      <p class="text-center text-[11px] text-slate-500 pt-1">
+      <p class="text-center text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+        ¿Quieres publicar un local o servicio? Crea tu cuenta aquí o ve al
+        <a href="{% url 'register_business' %}" class="font-extrabold text-sky-700 hover:underline">Pre-Registro de Local</a>.
+      </p>
+      <p class="text-center text-[11px] text-slate-500 pt-0.5">
         ¿Ya tienes cuenta?
         <button type="button" @click="mode = 'login'" class="font-extrabold text-sky-700 hover:underline">Inicia sesión aquí</button>
       </p>
@@ -136,7 +164,68 @@
         Acceso Intranet
       </a>
     </div>
+  </div>
   </main>
   {% include 'partials/site_footer.html' %}
+
+  <script>
+    function clientAuthForm(initialMode, initName, initEmail, initPhone) {
+      return {
+        mode: initialMode || 'login',
+        loginId: '',
+        loginPass: '',
+        regName: initName || '',
+        regEmail: initEmail || '',
+        regPhone: initPhone || '',
+        regPass: '',
+        touched: { loginId: false, loginPass: false, regName: false, regEmail: false, regPhone: false, regPass: false },
+        errors: { loginId: '', loginPass: '', regName: '', regEmail: '', regPhone: '', regPass: '' },
+        validateField(field) {
+          const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+          if (field === 'loginId') {
+            const v = (this.loginId || '').trim();
+            if (!v) this.errors.loginId = 'Ingresa tu correo o usuario.';
+            else if (v.includes('@') && !emailRe.test(v)) this.errors.loginId = 'Formato de correo inválido.';
+            else this.errors.loginId = '';
+          } else if (field === 'loginPass') {
+            this.errors.loginPass = (this.loginPass || '').length > 0 ? '' : 'Ingresa tu contraseña.';
+          } else if (field === 'regName') {
+            const v = (this.regName || '').trim();
+            this.errors.regName = v.length >= 3 ? '' : 'Ingresa tu nombre completo (mín. 3 caracteres).';
+          } else if (field === 'regEmail') {
+            const v = (this.regEmail || '').trim();
+            this.errors.regEmail = emailRe.test(v) ? '' : 'Ingresa un correo electrónico válido.';
+          } else if (field === 'regPhone') {
+            const digits = (this.regPhone || '').replace(/\D/g, '');
+            const ok = (digits.length === 9 && digits.startsWith('9')) || (digits.length === 11 && digits.startsWith('569')) || (digits.length >= 8 && digits.length <= 12);
+            this.errors.regPhone = ok ? '' : 'Ingresa un teléfono válido (ej: +56 9 1234 5678).';
+          } else if (field === 'regPass') {
+            this.errors.regPass = (this.regPass || '').length >= 8 ? '' : 'La contraseña debe tener al menos 8 caracteres.';
+          }
+          return !this.errors[field];
+        },
+        fieldClass(field) {
+          if (!this.touched[field]) return 'border-slate-300';
+          return this.errors[field] ? 'border-rose-500 ring-1 ring-rose-300' : 'border-emerald-500 ring-1 ring-emerald-200';
+        },
+        validateLogin(event) {
+          this.touched.loginId = true;
+          this.touched.loginPass = true;
+          const ok1 = this.validateField('loginId');
+          const ok2 = this.validateField('loginPass');
+          if (!ok1 || !ok2) event.preventDefault();
+        },
+        validateRegister(event) {
+          ['regName', 'regEmail', 'regPhone', 'regPass'].forEach(f => {
+            this.touched[f] = true;
+            this.validateField(f);
+          });
+          if (this.errors.regName || this.errors.regEmail || this.errors.regPhone || this.errors.regPass) {
+            event.preventDefault();
+          }
+        }
+      };
+    }
+  </script>
 </body>
 </html>
