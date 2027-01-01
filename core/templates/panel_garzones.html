@@ -20,33 +20,35 @@
     </div>
   {% endif %}
   <header class="relative sm:sticky sm:top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
-    <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
         {% if platform_settings and platform_settings.logo_url %}
           <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
-               class="h-8 w-auto object-contain rounded bg-white/95 p-0.5 shrink-0">
+               class="h-9 w-auto object-contain rounded-lg bg-white/95 p-0.5 shrink-0">
         {% else %}
           <span class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black uppercase shrink-0">Garzón</span>
         {% endif %}
-        <div class="min-w-0">
-          <h1 class="font-black text-sm sm:text-base truncate">
-            {{ waiter_display_name|default:request.user.username }} · <span class="text-cyan-400">{{ business.name }}</span>
+        <div class="min-w-0 flex-1">
+          <h1 class="font-black text-sm sm:text-base leading-tight text-cyan-300 line-clamp-1">
+            {{ business.name }}
           </h1>
-          <p class="text-[11px] text-emerald-300 font-bold flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            <span>Turno Activo{% if shift_started_at %} desde {{ shift_started_at|time:"H:i" }}{% endif %}</span>
-            <span class="text-slate-400">·</span>
-            <span id="waiter-live-clock" class="text-slate-200 font-mono"></span>
+          <p class="text-[11px] text-slate-200 font-bold flex items-center gap-1.5 flex-wrap mt-0.5">
+            <span class="inline-flex items-center gap-1.5 text-emerald-300">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+              <span>{{ waiter_display_name|default:request.user.username }}</span>
+            </span>
+            <span class="text-slate-500">·</span>
+            <span id="waiter-live-clock" class="text-slate-300 font-mono text-[10px]"></span>
           </p>
         </div>
       </div>
-      <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+      <div class="grid {% if is_owner_admin %}grid-cols-2{% else %}grid-cols-1{% endif %} sm:flex items-center gap-2 shrink-0 w-full sm:w-auto">
         {% if is_owner_admin %}
-          <a href="{% url 'owner_dashboard' %}" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-extrabold flex items-center">Panel Local</a>
+          <a href="{% url 'owner_dashboard' %}" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-extrabold flex items-center justify-center text-center">Panel Local</a>
         {% endif %}
-        <form method="post" action="{% url 'staff_logout' business.slug %}">
+        <form method="post" action="{% url 'staff_logout' business.slug %}" class="w-full sm:w-auto">
           {% csrf_token %}
-          <button type="submit" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center">Cerrar Turno / Salir</button>
+          <button type="submit" class="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center">Cerrar Turno / Salir</button>
         </form>
       </div>
     </div>
@@ -210,26 +212,26 @@
     <div class="grid {% if is_owner_admin %}grid-cols-4{% else %}grid-cols-3{% endif %} gap-1.5 sm:gap-3">
       <button type="button" @click="exitAppendMode(); viewMode = 'mesas'"
               :class="viewMode === 'mesas' ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-              class="min-h-[48px] py-2 sm:py-3.5 px-1.5 sm:px-4 rounded-2xl border-2 font-black text-[11px] sm:text-sm flex flex-col items-center justify-center gap-0.5 sm:gap-1 transition text-center leading-tight">
+              class="min-h-[48px] py-2 sm:py-3.5 px-1 sm:px-4 rounded-2xl border-2 font-black text-[10.5px] sm:text-sm flex flex-col items-center justify-center gap-0.5 sm:gap-1 transition text-center leading-tight whitespace-nowrap">
         {% include 'partials/icon.html' with name='utensils' class='w-4 h-4 sm:w-5 sm:h-5' %}
         <span>Mesas ({{ all_tables|length }})</span>
       </button>
       <button type="button" @click="exitAppendMode(); viewMode = 'carta'"
               :class="viewMode === 'carta' && !appendOrderId ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-              class="min-h-[48px] py-2 sm:py-3.5 px-1.5 sm:px-4 rounded-2xl border-2 font-black text-[11px] sm:text-sm flex flex-col items-center justify-center gap-0.5 sm:gap-1 transition text-center leading-tight">
+              class="min-h-[48px] py-2 sm:py-3.5 px-1 sm:px-4 rounded-2xl border-2 font-black text-[10.5px] sm:text-sm flex flex-col items-center justify-center gap-0.5 sm:gap-1 transition text-center leading-tight whitespace-nowrap">
         {% include 'partials/icon.html' with name='clipboard' class='w-4 h-4 sm:w-5 sm:h-5' %}
         <span>Carta</span>
       </button>
       <button type="button" @click="exitAppendMode(); viewMode = 'mis_pedidos'"
               :class="viewMode === 'mis_pedidos' ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-              class="min-h-[48px] py-2 sm:py-3.5 px-1.5 sm:px-4 rounded-2xl border-2 font-black text-[11px] sm:text-sm flex flex-col items-center justify-center gap-0.5 sm:gap-1 transition text-center leading-tight">
+              class="min-h-[48px] py-2 sm:py-3.5 px-1 sm:px-4 rounded-2xl border-2 font-black text-[10.5px] sm:text-sm flex flex-col items-center justify-center gap-0.5 sm:gap-1 transition text-center leading-tight whitespace-nowrap">
         {% include 'partials/icon.html' with name='package' class='w-4 h-4 sm:w-5 sm:h-5' %}
         <span>Mis Mesas ({{ my_orders|length }})</span>
       </button>
       {% if is_owner_admin %}
         <button type="button" @click="exitAppendMode(); viewMode = 'personal'"
                 :class="viewMode === 'personal' ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
-                class="min-h-[48px] py-2 sm:py-3.5 px-1.5 sm:px-4 rounded-2xl border-2 font-black text-[11px] sm:text-sm flex flex-col items-center justify-center gap-0.5 sm:gap-1 transition text-center leading-tight">
+                class="min-h-[48px] py-2 sm:py-3.5 px-1 sm:px-4 rounded-2xl border-2 font-black text-[10.5px] sm:text-sm flex flex-col items-center justify-center gap-0.5 sm:gap-1 transition text-center leading-tight whitespace-nowrap">
           {% include 'partials/icon.html' with name='users' class='w-4 h-4 sm:w-5 sm:h-5' %}
           <span>Personal ({{ staff_members|length }})</span>
         </button>
@@ -378,20 +380,35 @@
         </div>
 
         <div class="space-y-2">
-          <div class="flex flex-nowrap overflow-x-auto sm:flex-wrap gap-2 pb-1">
+          <!-- Botón Desplegable de Categorías en Móvil -->
+          <button type="button" @click="catMenuOpen = !catMenuOpen"
+                  class="sm:hidden w-full min-h-[46px] px-4 py-2.5 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-between gap-2 text-xs font-black text-slate-900 transition">
+            <span class="truncate flex items-center gap-2">
+              <span class="text-slate-500 font-bold">Categoría:</span>
+              <span class="text-sky-700" x-text="selectedCategoryLabel()"></span>
+            </span>
+            <span class="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-700 shrink-0"
+                  x-text="catMenuOpen ? 'Cerrar ▲' : 'Elegir ▼'"></span>
+          </button>
+
+          <!-- Lista Desplegable Táctil (sin scroll horizontal en móvil; siempre visible en escritorio) -->
+          <div :class="catMenuOpen ? 'grid' : 'hidden sm:flex'"
+               class="grid-cols-2 sm:flex sm:flex-wrap gap-2 pt-0.5">
             {% for cat in categories %}
               {% if not cat.parent_id %}
-                <button type="button" @click="selectCategory('{{ cat.id }}')"
-                        :class="selectedCategory === '{{ cat.id }}' ? 'bg-sky-600 text-white shadow' : 'bg-slate-100 hover:bg-sky-50 text-slate-800 border border-slate-200'"
-                        class="min-h-[44px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold transition shrink-0 whitespace-nowrap">
-                  {{ cat.name }}
+                <button type="button" @click="selectCategory('{{ cat.id }}', '{{ cat.name|escapejs }}'); catMenuOpen = false"
+                        :class="selectedCategory === '{{ cat.id }}' ? 'bg-sky-600 text-white border-sky-600 shadow' : 'bg-slate-100 hover:bg-sky-50 text-slate-800 border-slate-200'"
+                        class="min-h-[48px] px-3.5 py-2.5 rounded-2xl border text-xs sm:text-sm font-extrabold transition flex items-center justify-between gap-2 text-left">
+                  <span class="leading-tight">{{ cat.name }}</span>
+                  <span x-show="selectedCategory === '{{ cat.id }}'" class="text-xs font-black shrink-0">✓</span>
                 </button>
               {% endif %}
             {% endfor %}
-            <button type="button" @click="selectedCategory = (selectedCategory === 'all' ? '' : 'all'); selectedSubcategory = 'all'"
-                    :class="selectedCategory === 'all' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-300'"
-                    class="min-h-[44px] px-3.5 py-2 rounded-2xl text-xs font-extrabold shrink-0 whitespace-nowrap">
-              Ver Toda la Carta
+            <button type="button" @click="selectedCategory = (selectedCategory === 'all' ? '' : 'all'); selectedCategoryName = (selectedCategory === 'all' ? 'Toda la Carta' : ''); selectedSubcategory = 'all'; catMenuOpen = false"
+                    :class="selectedCategory === 'all' ? 'bg-slate-900 text-white border-slate-900 shadow' : 'bg-white text-slate-700 border-slate-300'"
+                    class="col-span-2 sm:col-span-1 min-h-[48px] px-3.5 py-2.5 rounded-2xl border text-xs font-extrabold flex items-center justify-between gap-2">
+              <span>Ver Toda la Carta</span>
+              <span x-show="selectedCategory === 'all'" class="text-xs font-black shrink-0">✓</span>
             </button>
           </div>
           <p x-show="!selectedCategory && !searchQuery.trim()" class="text-[11px] text-slate-500 font-semibold">
@@ -470,7 +487,7 @@
              class="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-6 sm:w-[430px] max-w-[calc(100vw-1.5rem)] z-40 flex items-center gap-2">
           <button type="button"
                   x-show="selectedCategory || searchQuery.trim()"
-                  @click="selectedCategory = ''; selectedSubcategory = 'all'; searchQuery = ''; window.scrollTo({ top: 0, behavior: 'smooth' })"
+                  @click="selectedCategory = ''; selectedCategoryName = ''; selectedSubcategory = 'all'; searchQuery = ''; catMenuOpen = true; window.scrollTo({ top: 0, behavior: 'smooth' })"
                   class="min-h-[48px] py-3 px-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border-2 border-slate-700 font-black text-xs shrink-0 transition">
             Categorías
           </button>
@@ -987,7 +1004,9 @@
         extraTables: [],
         occupiedTables: {{ occupied_tables_json|default:'{}'|safe }},
         selectedCategory: '',
+        selectedCategoryName: '',
         selectedSubcategory: 'all',
+        catMenuOpen: true,
         reviewOrderModal: false,
         searchQuery: '',
         quantities: {},
@@ -1044,9 +1063,16 @@
           this.appendShortCode = '';
           this.appendActionUrl = '';
         },
-        selectCategory(catId) {
-          this.selectedCategory = (this.selectedCategory === catId ? '' : catId);
+        selectCategory(catId, catName = '') {
+          const closing = (this.selectedCategory === catId);
+          this.selectedCategory = closing ? '' : catId;
+          this.selectedCategoryName = closing ? '' : catName;
           this.selectedSubcategory = 'all';
+        },
+        selectedCategoryLabel() {
+          if (this.selectedCategory === 'all') return 'Toda la Carta';
+          if (this.selectedCategoryName) return this.selectedCategoryName;
+          return 'Elige una categoría';
         },
         matchesProduct(prodId) {
           const prod = WAITER_PRODUCTS[prodId];
