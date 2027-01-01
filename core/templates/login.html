@@ -7,7 +7,8 @@
   <title>Ingresar al Panel · {{ platform_settings.site_name|default:'Market City App' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
 </head>
-<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-4 gap-5">
+<body class="bg-slate-900 text-white min-h-screen flex flex-col">
+  <main class="flex-1 w-full flex flex-col items-center justify-center p-4 gap-5">
   <div class="w-full max-w-md flex items-center justify-between">
     <div class="text-white [&_a]:text-white [&_span]:text-white">
       {% include 'partials/site_brand.html' %}
@@ -88,5 +89,7 @@
       <a href="{% url 'register_business' %}" class="font-extrabold text-sky-700 hover:underline">Solicita el pre-registro gratis</a>
     </div>
   </div>
+  </main>
+  {% include 'partials/site_footer.html' %}
 </body>
 </html>

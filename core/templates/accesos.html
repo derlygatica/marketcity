@@ -8,7 +8,8 @@
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="bg-slate-900 text-white min-h-dvh flex flex-col items-center justify-center p-4 gap-5">
+<body class="bg-slate-900 text-white min-h-dvh flex flex-col">
+  <main class="flex-1 w-full flex flex-col items-center justify-center p-4 gap-5">
   <script>
     window.__ACCESOS_TERRITORIES_REGIONS__ = {{ territories_regions_json|default:'[]'|safe }};
     window.__ACCESOS_TERRITORIES_MAP__ = {{ territories_map_json|default:'{}'|safe }};
@@ -126,8 +127,7 @@
         </p>
       </div>
     </div>
-
-    {% include 'partials/site_footer.html' %}
-  </div>
+  </main>
+  {% include 'partials/site_footer.html' %}
 </body>
 </html>

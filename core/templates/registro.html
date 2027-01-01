@@ -8,7 +8,8 @@
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script defer src="{% static 'js/rut_validator.js' %}"></script>
 </head>
-<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-4 gap-5">
+<body class="bg-slate-900 text-white min-h-screen flex flex-col">
+  <main class="flex-1 w-full flex flex-col items-center justify-center p-4 gap-5">
   <div class="w-full max-w-xl bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-5">
     <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
       <div class="space-y-1">
@@ -290,9 +291,9 @@
       ¿Ya tienes cuenta aprobada?
       <a href="{% url 'panel_login' %}" class="font-extrabold text-sky-700 hover:underline">Inicia sesión aquí</a>
     </div>
-
-    {% include 'partials/site_footer.html' %}
   </div>
+  </main>
+  {% include 'partials/site_footer.html' %}
 
   <script>
     const REG_TERRITORIES_REGIONS = {{ territories_regions_json|default:'[]'|safe }};
