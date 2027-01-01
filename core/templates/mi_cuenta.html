@@ -156,8 +156,11 @@
                 {% if cp.is_used %}Usado{% else %}Disponible{% endif %}
               </span>
             </div>
-            <p class="font-black text-slate-900">{{ cp.business.name }} · {% if cp.discount_type == 'percent' %}{{ cp.discount_value }}% dcto.{% else %}${{ cp.discount_value }} dcto.{% endif %}</p>
-            <p class="text-[11px] text-slate-600">{{ cp.title }} · {{ cp.get_redeem_channel_display }}</p>
+            <p class="font-black text-slate-900">{{ cp.business.name }} · {% if cp.discount_type == 'free_product' and cp.reward_product %}Regalo: 1x {{ cp.reward_product.name }}{% elif cp.discount_type == 'percent' %}{{ cp.discount_value }}% dcto.{% else %}${{ cp.discount_value }} dcto.{% endif %}</p>
+            <p class="text-[11px] text-slate-600">
+              {{ cp.title }} · {{ cp.get_redeem_channel_display }}
+              {% if cp.required_product %} · <strong>Requiere: {{ cp.required_product.name }}</strong>{% elif cp.required_category %} · <strong>Requiere: {{ cp.required_category.name }}</strong>{% endif %}
+            </p>
           </div>
         {% empty %}
           <p class="col-span-full text-[11px] text-slate-400 py-2">Completa misiones en tus locales favoritos para ganar cupones.</p>

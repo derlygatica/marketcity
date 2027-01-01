@@ -1389,9 +1389,15 @@ class BusinessFollower(models.Model):
 
 class BusinessMission(models.Model):
     """Misión de fidelización creada por un comercio para premiar compras recurrentes."""
+    CONDITION_TYPE_CHOICES = [
+        ('any_order', 'Compras sobre monto mínimo'),
+        ('category', 'Unidades de una Categoría'),
+        ('product', 'Unidades de un Producto específico'),
+    ]
     REWARD_TYPE_CHOICES = [
         ('fixed', 'Descuento Fijo ($)'),
         ('percent', 'Porcentaje de Descuento (%)'),
+        ('free_product', 'Producto Gratis (Regalo)'),
     ]
     REDEEM_CHANNEL_CHOICES = [
         ('both', 'Pedido Web y Presencial en Local'),
@@ -1402,10 +1408,32 @@ class BusinessMission(models.Model):
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='missions')
     title = models.CharField(max_length=120, verbose_name='Título de la Misión')
     description = models.CharField(max_length=220, blank=True, default='', verbose_name='Descripción')
-    target_purchases = models.PositiveSmallIntegerField(default=3, verbose_name='Cantidad de compras meta')
+    condition_type = models.CharField(max_length=20, choices=CONDITION_TYPE_CHOICES, default='any_order')
+    target_category = models.ForeignKey(
+        ProductCategory, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='mission_targets', verbose_name='Categoría objetivo'
+    )
+    target_product = models.ForeignKey(
+        Product, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='mission_targets', verbose_name='Producto objetivo'
+    )
+    target_purchases = models.PositiveSmallIntegerField(default=3, verbose_name='Cantidad meta (compras o unidades)')
     min_amount_per_purchase = models.PositiveIntegerField(default=0, verbose_name='Monto mínimo por compra (CLP)')
     reward_type = models.CharField(max_length=15, choices=REWARD_TYPE_CHOICES, default='fixed')
     reward_value = models.PositiveIntegerField(default=2000, verbose_name='Valor del Premio ($ o %)')
+    reward_product = models.ForeignKey(
+        Product, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='mission_rewards', verbose_name='Producto de regalo'
+    )
+    required_product = models.ForeignKey(
+        Product, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='mission_redeem_reqs', verbose_name='Requisito al canjear: Producto'
+    )
+    required_category = models.ForeignKey(
+        ProductCategory, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='mission_redeem_cat_reqs', verbose_name='Requisito al canjear: Categoría'
+    )
+    min_redeem_amount = models.PositiveIntegerField(default=0, verbose_name='Monto mínimo al canjear (CLP)')
     redeem_channel = models.CharField(max_length=15, choices=REDEEM_CHANNEL_CHOICES, default='both', verbose_name='Dónde se canjea')
     valid_days = models.PositiveSmallIntegerField(default=30, verbose_name='Vigencia del cupón (días)')
     is_active = models.BooleanField(default=True, verbose_name='Activa')
@@ -1444,6 +1472,19 @@ class CustomerCoupon(models.Model):
     title = models.CharField(max_length=140)
     discount_type = models.CharField(max_length=15, choices=BusinessMission.REWARD_TYPE_CHOICES, default='fixed')
     discount_value = models.PositiveIntegerField(default=0)
+    reward_product = models.ForeignKey(
+        Product, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='coupon_rewards', verbose_name='Producto de regalo'
+    )
+    required_product = models.ForeignKey(
+        Product, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='coupon_reqs', verbose_name='Producto requerido al canjear'
+    )
+    required_category = models.ForeignKey(
+        ProductCategory, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='coupon_cat_reqs', verbose_name='Categoría requerida al canjear'
+    )
+    min_redeem_amount = models.PositiveIntegerField(default=0)
     redeem_channel = models.CharField(max_length=15, choices=BusinessMission.REDEEM_CHANNEL_CHOICES, default='both')
     expires_at = models.DateTimeField(null=True, blank=True)
     is_used = models.BooleanField(default=False)

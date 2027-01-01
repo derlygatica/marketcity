@@ -170,7 +170,10 @@
               {% for m in active_missions %}
                 <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
                   <p class="font-black text-emerald-950">{{ m.title }}</p>
-                  <p class="text-[11px] text-emerald-800">{{ m.target_purchases }} compras sobre ${{ m.min_amount_per_purchase }} → <strong>{% if m.reward_type == 'percent' %}{{ m.reward_value }}%{% else %}${{ m.reward_value }}{% endif %} dcto.</strong></p>
+                  <p class="text-[11px] text-emerald-800">
+                    {% if m.condition_type == 'category' and m.target_category %}{{ m.target_purchases }} unid. en {{ m.target_category.name }}{% elif m.condition_type == 'product' and m.target_product %}{{ m.target_purchases }}x {{ m.target_product.name }}{% else %}{{ m.target_purchases }} compras sobre ${{ m.min_amount_per_purchase }}{% endif %}
+                    → <strong>{% if m.reward_type == 'free_product' and m.reward_product %}1x {{ m.reward_product.name }} Gratis{% elif m.reward_type == 'percent' %}{{ m.reward_value }}% dcto.{% else %}${{ m.reward_value }} dcto.{% endif %}</strong>
+                  </p>
                 </div>
               {% endfor %}
             </div>

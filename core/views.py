@@ -3286,7 +3286,7 @@ def toggle_order_paid(request, order_id):
 
 
 def _process_loyalty_on_paid_order(order):
-    """Evalúa misiones activas cuando una orden pagada tiene un usuario registrado."""
+    """Evalúa misiones activas (compras, categoría o producto) cuando una orden pagada tiene usuario."""
     if not order.is_paid or not order.customer_user_id:
         return []
     business = order.business
@@ -3294,16 +3294,35 @@ def _process_loyalty_on_paid_order(order):
         return []
     issued = []
     now = timezone.now()
+    items = list(order.items.select_related('product', 'product__category').all())
     for mission in business.missions.filter(is_active=True):
-        if order.total_amount < mission.min_amount_per_purchase:
+        increment = 0
+        if mission.condition_type == 'category' and mission.target_category_id:
+            for it in items:
+                if it.product and (
+                    it.product.category_id == mission.target_category_id
+                    or (it.product.category and it.product.category.parent_id == mission.target_category_id)
+                ):
+                    increment += it.quantity
+        elif mission.condition_type == 'product' and mission.target_product_id:
+            for it in items:
+                if it.product_id == mission.target_product_id:
+                    increment += it.quantity
+        else:
+            if order.total_amount >= mission.min_amount_per_purchase:
+                increment = 1
+
+        if increment <= 0:
             continue
+
         prog, _ = CustomerMissionProgress.objects.get_or_create(
             user=order.customer_user,
             mission=mission,
         )
-        prog.current_count += 1
-        if prog.current_count >= max(1, mission.target_purchases):
-            prog.current_count = 0
+        prog.current_count += increment
+        target = max(1, mission.target_purchases)
+        while prog.current_count >= target:
+            prog.current_count -= target
             prog.completed_count += 1
             coupon = CustomerCoupon.objects.create(
                 user=order.customer_user,
@@ -3312,6 +3331,10 @@ def _process_loyalty_on_paid_order(order):
                 title=mission.title,
                 discount_type=mission.reward_type,
                 discount_value=mission.reward_value,
+                reward_product=mission.reward_product,
+                required_product=mission.required_product,
+                required_category=mission.required_category,
+                min_redeem_amount=mission.min_redeem_amount,
                 redeem_channel=mission.redeem_channel,
                 expires_at=now + timedelta(days=max(1, mission.valid_days or 30)),
             )
@@ -3320,14 +3343,16 @@ def _process_loyalty_on_paid_order(order):
     return issued
 
 
-def _redeem_coupon_for_order(business, coupon_code, base_amount, channel='local', user=None):
-    """Valida y calcula descuento de un CustomerCoupon con bloqueo de fila; devuelve (coupon, discount, err_msg)."""
+def _redeem_coupon_for_order(business, coupon_code, base_amount, channel='local', user=None, order_items=None):
+    """Valida y calcula descuento/regalo de un CustomerCoupon con bloqueo atómico."""
     code = (coupon_code or '').strip().upper()
     if not code:
         return None, 0, ''
     if not business.is_loyalty_enabled:
         return None, 0, "El módulo de cupones está desactivado en este local."
-    coupon = CustomerCoupon.objects.select_for_update().filter(code__iexact=code, business=business).first()
+    coupon = CustomerCoupon.objects.select_for_update().select_related(
+        'reward_product', 'required_product', 'required_category'
+    ).filter(code__iexact=code, business=business).first()
     if not coupon:
         return None, 0, f"El cupón '{code}' no existe para este comercio."
     if coupon.is_used:
@@ -3338,8 +3363,33 @@ def _redeem_coupon_for_order(business, coupon_code, base_amount, channel='local'
         return None, 0, f"El cupón '{code}' es válido solo para: {coupon.get_redeem_channel_display()}."
     if user is not None and coupon.user_id != user.id:
         return None, 0, "Este cupón pertenece a otro usuario."
+    if coupon.min_redeem_amount and base_amount < coupon.min_redeem_amount:
+        return None, 0, f"El cupón '{code}' requiere una compra mínima de ${coupon.min_redeem_amount:,}.".replace(',', '.')
 
-    if coupon.discount_type == 'percent':
+    items_list = list(order_items or [])
+    if coupon.required_product_id:
+        has_req_prod = any(it.product_id == coupon.required_product_id for it in items_list)
+        if not has_req_prod:
+            return None, 0, f"Para usar '{code}' debes llevar: {coupon.required_product.name}."
+    if coupon.required_category_id:
+        has_req_cat = any(
+            it.product and (
+                it.product.category_id == coupon.required_category_id
+                or (it.product.category and it.product.category.parent_id == coupon.required_category_id)
+            )
+            for it in items_list
+        )
+        if not has_req_cat:
+            return None, 0, f"Para usar '{code}' debes llevar un producto de: {coupon.required_category.name}."
+
+    if coupon.discount_type == 'free_product' and coupon.reward_product:
+        in_cart = next((it for it in items_list if it.product_id == coupon.reward_product_id), None)
+        if in_cart:
+            disc = min(base_amount, in_cart.unit_price)
+        else:
+            disc = 0
+        return coupon, max(0, disc), ''
+    elif coupon.discount_type == 'percent':
         disc = round_half_up_int(base_amount * min(100, coupon.discount_value), 100)
     else:
         disc = min(base_amount, coupon.discount_value)
@@ -3388,14 +3438,31 @@ def save_business_mission(request):
     if not title:
         messages.error(request, "El título de la misión es obligatorio.")
         return redirect('/panel/?tab=operacion')
+    condition_type = request.POST.get('condition_type', 'any_order').strip()
+    if condition_type not in ('any_order', 'category', 'product'):
+        condition_type = 'any_order'
+    t_cat_id = request.POST.get('target_category_id') or None
+    t_prod_id = request.POST.get('target_product_id') or None
+    target_category = ProductCategory.objects.filter(pk=t_cat_id, business=business).first() if t_cat_id else None
+    target_product = Product.objects.filter(pk=t_prod_id, business=business).first() if t_prod_id else None
+
     target_purchases = max(1, min(50, _safe_int(request.POST.get('target_purchases', 3) or 3, default=3)))
     min_amount = max(0, _safe_int(request.POST.get('min_amount_per_purchase', 0) or 0, default=0))
     reward_type = request.POST.get('reward_type', 'fixed').strip()
-    if reward_type not in ('fixed', 'percent'):
+    if reward_type not in ('fixed', 'percent', 'free_product'):
         reward_type = 'fixed'
-    reward_value = max(1, _safe_int(request.POST.get('reward_value', 1000) or 1000, default=1000))
+    reward_value = max(0, _safe_int(request.POST.get('reward_value', 1000) or 1000, default=1000))
     if reward_type == 'percent':
-        reward_value = min(100, reward_value)
+        reward_value = min(100, max(1, reward_value))
+    r_prod_id = request.POST.get('reward_product_id') or None
+    reward_product = Product.objects.filter(pk=r_prod_id, business=business).first() if r_prod_id else None
+
+    req_prod_id = request.POST.get('required_product_id') or None
+    req_cat_id = request.POST.get('required_category_id') or None
+    required_product = Product.objects.filter(pk=req_prod_id, business=business).first() if req_prod_id else None
+    required_category = ProductCategory.objects.filter(pk=req_cat_id, business=business).first() if req_cat_id else None
+    min_redeem_amount = max(0, _safe_int(request.POST.get('min_redeem_amount', 0) or 0, default=0))
+
     redeem_channel = request.POST.get('redeem_channel', 'both').strip()
     if redeem_channel not in ('both', 'web', 'local'):
         redeem_channel = 'both'
@@ -3405,10 +3472,17 @@ def save_business_mission(request):
         business=business,
         title=title,
         description=request.POST.get('description', '').strip()[:220],
+        condition_type=condition_type,
+        target_category=target_category,
+        target_product=target_product,
         target_purchases=target_purchases,
         min_amount_per_purchase=min_amount,
         reward_type=reward_type,
         reward_value=reward_value,
+        reward_product=reward_product,
+        required_product=required_product,
+        required_category=required_category,
+        min_redeem_amount=min_redeem_amount,
         redeem_channel=redeem_channel,
         valid_days=valid_days,
         is_active=True,
@@ -4531,12 +4605,23 @@ def staff_validate_coupon_api(request, slug):
         return JsonResponse({'ok': False, 'error': f"Cupón '{code}' vencido."})
     if coupon.redeem_channel not in ('both', 'local'):
         return JsonResponse({'ok': False, 'error': f"Cupón '{code}' es solo para Pedido Web."})
-    val_txt = f"{coupon.discount_value}%" if coupon.discount_type == 'percent' else f"${coupon.discount_value:,}".replace(',', '.')
+    if coupon.discount_type == 'free_product' and coupon.reward_product:
+        val_txt = f"Regalo: 1x {coupon.reward_product.name}"
+    elif coupon.discount_type == 'percent':
+        val_txt = f"{coupon.discount_value}% dcto."
+    else:
+        val_txt = f"${coupon.discount_value:,} dcto.".replace(',', '.')
+    req_parts = []
+    if coupon.required_product:
+        req_parts.append(f"Requiere: {coupon.required_product.name}")
+    if coupon.required_category:
+        req_parts.append(f"Requiere cat.: {coupon.required_category.name}")
+    req_txt = f" ({', '.join(req_parts)})" if req_parts else ""
     owner_name = coupon.user.first_name or coupon.user.username
     return JsonResponse({
         'ok': True,
         'code': coupon.code,
-        'message': f"✓ Válido ({val_txt} dcto.) · Cliente: {owner_name}",
+        'message': f"✓ Válido ({val_txt}){req_txt} · Cliente: {owner_name}",
     })
 
 
@@ -5024,11 +5109,20 @@ def _apply_order_payment(order, request, staff=None, is_cashier=False):
         coupon_obj = None
         discount_val = 0
         if coupon_code:
+            items_snap = list(order.items.select_related('product', 'product__category').all())
             coupon_obj, discount_val, c_err = _redeem_coupon_for_order(
-                order.business, coupon_code, subtotal_items, channel='local', user=None
+                order.business, coupon_code, subtotal_items, channel='local', user=None, order_items=items_snap
             )
             if c_err:
                 return False, c_err, 0
+            if coupon_obj and coupon_obj.discount_type == 'free_product' and coupon_obj.reward_product and discount_val == 0:
+                OrderItem.objects.create(
+                    order=order,
+                    product=coupon_obj.reward_product,
+                    product_name=f"{coupon_obj.reward_product.name} (Regalo Cupón)",
+                    unit_price=0,
+                    quantity=1,
+                )
 
         order.discount_amount = discount_val
         order.applied_coupon_code = coupon_obj.code if coupon_obj else ''
@@ -7145,10 +7239,22 @@ def api_create_order(request, business_id):
     if req_coupon:
         c_channel = 'web' if order_channel == 'web' else 'local'
         c_user = request.user if request.user.is_authenticated else None
-        coupon_obj, disc_val, c_err = _redeem_coupon_for_order(business, req_coupon, total_calculated, channel=c_channel, user=c_user)
+        items_snap = list(order.items.select_related('product', 'product__category').all())
+        coupon_obj, disc_val, c_err = _redeem_coupon_for_order(
+            business, req_coupon, total_calculated, channel=c_channel, user=c_user, order_items=items_snap
+        )
         if c_err:
             order.delete()
             return JsonResponse({'ok': False, 'error': c_err}, status=400)
+        if coupon_obj.discount_type == 'free_product' and coupon_obj.reward_product and disc_val == 0:
+            OrderItem.objects.create(
+                order=order,
+                product=coupon_obj.reward_product,
+                product_name=f"{coupon_obj.reward_product.name} (Regalo Cupón)",
+                unit_price=0,
+                quantity=1,
+            )
+            lines_for_wa.append(f"• 1x {coupon_obj.reward_product.name} (Regalo Cupón): $0")
         order.discount_amount = disc_val
         order.applied_coupon_code = coupon_obj.code
         total_calculated = max(0, total_calculated - disc_val)

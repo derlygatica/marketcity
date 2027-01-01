@@ -1620,33 +1620,99 @@
             <p class="text-[11px] text-slate-500">Premia a tus usuarios registrados con un cupón único cuando cumplan una meta de compras pagadas.</p>
           </div>
 
-          <form method="post" action="{% url 'save_business_mission' %}" class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <form method="post" action="{% url 'save_business_mission' %}" class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+                x-data="{ condType: 'any_order', rewType: 'fixed' }">
             {% csrf_token %}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input type="text" name="title" required placeholder="Título (ej: Cliente Frecuente 3x)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <input type="text" name="title" required placeholder="Título (ej: Compra 3 Cafés y lleva 1 Gratis)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
               <input type="text" name="description" placeholder="Descripción corta (opcional)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white">
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Compras meta</label>
-                <input type="number" min="1" max="50" name="target_purchases" value="3" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Qué cuenta para la meta</label>
+                <select name="condition_type" x-model="condType" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                  <option value="any_order">Compras sobre monto mínimo</option>
+                  <option value="category">Unidades de una Categoría</option>
+                  <option value="product">Unidades de un Producto</option>
+                </select>
               </div>
-              <div>
-                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Monto mín. ($)</label>
-                <input type="number" min="0" name="min_amount_per_purchase" value="5000" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+              <div x-show="condType === 'category'" x-cloak>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Categoría objetivo</label>
+                <select name="target_category_id" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                  <option value="">-- Selecciona categoría --</option>
+                  {% for cat in product_categories %}
+                    <option value="{{ cat.id }}">{{ cat.name }}</option>
+                  {% endfor %}
+                </select>
               </div>
-              <div>
-                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tipo premio</label>
-                <select name="reward_type" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
-                  <option value="fixed">Descuento ($)</option>
-                  <option value="percent">Descuento (%)</option>
+              <div x-show="condType === 'product'" x-cloak>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Producto objetivo</label>
+                <select name="target_product_id" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                  <option value="">-- Selecciona producto --</option>
+                  {% for prod in products %}
+                    <option value="{{ prod.id }}">{{ prod.name }}</option>
+                  {% endfor %}
                 </select>
               </div>
               <div>
-                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Valor premio</label>
-                <input type="number" min="1" name="reward_value" value="2000" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5" x-text="condType === 'any_order' ? 'Compras meta' : 'Unidades meta'"></label>
+                <input type="number" min="1" max="50" name="target_purchases" value="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              </div>
+              <div x-show="condType === 'any_order'">
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Monto mín. por compra ($)</label>
+                <input type="number" min="0" name="min_amount_per_purchase" value="5000" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
               </div>
             </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 border-t border-slate-200/70">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tipo de cupón premio</label>
+                <select name="reward_type" x-model="rewType" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                  <option value="fixed">Descuento Fijo ($)</option>
+                  <option value="percent">Descuento (%)</option>
+                  <option value="free_product">Producto Gratis (Regalo)</option>
+                </select>
+              </div>
+              <div x-show="rewType !== 'free_product'">
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Valor premio ($ o %)</label>
+                <input type="number" min="0" name="reward_value" value="2000" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              </div>
+              <div x-show="rewType === 'free_product'" x-cloak class="sm:col-span-2">
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Producto de regalo al canjear</label>
+                <select name="reward_product_id" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                  <option value="">-- Selecciona producto regalo --</option>
+                  {% for prod in products %}
+                    <option value="{{ prod.id }}">{{ prod.name }} (${{ prod.base_price }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Requisito al canjear: Producto (opcional)</label>
+                <select name="required_product_id" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-semibold">
+                  <option value="">Sin requisito de producto</option>
+                  {% for prod in products %}
+                    <option value="{{ prod.id }}">Llevar: {{ prod.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Requisito: Categoría (opcional)</label>
+                <select name="required_category_id" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-semibold">
+                  <option value="">Sin requisito de categoría</option>
+                  {% for cat in product_categories %}
+                    <option value="{{ cat.id }}">Llevar de: {{ cat.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Compra mín. al canjear ($)</label>
+                <input type="number" min="0" name="min_redeem_amount" value="0" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+              </div>
+            </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
               <select name="redeem_channel" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
                 <option value="both">Canjeable en Pedido Web y Presencial en Local</option>
@@ -1664,7 +1730,13 @@
               <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p class="font-black text-slate-900">{{ m.title }} <span class="text-[10px] px-2 py-0.5 rounded-full {% if m.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-600{% endif %}">{% if m.is_active %}Activa{% else %}Pausada{% endif %}</span></p>
-                  <p class="text-[11px] text-slate-500">{{ m.target_purchases }} compras sobre ${{ m.min_amount_per_purchase }} → {% if m.reward_type == 'percent' %}{{ m.reward_value }}%{% else %}${{ m.reward_value }}{% endif %} · {{ m.get_redeem_channel_display }}</p>
+                  <p class="text-[11px] text-slate-500">
+                    {% if m.condition_type == 'category' and m.target_category %}{{ m.target_purchases }} unid. en {{ m.target_category.name }}{% elif m.condition_type == 'product' and m.target_product %}{{ m.target_purchases }}x {{ m.target_product.name }}{% else %}{{ m.target_purchases }} compras sobre ${{ m.min_amount_per_purchase }}{% endif %}
+                    →
+                    {% if m.reward_type == 'free_product' and m.reward_product %}Regalo: 1x {{ m.reward_product.name }}{% elif m.reward_type == 'percent' %}{{ m.reward_value }}%{% else %}${{ m.reward_value }}{% endif %}
+                    {% if m.required_product %} · Req: {{ m.required_product.name }}{% elif m.required_category %} · Req cat: {{ m.required_category.name }}{% endif %}
+                    · {{ m.get_redeem_channel_display }}
+                  </p>
                 </div>
                 <div class="flex items-center gap-1.5">
                   <form method="post" action="{% url 'toggle_business_mission' m.id %}">{% csrf_token %}<button type="submit" class="px-2.5 py-1 rounded-lg bg-slate-100 font-bold">{% if m.is_active %}Pausar{% else %}Activar{% endif %}</button></form>
