@@ -11,15 +11,27 @@
   {% include 'partials/session_bar.html' %}
   {% include 'partials/site_header.html' %}
 
-  <main class="flex-1 w-full max-w-2xl mx-auto pb-8">
-    <!-- Portada y Cabecera Comercial -->
-    <div class="relative h-44 sm:h-52 bg-slate-900 overflow-hidden">
-      <img src="{{ business.cover_url_or_default }}" alt="Portada {{ business.name }}"
-           class="w-full h-full object-cover">
-    </div>
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-5">
+    {% if business.has_active_catalog and star_products %}
+      <!-- Píldora discreta sticky superior (solo visible al hacer scroll más allá de la cabecera) -->
+      <div id="profile-sticky-cta" class="hidden sticky top-14 z-30 justify-end pointer-events-none">
+        <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}"
+           class="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-lg border border-sky-400/30 transition">
+          {% include 'partials/icon.html' with name='clipboard' class='w-3.5 h-3.5' %}
+          <span>Ver Carta Digital</span>
+        </a>
+      </div>
+    {% endif %}
 
-    <div class="px-4 -mt-10 relative z-10">
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+    <!-- Portada y Cabecera Comercial -->
+    <div class="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
+      <div class="relative h-44 sm:h-52 bg-slate-900 overflow-hidden">
+        <img src="{{ business.cover_url_or_default }}" alt="Portada {{ business.name }}"
+             class="w-full h-full object-cover">
+      </div>
+
+      <div class="px-4 sm:px-6 pb-5 pt-0 -mt-10 relative z-10">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
         <div class="flex items-start gap-3.5">
           <img src="{{ business.logo_url_or_default }}" alt="{{ business.name }}"
                class="w-20 h-20 rounded-2xl object-cover border-2 border-white shadow-md shrink-0 bg-white">
@@ -87,8 +99,10 @@
         </div>
       </div>
     </div>
+    </div>
 
-    <div class="px-4 mt-4 space-y-4">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-5 space-y-4">
       <!-- Ubicación y Navegación Universal -->
       <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Ubicación y Cómo Llegar</h2>
@@ -175,6 +189,27 @@
         {% endif %}
       </section>
 
+      <!-- Horarios de Atención -->
+      {% if schedules %}
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Horarios Habituales</h2>
+          <div class="divide-y divide-slate-100 text-xs">
+            {% for sch in schedules %}
+              <div class="py-1.5 flex items-center justify-between">
+                <span class="font-semibold text-slate-700">{{ sch.get_day_display }}</span>
+                {% if sch.is_closed %}
+                  <span class="text-rose-600 font-bold">Cerrado</span>
+                {% else %}
+                  <span class="text-slate-800 font-medium">{{ sch.opening_time|time:"H:i" }} – {{ sch.closing_time|time:"H:i" }}</span>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+      </div>
+
+      <div class="lg:col-span-7 space-y-4">
       <!-- Promociones Activas -->
       {% if active_promotions %}
         <section class="bg-white border border-cyan-200 rounded-2xl p-4 shadow-sm space-y-3">
@@ -182,7 +217,7 @@
             <h2 class="text-xs font-extrabold uppercase tracking-wider text-cyan-800 inline-flex items-center gap-1">{% include 'partials/icon.html' with name='zap' class='w-3.5 h-3.5' %} Promociones y Lotes Vigentes</h2>
             <a href="{% url 'flash_deals_list' %}" class="text-[11px] font-extrabold text-amber-700 hover:underline">Ver todas →</a>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 {% if active_promotions|length > 1 %}sm:grid-cols-2{% endif %} gap-3">
             {% for promo in active_promotions %}
               {% with promo_img=promo.image_url %}
               <article class="group relative h-48 overflow-hidden rounded-2xl border border-slate-200 {% if not promo_img %}bg-slate-900{% endif %} text-white shadow-sm flex flex-col justify-between p-2.5">
@@ -246,7 +281,7 @@
               Ver carta completa →
             </a>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="grid grid-cols-1 {% if star_products|length > 1 %}sm:grid-cols-2{% endif %} gap-2.5">
             {% for prod in star_products %}
               <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}#prod-{{ prod.id }}"
                  class="group flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50 hover:border-sky-300 hover:bg-sky-50/50 transition">
@@ -280,56 +315,29 @@
         </section>
       {% endif %}
 
-      <!-- Horarios de Atención -->
-      {% if schedules %}
-        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Horarios Habituales</h2>
-          <div class="divide-y divide-slate-100 text-xs">
-            {% for sch in schedules %}
-              <div class="py-1.5 flex items-center justify-between">
-                <span class="font-semibold text-slate-700">{{ sch.get_day_display }}</span>
-                {% if sch.is_closed %}
-                  <span class="text-rose-600 font-bold">Cerrado</span>
-                {% else %}
-                  <span class="text-slate-800 font-medium">{{ sch.opening_time|time:"H:i" }} – {{ sch.closing_time|time:"H:i" }}</span>
-                {% endif %}
-              </div>
-            {% endfor %}
-          </div>
-        </section>
-      {% endif %}
-
+      </div>
     </div>
   </main>
 
   <!-- Publicidad Fija Inferior Unificada -->
   {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
 
-  {% include 'partials/site_footer.html' with footer_extra_class='pb-16' %}
-
-  <!-- Barra Flotante Persistente Inferior -->
-  <div class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 shadow-lg">
-    <div class="max-w-2xl mx-auto flex items-center gap-2">
-      {% if business.has_active_catalog and star_products %}
-        <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}"
-           class="flex-1 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-sm transition">
-          {% include 'partials/icon.html' with name='clipboard' class='w-4 h-4' %} Ver Carta / Catálogo Digital
-        </a>
-      {% else %}
-        <a href="{% url 'explore_directory' %}"
-           class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-sm transition">
-          {% include 'partials/icon.html' with name='compass' class='w-4 h-4' %} Explorar otros locales
-        </a>
-      {% endif %}
-      <a href="{% url 'explore_directory' %}"
-         class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shrink-0">
-        ← Directorio
-      </a>
-    </div>
-  </div>
+  {% include 'partials/site_footer.html' %}
 
   <script src="{% static 'js/semaforo.js' %}"></script>
   <script>
+    (function () {
+      const stickyCta = document.getElementById('profile-sticky-cta');
+      if (stickyCta) {
+        const toggleStickyCta = () => {
+          const show = window.scrollY > 280;
+          stickyCta.classList.toggle('hidden', !show);
+          stickyCta.classList.toggle('flex', show);
+        };
+        window.addEventListener('scroll', toggleStickyCta, { passive: true });
+        toggleStickyCta();
+      }
+    })();
     function sendMcTelemetry(eventType) {
       fetch('/api/telemetry/{{ business.id }}/', {
         method: 'POST',
