@@ -4,8 +4,53 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>{{ business.name }}{% if business.commune %} en {{ business.commune }}{% endif %} | {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <meta name="description" content="{% if business.description %}{{ business.description|truncatechars:155 }}{% else %}{{ business.name }}{% if business.category %} ({{ business.category.name }}){% endif %} en {{ business.commune|default:'Chile' }}. Consulta horarios, ubicación, carta digital y pedidos en {{ platform_settings.site_name|default:'Market City App' }}.{% endif %}">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' business.slug %}">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_CL">
+  <meta property="og:title" content="{{ business.name }}{% if business.commune %} · {{ business.commune }}{% endif %} | {{ platform_settings.site_name|default:'Market City App' }}">
+  <meta property="og:description" content="{% if business.description %}{{ business.description|truncatechars:160 }}{% else %}Visita {{ business.name }} en {{ platform_settings.site_name|default:'Market City App' }}: horarios, dirección, promociones y carta digital.{% endif %}">
+  <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' business.slug %}">
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ business.cover_url_or_default }}">
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "name": "{{ business.name|escapejs }}",
+    "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' business.slug %}",
+    "image": "{{ request.scheme }}://{{ request.get_host }}{{ business.cover_url_or_default }}",
+    "description": "{{ business.description|default:business.name|escapejs }}"{% if business.show_contact_phone and business.contact_phone %},
+    "telephone": "+{{ business.contact_phone|escapejs }}"{% endif %}{% if business.show_contact_email and business.contact_email %},
+    "email": "{{ business.contact_email|escapejs }}"{% endif %},
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "{{ business.address|default:''|escapejs }}",
+      "addressLocality": "{{ business.commune|default:''|escapejs }}",
+      "addressRegion": "{{ business.region|default:''|escapejs }}",
+      "addressCountry": "CL"
+    }{% if business.latitude and business.longitude %},
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": {{ business.latitude|unlocalize }},
+      "longitude": {{ business.longitude|unlocalize }}
+    }{% endif %}{% if business.has_active_catalog %},
+    "hasMenu": "{{ request.scheme }}://{{ request.get_host }}{% url 'public_menu' business.slug %}"{% endif %}{% if business.google_rating and business.google_reviews_count > 0 %},
+    "aggregateRating": {
+      "@type": "AggregateRating",
+      "ratingValue": "{{ business.google_rating|unlocalize }}",
+      "reviewCount": {{ business.google_reviews_count }},
+      "bestRating": "5",
+      "worstRating": "1"
+    }{% endif %}{% if business.google_reviews_url or business.website %},
+    "sameAs": [
+      {% if business.google_reviews_url %}"{{ business.google_reviews_url|escapejs }}"{% endif %}{% if business.google_reviews_url and business.website %},{% endif %}
+      {% if business.website %}"{{ business.website|escapejs }}"{% endif %}
+    ]{% endif %}
+  }
+  </script>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
   {% include 'partials/session_bar.html' %}
@@ -208,6 +253,36 @@
         {% endif %}
       </section>
 
+      <!-- Valoraciones en Google (si el comercio las vinculó) -->
+      {% if business.google_reviews_url or business.google_rating %}
+        <section class="bg-white border border-amber-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 text-amber-500">
+              {% include 'partials/icon.html' with name='star' class='w-5 h-5' %}
+            </div>
+            <div class="min-w-0">
+              <p class="text-[10px] font-black uppercase tracking-wider text-amber-700">Valoraciones en Google</p>
+              {% if business.google_rating %}
+                <p class="text-sm font-black text-slate-900">
+                  {{ business.google_rating }} / 5.0
+                  {% if business.google_reviews_count > 0 %}
+                    <span class="text-xs font-semibold text-slate-500">({{ business.google_reviews_count }} reseñas)</span>
+                  {% endif %}
+                </p>
+              {% else %}
+                <p class="text-xs font-bold text-slate-800">Conoce las opiniones reales de clientes en Google</p>
+              {% endif %}
+            </div>
+          </div>
+          {% if business.google_reviews_url %}
+            <a href="{{ business.google_reviews_url }}" target="_blank" rel="noopener noreferrer"
+               class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shrink-0 transition">
+              Ver reseñas en Google ↗
+            </a>
+          {% endif %}
+        </section>
+      {% endif %}
+
       <!-- Horarios de Atención -->
       {% if schedules %}
         <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
@@ -338,8 +413,10 @@
     </div>
   </main>
 
-  <!-- Publicidad Fija Inferior Unificada -->
-  {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
+  {% if show_ads %}
+    <!-- Publicidad Fija Inferior Unificada (oculta automáticamente en planes Sin Ads) -->
+    {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
+  {% endif %}
 
   {% include 'partials/site_footer.html' %}
 

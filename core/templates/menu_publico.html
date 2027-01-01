@@ -285,8 +285,10 @@
 
   </main>
 
-  <!-- Publicidad Fija Inferior Unificada -->
-  {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
+  {% if show_ads %}
+    <!-- Publicidad Fija Inferior Unificada (oculta automáticamente en planes Sin Ads) -->
+    {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
+  {% endif %}
 
   {% include 'partials/site_footer.html' %}
 

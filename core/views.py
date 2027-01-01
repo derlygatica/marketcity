@@ -1099,6 +1099,7 @@ def business_profile(request, slug):
         'ad_banners': ad_banners,
         'ad_banner': ad_banners[0] if ad_banners else None,
         'dual_banners': dual_banners,
+        'show_ads': business.should_show_ads,
         'traffic_source': source,
     })
 
@@ -1205,6 +1206,7 @@ def public_menu(request, slug):
         'uncategorized_products': uncategorized_products,
         'ad_banners': ad_banners,
         'ad_banner': ad_banners[0] if ad_banners else None,
+        'show_ads': business.should_show_ads,
         'traffic_source': source,
         'is_qr_flow': is_qr_flow,
         'table_options': table_options,
@@ -2978,6 +2980,44 @@ def update_profile_settings(request):
     business.show_contact_email = request.POST.get('show_contact_email') == 'on'
 
     business.website = request.POST.get('website', '').strip()
+    business.google_reviews_url = request.POST.get('google_reviews_url', '').strip()
+    business.google_place_id = request.POST.get('google_place_id', '').strip()[:120]
+    raw_g_rating = (request.POST.get('google_rating') or '').strip().replace(',', '.')
+    if raw_g_rating:
+        try:
+            g_val = round(float(raw_g_rating), 1)
+            if 1.0 <= g_val <= 5.0:
+                business.google_rating = g_val
+        except ValueError:
+            pass
+    else:
+        business.google_rating = None
+    business.google_reviews_count = max(0, _safe_int(request.POST.get('google_reviews_count', 0) or 0, default=0))
+
+    if business.google_place_id:
+        api_key = (PlatformSettings.get_solo().google_places_api_key or '').strip()
+        if api_key:
+            try:
+                resp = requests.get(
+                    'https://maps.googleapis.com/maps/api/place/details/json',
+                    params={
+                        'place_id': business.google_place_id,
+                        'fields': 'rating,user_ratings_total,url',
+                        'key': api_key,
+                    },
+                    timeout=5,
+                )
+                p_data = resp.json().get('result') or {}
+                if p_data.get('rating') is not None:
+                    business.google_rating = round(float(p_data['rating']), 1)
+                if p_data.get('user_ratings_total') is not None:
+                    business.google_reviews_count = int(p_data['user_ratings_total'])
+                if not business.google_reviews_url and p_data.get('url'):
+                    business.google_reviews_url = p_data['url']
+                business.google_reviews_synced_at = timezone.now()
+            except Exception:
+                pass
+
     business.address = request.POST.get('address', '').strip()
     business.commune = request.POST.get('commune', business.commune).strip()
     business.location_reference = request.POST.get('location_reference', '').strip()
@@ -6229,3 +6269,26 @@ def superadmin_platform_settings(request):
     if not _wants_json(request):
         messages.success(request, msg)
     return _json_or_redirect(request, {'ok': True, 'message': msg}, '/superadmin/?tab=modulos')
+
+
+def sitemap_xml(request):
+    """Sitemap XML dinámico para indexación de directorios, fichas y cartas en Google e IA."""
+    from django.utils.html import escape
+    base_url = f"{request.scheme}://{request.get_host()}"
+    urls = [
+        (f"{base_url}{reverse('explore_directory')}", 'hourly', '1.0'),
+        (f"{base_url}{reverse('flash_deals_list')}", 'hourly', '0.9'),
+    ]
+    active_businesses = Business.objects.filter(
+        is_active=True, is_approved=True
+    ).only('slug', 'updated_at', 'show_catalog', 'admin_show_catalog', 'membership_plan')
+    for biz in active_businesses:
+        urls.append((f"{base_url}{reverse('business_profile', args=[biz.slug])}", 'daily', '0.8'))
+        if biz.can_use_catalog and biz.show_catalog:
+            urls.append((f"{base_url}{reverse('public_menu', args=[biz.slug])}", 'daily', '0.7'))
+
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, freq, prio in urls:
+        lines.append(f"  <url><loc>{escape(loc)}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>")
+    lines.append('</urlset>')
+    return HttpResponse('\n'.join(lines), content_type='application/xml; charset=utf-8')

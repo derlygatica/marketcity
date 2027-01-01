@@ -428,6 +428,33 @@ class Business(models.Model):
         blank=True,
         verbose_name='Fecha adjunto documento de respaldo',
     )
+    google_reviews_url = models.URLField(
+        blank=True,
+        default='',
+        verbose_name='Enlace a Reseñas / Ficha Google',
+    )
+    google_place_id = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='Google Place ID (opcional)',
+    )
+    google_rating = models.DecimalField(
+        max_digits=2,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        verbose_name='Calificación Google (ej. 4.8)',
+    )
+    google_reviews_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name='Cantidad de Reseñas Google',
+    )
+    google_reviews_synced_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Última sincronización Google',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1386,6 +1413,12 @@ class PlatformSettings(models.Model):
         blank=True,
         default='',
         verbose_name='Google OAuth Client Secret'
+    )
+    google_places_api_key = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='Google Places API Key (opcional para reseñas)'
     )
     updated_at = models.DateTimeField(auto_now=True)
 

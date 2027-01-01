@@ -187,6 +187,7 @@ class PlatformSettingsAdminForm(forms.ModelForm):
         fields = '__all__'
         widgets = {
             'google_oauth_client_secret': forms.PasswordInput(render_value=True),
+            'google_places_api_key': forms.PasswordInput(render_value=True),
         }
 
 

@@ -21,6 +21,7 @@ def _favicon_svg(request):
 
 urlpatterns = [
     path('favicon.ico', _favicon_svg, name='favicon'),
+    path('sitemap.xml', views.sitemap_xml, name='sitemap_xml'),
     # Capa Pública (Comensal / Vecino)
     path('', views.explore_directory, name='home'),
     path('explorar/', views.explore_directory, name='explore_directory'),
