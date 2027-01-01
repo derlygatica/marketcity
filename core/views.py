@@ -7151,6 +7151,10 @@ def api_create_order(request, business_id):
     wa_lines.append("")
     wa_lines.extend(lines_for_wa)
     wa_lines.append("")
+    if order.applied_coupon_code and order.discount_amount > 0:
+        wa_lines.append(
+            f"*Cupón aplicado:* {order.applied_coupon_code} (-${order.discount_amount:,})".replace(',', '.')
+        )
     wa_lines.append(f"*Total estimado:* ${total_calculated:,}".replace(',', '.'))
     wa_lines.append(f"*Pago:* {payment_label}")
     if notes:
