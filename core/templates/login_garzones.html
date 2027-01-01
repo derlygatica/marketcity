@@ -45,7 +45,7 @@
     {% if pending_verification %}
       <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 space-y-3">
         <div class="space-y-1">
-          <h2 class="text-sm font-black text-sky-950">📧 Verificación de Turno por Correo</h2>
+          <h2 class="text-sm font-black text-sky-950 inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='mail' class='w-4 h-4 text-sky-700' %} Verificación de Turno por Correo</h2>
           <p class="text-xs text-sky-900">
             Enviamos un código de 6 dígitos y un enlace directo a <strong>{{ masked_email }}</strong>.
             Puedes ingresar el código aquí o abrir el enlace desde tu correo.
@@ -97,7 +97,7 @@
       <form x-show="showReset" x-cloak method="post" action="{% url 'staff_password_reset' business.slug %}" class="space-y-3.5 bg-slate-50 border border-slate-200 rounded-2xl p-4">
         {% csrf_token %}
         <div>
-          <h2 class="text-sm font-black text-slate-900">🔑 Recuperar Contraseña</h2>
+          <h2 class="text-sm font-black text-slate-900 inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='key' class='w-4 h-4 text-slate-700' %} Recuperar Contraseña</h2>
           <p class="text-[11px] text-slate-500">Ingresa tu RUT o correo registrado en este local y te enviaremos una nueva contraseña a tu correo.</p>
         </div>
         <div>

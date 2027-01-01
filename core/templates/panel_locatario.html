@@ -16,10 +16,10 @@
         gpsLoading: false,
         showAddBusinessModal: false
       }">
-  {% include 'partials/session_bar.html' with bar_max_width='max-w-4xl' %}
+  {% include 'partials/session_bar.html' %}
   <!-- Cabecera Multi-Local -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
-    <div class="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+    <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
         {% if platform_settings and platform_settings.logo_url %}
           <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
@@ -29,7 +29,7 @@
         {% endif %}
         <a href="?vista=locales" title="Ver resumen de todos mis locales"
            class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-extrabold shrink-0">
-          🏪 Mis Locales ({{ user_businesses|length }})
+          Mis Locales ({{ user_businesses|length }})
         </a>
         {% if user_businesses|length > 1 %}
           <form method="post" action="{% url 'switch_active_business' %}" class="min-w-0">
@@ -62,7 +62,7 @@
         {% if not show_hub and business and business.has_active_waiter_panel and isolated_staff_auth_enabled %}
           <a href="{% url 'waiter_dashboard' business.slug %}?modo=admin"
              class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">
-            🍽️ Garzones
+            Garzones
           </a>
         {% endif %}
         {% if not show_hub and business %}
@@ -75,7 +75,7 @@
     </div>
   </header>
 
-  <main class="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 pb-8 space-y-4">
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-4">
     {% if messages %}
       <div class="space-y-1.5">
         {% for message in messages %}
@@ -89,7 +89,7 @@
     {% if business and not business.is_approved or business and not business.is_active %}
       <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-2">
         <p class="font-black">
-          ⚠️ {{ business.name }} se encuentra {% if not business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %} por administración.
+          {{ business.name }} se encuentra {% if not business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %} por administración.
         </p>
         {% if business.admin_notes %}
           <p class="text-[11px] bg-white border border-rose-200 rounded-xl p-2.5 text-slate-800">
@@ -98,7 +98,7 @@
         {% endif %}
         {% if business.appeal_pending %}
           <p class="text-[11px] bg-indigo-50 border border-indigo-200 rounded-xl p-2.5 text-indigo-900">
-            <strong>📩 Apelación enviada{% if business.appealed_at %} ({{ business.appealed_at|date:"d/m/Y H:i" }}){% endif %}:</strong> {{ business.appeal_message }}
+            <strong>Apelación enviada{% if business.appealed_at %} ({{ business.appealed_at|date:"d/m/Y H:i" }}){% endif %}:</strong> {{ business.appeal_message }}
           </p>
         {% else %}
           <form method="post" action="{% url 'appeal_business_status' %}" enctype="multipart/form-data" class="bg-white border border-rose-200 rounded-xl p-2.5 space-y-2">
@@ -120,7 +120,7 @@
 
     {% if my_applications %}
       <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2 text-xs">
-        <p class="text-[11px] font-black uppercase tracking-wider text-slate-600">📋 Estado de tus Postulaciones de Locales</p>
+        <p class="text-[11px] font-black uppercase tracking-wider text-slate-600">Estado de tus Postulaciones de Locales</p>
         <div class="divide-y divide-slate-100">
           {% for app in my_applications %}
             <div class="py-1.5 space-y-1">
@@ -213,7 +213,7 @@
                          class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0">
                     <div class="min-w-0">
                       <span class="text-[10px] font-black uppercase text-sky-700">
-                        {% if card.business.entity_type == 'service_provider' %}🩺 Servicios{% elif card.business.entity_type == 'advertiser' %}📢 Anunciante{% else %}🏪 Local{% endif %} #{{ forloop.counter }}
+                        {% if card.business.entity_type == 'service_provider' %}Servicios{% elif card.business.entity_type == 'advertiser' %}Anunciante{% else %}Local{% endif %} #{{ forloop.counter }}
                       </span>
                       <h2 class="text-base font-black text-slate-900 truncate">{{ card.business.name }}</h2>
                       <p class="text-xs text-slate-500 truncate">{{ card.business.address|default:card.business.commune }}</p>
@@ -221,9 +221,9 @@
                   </div>
                   <div class="flex flex-col items-end gap-1 shrink-0">
                     {% if not card.business.is_active %}
-                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">⏸️ Pausado / Baja</span>
+                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">Pausado / Baja</span>
                     {% elif not card.business.is_approved %}
-                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">⏳ Pendiente aprobación</span>
+                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">Pendiente aprobación</span>
                     {% else %}
                       <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">✓ Aprobado</span>
                     {% endif %}
@@ -256,7 +256,7 @@
                   {% if card.business.has_active_waiter_panel and isolated_staff_auth_enabled %}
                     <a href="{% url 'waiter_dashboard' card.business.slug %}?modo=admin"
                        class="py-2.5 px-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-center font-extrabold text-xs transition shrink-0">
-                      🍽️ Garzones →
+                      Garzones →
                     </a>
                   {% endif %}
                 </div>
@@ -265,7 +265,7 @@
               {% if not card.business.is_approved or not card.business.is_active %}
                 <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-2">
                   <p class="font-black text-[11px]">
-                    ⚠️ No visible en el explorador ({% if not card.business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %}).
+                    No visible en el explorador ({% if not card.business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %}).
                   </p>
                   {% if card.business.admin_notes %}
                     <p class="text-[11px] bg-white border border-rose-200 rounded-xl p-2 text-slate-800">
@@ -274,7 +274,7 @@
                   {% endif %}
                   {% if card.business.appeal_pending %}
                     <p class="text-[11px] bg-indigo-50 border border-indigo-200 rounded-xl p-2 text-indigo-900">
-                      <strong>📩 Apelación enviada:</strong> {{ card.business.appeal_message }}
+                      <strong>Apelación enviada:</strong> {{ card.business.appeal_message }}
                     </p>
                   {% else %}
                     <form method="post" action="{% url 'appeal_business_status' %}" enctype="multipart/form-data" class="space-y-1.5">
@@ -334,7 +334,7 @@
 
           {% if not business.is_approved or not business.is_active %}
             <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
-              🔒 No disponible para abrir: este local está {% if not business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %} por administración.
+              No disponible para abrir: este local está {% if not business.is_active %}pausado / dado de baja{% else %}pendiente de aprobación{% endif %} por administración.
             </div>
           {% elif live_status.is_open %}
             <form method="post" action="{% url 'update_status' %}"
@@ -343,14 +343,14 @@
               <input type="hidden" name="action" value="close">
               <button type="submit"
                       class="w-full py-3.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm shadow-sm transition">
-                🔴 CERRAR LOCAL AHORA
+                CERRAR LOCAL AHORA
               </button>
             </form>
           {% else %}
             <div class="space-y-3">
               <button type="button" x-show="!openConfirm" @click="openConfirm = true"
                       class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm transition">
-                🟢 ABRIR LOCAL AHORA
+                ABRIR LOCAL AHORA
               </button>
 
               <form method="post" action="{% url 'update_status' %}" x-show="openConfirm" x-cloak
@@ -359,7 +359,7 @@
                 <input type="hidden" name="action" value="open">
                 <div>
                   <label class="block text-xs font-extrabold text-emerald-900 mb-1">
-                    ⏰ ¿A qué hora cierras este turno? (Reloj de Arena)
+                    ¿A qué hora cierras este turno? (Reloj de Arena)
                   </label>
                   <input type="time" name="close_time" value="{{ default_close_time }}"
                          class="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white text-sm font-bold text-slate-900">
@@ -433,7 +433,7 @@
                        class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
                 <button type="button" onclick="captureLiveGPS()"
                         class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm transition">
-                  📍 Actualizar mi ubicación GPS hoy
+                  Actualizar mi ubicación GPS hoy
                 </button>
                 {% if business.last_gps_update %}
                   <p class="text-[11px] text-slate-500 text-center">
@@ -469,7 +469,7 @@
           <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Horarios Programados</h2>
 
           <div class="p-3 rounded-2xl bg-sky-50 border border-sky-200 space-y-2 text-xs">
-            <p class="font-extrabold text-sky-950">📋 Copiar horario a otros días</p>
+            <p class="font-extrabold text-sky-950">Copiar horario a otros días</p>
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-slate-700 font-semibold">Copiar desde:</span>
               <select x-model="sourceDay" class="px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white font-bold">
@@ -713,14 +713,14 @@
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
             <div class="flex items-center justify-between">
               <h2 class="text-xs font-extrabold uppercase tracking-wider text-cyan-800"
-                  x-text="promoId ? '✏️ Editar / Reactivar Promoción' : '⚡ Crear / Programar Oferta o Rescate'"></h2>
+                  x-text="promoId ? 'Editar / Reactivar Promoción' : 'Crear / Programar Oferta o Rescate'"></h2>
               <button type="button" x-show="promoId" @click="resetForm()"
                       class="text-xs font-bold text-sky-600">+ Nueva Oferta</button>
             </div>
 
             {% if reactivate_promo %}
               <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 font-semibold">
-                ⏰ La promoción <strong>{{ reactivate_promo.title }}</strong> ya venció. Se cargó con la fecha actual sugerida: ajusta la <strong>fecha y hora de término</strong> para reactivarla.
+                La promoción <strong>{{ reactivate_promo.title }}</strong> ya venció. Se cargó con la fecha actual sugerida: ajusta la <strong>fecha y hora de término</strong> para reactivarla.
               </div>
             {% endif %}
 
@@ -867,7 +867,7 @@
           {% if business.has_active_waiter_panel and isolated_staff_auth_enabled %}
             <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-2">
               <div class="text-xs text-amber-950">
-                <p class="font-extrabold">🍽️ Módulo de Garzones Activo</p>
+                <p class="font-extrabold">Módulo de Garzones Activo</p>
                 <p class="text-[11px]">Tus garzones pueden tomar comandas en mesa desde su interfaz móvil aislada.</p>
               </div>
               <a href="{% url 'waiter_dashboard' business.slug %}?modo=admin" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shrink-0">
@@ -890,7 +890,7 @@
               <option value="none" {% if order_waiter == 'none' %}selected{% endif %}>Sin garzón (Autoservicio / Web)</option>
               {% for st in staff_members %}
                 <option value="{{ st.id }}" {% if order_waiter == st.id|stringformat:'s' %}selected{% endif %}>
-                  🍽️ {{ st.first_name|default:st.username }} (@{{ st.username }})
+                  {{ st.first_name|default:st.username }} (@{{ st.username }})
                 </option>
               {% endfor %}
             </select>
@@ -925,30 +925,30 @@
                       </span>
                       {% if order.order_channel == 'whatsapp' %}
                         <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold {% if order.whatsapp_confirmed %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
-                          💬 WhatsApp {% if order.whatsapp_confirmed %}✓ Confirmado{% else %}⏳ Pendiente validar{% endif %}
+                          WhatsApp {% if order.whatsapp_confirmed %}✓ Confirmado{% else %}Pendiente validar{% endif %}
                         </span>
                       {% elif order.order_channel == 'web' %}
                         <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-sky-100 text-sky-900">
-                          🌐 Pedido Web
+                          Pedido Web
                         </span>
                       {% endif %}
                       {% if order.waiter_staff %}
                         <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
-                          🍽️ Garzón: {{ order.waiter_staff.first_name|default:order.waiter_staff.username }} (@{{ order.waiter_staff.username }})
+                          Garzón: {{ order.waiter_staff.first_name|default:order.waiter_staff.username }} (@{{ order.waiter_staff.username }})
                         </span>
                       {% elif order.waiter %}
                         <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
-                          🍽️ Garzón: {{ order.waiter.first_name|default:order.waiter.username }} (@{{ order.waiter.username }})
+                          Garzón: {{ order.waiter.first_name|default:order.waiter.username }} (@{{ order.waiter.username }})
                         </span>
                       {% else %}
                         <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600">
-                          📱 Autoservicio / Cliente directo
+                          Autoservicio / Cliente directo
                         </span>
                       {% endif %}
                       {% if order.status == 'preparing' %}
                         <span class="px-2 py-0.5 rounded-md text-[11px] font-mono font-extrabold bg-amber-50 border border-amber-300 text-amber-900"
                               data-prep-timer="{{ order.preparing_started_at|default:order.created_at|date:'c' }}">
-                          ⏱️ En preparación...
+                          En preparación...
                         </span>
                       {% endif %}
                     </div>
@@ -966,7 +966,7 @@
                       <button type="submit"
                               class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold
                               {% if order.is_paid %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
-                        {% if order.is_paid %}✓ Pagado{% else %}⏳ Pendiente Pago{% endif %}
+                        {% if order.is_paid %}✓ Pagado{% else %}Pendiente Pago{% endif %}
                       </button>
                     </form>
                   </div>
@@ -992,13 +992,13 @@
 
                 {% if order.order_channel == 'whatsapp' and not order.whatsapp_confirmed %}
                   <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span class="text-amber-950 font-bold">⚠️ Pedido por WhatsApp: responde al cliente y valida el pago antes de pasarlo a cocina.</span>
+                    <span class="text-amber-950 font-bold">Pedido por WhatsApp: responde al cliente y valida el pago antes de pasarlo a cocina.</span>
                     <div class="flex flex-wrap items-center gap-1.5">
                       {% if order.customer_phone %}
                         <a href="https://wa.me/{{ order.customer_phone }}?text=Hola%20{{ order.customer_name|urlencode }}%2C%20recibimos%20tu%20pedido%20{{ order.short_code }}%20en%20{{ business.name|urlencode }}."
                            target="_blank" rel="noopener"
                            class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">
-                          💬 Abrir WhatsApp
+                          Abrir WhatsApp
                         </a>
                       {% endif %}
                       <form method="post" action="{% url 'confirm_order_whatsapp' order.id %}">
@@ -1023,7 +1023,7 @@
                   </form>
                   <button type="button" @click="editing = !editing"
                           class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700">
-                    ✏️ Editar Pedido
+                    Editar Pedido
                   </button>
                 </div>
 
@@ -1094,7 +1094,7 @@
         </div>
 
         <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3" x-data="{ qrTipo: 'mesa' }">
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">🖨️ Kit Gráfico QR Imprimible (Market City App Partners)</h2>
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Kit Gráfico QR Imprimible (Market City App Partners)</h2>
           <p class="text-xs text-slate-600">En formato Mesa, indica la cantidad de mesas (ej. 10) para generar 1 QR individual por mesa con detección automática.</p>
           <form method="get" action="{% url 'printable_qr' %}" target="_blank" class="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <select name="tipo" x-model="qrTipo" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white">
@@ -1118,7 +1118,7 @@
         {% if business.can_use_waiter_panel and isolated_staff_auth_enabled %}
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">👤 Registro de Personal / Garzones</h2>
+              <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Registro de Personal / Garzones</h2>
               <div class="flex flex-wrap items-center gap-2">
                 <form method="post" action="{% url 'toggle_business_staff_email_token' %}">
                   {% csrf_token %}
@@ -1126,7 +1126,7 @@
                   <input type="hidden" name="next" value="/panel/?tab=mas">
                   <button type="submit"
                           class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border {% if business.require_staff_email_token %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-amber-50 border-amber-300 text-amber-900{% endif %}">
-                    {% if business.require_staff_email_token %}📧 Token Correo: Activo{% else %}🔑 Solo RUT y Clave{% endif %}
+                    {% if business.require_staff_email_token %}Token Correo: Activo{% else %}Solo RUT y Clave{% endif %}
                   </button>
                 </form>
                 <a href="{% url 'staff_login' business.slug %}" target="_blank" class="text-xs font-bold text-slate-500 hover:text-slate-800 underline">
@@ -1174,7 +1174,7 @@
                         <input type="hidden" name="business_id" value="{{ business.id }}">
                         <input type="hidden" name="next" value="/panel/?tab=mas">
                         <button type="submit" class="px-2 py-1 rounded-lg text-[11px] font-bold {% if st.require_email_token %}bg-sky-50 text-sky-800 border border-sky-200{% else %}bg-amber-50 text-amber-900 border border-amber-200{% endif %}">
-                          {% if st.require_email_token %}📧 Token{% else %}🔑 Solo Clave{% endif %}
+                          {% if st.require_email_token %}Token{% else %}Solo Clave{% endif %}
                         </button>
                       </form>
                       <form method="post" action="{% url 'toggle_business_staff' st.id %}">
@@ -1252,7 +1252,7 @@
 
             <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="font-bold text-slate-700">📄 Documento de Respaldo / Inicio de Actividades</span>
+                <span class="font-bold text-slate-700">Documento de Respaldo / Inicio de Actividades</span>
                 {% if business.supporting_document %}
                   <a href="{{ business.supporting_document.url }}" target="_blank" rel="noopener"
                      class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold hover:underline">
@@ -1287,7 +1287,7 @@
             </div>
 
             <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
-              <p class="font-extrabold text-slate-700">📞 Contacto Propio de la Empresa (Opcional en Vitrina)</p>
+              <p class="font-extrabold text-slate-700">Contacto Propio de la Empresa (Opcional en Vitrina)</p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div class="space-y-1">
                   <label class="block font-bold text-slate-600">Teléfono de Contacto del Local</label>
@@ -1357,7 +1357,7 @@
               </div>
 
               <div class="p-2.5 rounded-xl bg-white border border-slate-200 space-y-1.5">
-                <p class="text-[11px] font-black uppercase text-slate-600">🏪 En Local Físico / Mesa</p>
+                <p class="text-[11px] font-black uppercase text-slate-600">En Local Físico / Mesa</p>
                 <div class="flex flex-wrap gap-4">
                   <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_cash" {% if business.accepts_cash %}checked{% endif %}> Efectivo</label>
                   <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="accepts_transfer" {% if business.accepts_transfer %}checked{% endif %}> Transferencia</label>
@@ -1366,7 +1366,7 @@
               </div>
 
               <div class="p-2.5 rounded-xl bg-white border border-sky-200 space-y-2">
-                <p class="text-[11px] font-black uppercase text-sky-800">🌐 Pedido Web (Clientes Registrados)</p>
+                <p class="text-[11px] font-black uppercase text-sky-800">Pedido Web (Clientes Registrados)</p>
                 <div class="flex flex-wrap gap-4">
                   <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="web_accepts_cash" {% if business.web_accepts_cash %}checked{% endif %}> Efectivo</label>
                   <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="web_accepts_transfer" {% if business.web_accepts_transfer %}checked{% endif %}> Transferencia</label>
@@ -1381,7 +1381,7 @@
               </div>
 
               <div class="p-2.5 rounded-xl bg-white border border-emerald-200 space-y-1.5">
-                <p class="text-[11px] font-black uppercase text-emerald-800">💬 Pedido por WhatsApp</p>
+                <p class="text-[11px] font-black uppercase text-emerald-800">Pedido por WhatsApp</p>
                 <div class="flex flex-wrap gap-4">
                   <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="wa_accepts_cash" {% if business.wa_accepts_cash %}checked{% endif %}> Efectivo</label>
                   <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="wa_accepts_transfer" {% if business.wa_accepts_transfer %}checked{% endif %}> Transferencia</label>
@@ -1435,11 +1435,11 @@
                 {% if business.can_use_orders %}
                   <div class="pl-4 space-y-1.5 border-l-2 border-slate-200 text-xs">
                     <label class="flex items-center justify-between">
-                      <span>🌐 Permitir Pedido Web (usuarios registrados)</span>
+                      <span>Permitir Pedido Web (usuarios registrados)</span>
                       <input type="checkbox" name="show_web_orders" {% if business.show_web_orders %}checked{% endif %}>
                     </label>
                     <label class="flex items-center justify-between">
-                      <span>💬 Permitir Pedido por WhatsApp (invitados / confirmación previa)</span>
+                      <span>Permitir Pedido por WhatsApp (invitados / confirmación previa)</span>
                       <input type="checkbox" name="show_whatsapp_orders" {% if business.show_whatsapp_orders %}checked{% endif %}>
                     </label>
                   </div>
@@ -1476,18 +1476,18 @@
 
     <!-- Navegación Inferior Fluida -->
     <nav class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-lg">
-      <div class="max-w-4xl mx-auto grid grid-flow-col auto-cols-fr text-center">
+      <div class="max-w-5xl mx-auto grid grid-flow-col auto-cols-fr text-center">
         <button type="button" @click="tab = 'operacion'"
                 :class="tab === 'operacion' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                 class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
-          <span>🟢</span>
+          <span></span>
           <span>Operación</span>
         </button>
         {% if business.has_active_catalog %}
           <button type="button" @click="tab = 'carta'"
                   :class="tab === 'carta' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                   class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
-            <span>📋</span>
+            <span></span>
             <span>{% if business.is_service_provider %}Servicios{% else %}Carta{% endif %}</span>
           </button>
         {% endif %}
@@ -1495,7 +1495,7 @@
           <button type="button" @click="tab = 'promos'"
                   :class="tab === 'promos' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                   class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
-            <span>⚡</span>
+            <span></span>
             <span>{% if business.is_advertiser %}Avisos{% else %}Promos{% endif %}</span>
           </button>
         {% endif %}
@@ -1503,14 +1503,14 @@
           <button type="button" @click="tab = 'pedidos'"
                   :class="tab === 'pedidos' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                   class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
-            <span>🧾</span>
+            <span></span>
             <span>{% if business.is_service_provider %}Solicitudes{% else %}Pedidos{% endif %}</span>
           </button>
         {% endif %}
         <button type="button" @click="tab = 'mas'"
                 :class="tab === 'mas' ? 'text-sky-600 border-t-2 border-sky-600 font-extrabold' : 'text-slate-500 font-semibold'"
                 class="py-2.5 text-[11px] flex flex-col items-center gap-0.5">
-          <span>📊</span>
+          <span></span>
           <span>{% if business.is_advertiser %}Campañas / Perfil{% else %}Más / QR{% endif %}</span>
         </button>
       </div>
@@ -1550,7 +1550,7 @@
          }">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
-          <h2 class="text-base font-black text-slate-900">🏪 Registrar Nuevo Local en {{ platform_settings.site_name|default:'Market City App' }}</h2>
+          <h2 class="text-base font-black text-slate-900">Registrar Nuevo Local en {{ platform_settings.site_name|default:'Market City App' }}</h2>
           <p class="text-[11px] text-slate-500">Pasará por validación previa antes de activarse en tu cuenta.</p>
         </div>
         <button type="button" @click="showAddBusinessModal = false" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
@@ -1580,7 +1580,7 @@
             </div>
             <div>
               <label class="block font-bold text-slate-700 mb-1">
-                RUT Propietario * {% if owner_rut_locked %}<span class="text-emerald-700">(🔒 Fijo)</span>{% endif %}
+                RUT Propietario * {% if owner_rut_locked %}<span class="text-emerald-700">(Fijo)</span>{% endif %}
               </label>
               <input type="text" id="addbiz-owner-rut" name="owner_rut" value="{{ request.user.profile.rut|default:'' }}" :required="addStep === 1"
                      {% if owner_rut_locked %}readonly{% else %}data-rut-validate{% endif %}
@@ -1613,9 +1613,9 @@
           <div>
             <label class="block font-bold text-slate-700 mb-1">¿Qué tipo de perfil deseas registrar? *</label>
             <select name="entity_type" x-model="addEntityType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-              <option value="business">🏪 Local Comercial / Empresa</option>
-              <option value="service_provider">🩺 Persona Natural / Prestador de Servicios</option>
-              <option value="advertiser">📢 Anunciante / Publicidad</option>
+              <option value="business">Local Comercial / Empresa</option>
+              <option value="service_provider">Persona Natural / Prestador de Servicios</option>
+              <option value="advertiser">Anunciante / Publicidad</option>
             </select>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1706,6 +1706,7 @@
     </div>
   </div>
 
+  <script src="{% static 'js/file_preview.js' %}"></script>
   <script src="{% static 'js/semaforo.js' %}"></script>
   <script>
     function promoFormApp() {
@@ -1899,7 +1900,7 @@
           const diffSec = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
           const mins = Math.floor(diffSec / 60);
           const secs = String(diffSec % 60).padStart(2, '0');
-          el.textContent = `⏱️ Prep: ${mins}m ${secs}s`;
+          el.textContent = `Prep: ${mins}m ${secs}s`;
         }
       });
     }

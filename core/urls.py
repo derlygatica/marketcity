@@ -1,10 +1,21 @@
 from django.urls import path
 from django.http import HttpResponse
+from django.shortcuts import redirect
 from . import views
+from .models import PlatformSettings
 
 
 def _favicon_svg(request):
-    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🛍️</text></svg>'
+    cfg = PlatformSettings.objects.first()
+    if cfg and cfg.favicon_url:
+        return redirect(cfg.favicon_url)
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        '<rect width="64" height="64" rx="14" fill="#06b6d4"/>'
+        '<text x="32" y="44" text-anchor="middle" font-family="system-ui,sans-serif" '
+        'font-size="36" font-weight="900" fill="#0f172a">M</text>'
+        '</svg>'
+    )
     return HttpResponse(svg, content_type='image/svg+xml')
 
 

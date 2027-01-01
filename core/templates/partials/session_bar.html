@@ -1,6 +1,6 @@
 {% if request.user.is_authenticated %}
-<div class="bg-slate-950 border-b border-slate-800 text-[11px] text-slate-300">
-    <div class="{{ bar_max_width|default:'max-w-5xl' }} mx-auto px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
+<div class="w-full bg-slate-950 border-b border-slate-800 text-[11px] text-slate-300" style="background-color:#020617;color:#cbd5e1;">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 min-w-0">
             <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
             <span class="truncate">
@@ -12,25 +12,26 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
-            <a href="{% url 'explore_directory' %}" class="text-slate-300 hover:text-white font-semibold">🧭 Explorador</a>
-            <a href="{% url 'my_account' %}" class="text-slate-200 hover:text-white font-bold">👤 Mi Cuenta</a>
+            <a href="{% url 'explore_directory' %}" class="text-slate-300 hover:text-white font-semibold inline-flex items-center gap-1">{% include 'partials/icon.html' with name='compass' class='w-3.5 h-3.5' %} Explorador</a>
+            <a href="{% url 'my_account' %}" class="text-slate-200 hover:text-white font-bold inline-flex items-center gap-1">{% include 'partials/icon.html' with name='user' class='w-3.5 h-3.5' %} Mi Cuenta</a>
             {% if user_can_access_panel %}
-              <a href="{% url 'owner_dashboard' %}?vista=locales" class="text-cyan-400 hover:text-cyan-300 font-bold">
-                🏪 Mis Paneles
-                {% if 'service_provider' in user_entity_types %}· 🩺{% endif %}
-                {% if 'advertiser' in user_entity_types %}· 📢{% endif %}
+              <a href="{% url 'owner_dashboard' %}?vista=locales" class="text-cyan-400 hover:text-cyan-300 font-bold inline-flex items-center gap-1">
+                {% include 'partials/icon.html' with name='store' class='w-3.5 h-3.5' %} Mis Paneles
+                {% if 'service_provider' in user_entity_types %}· Servicios{% endif %}
+                {% if 'advertiser' in user_entity_types %}· Publicidad{% endif %}
               </a>
             {% else %}
               <a href="{% url 'register_business' %}" class="text-amber-300 hover:text-amber-200 font-bold">+ Publicar Perfil / Local</a>
             {% endif %}
             {% if request.user.is_superuser or request.user.is_staff %}
-              <a href="{% url 'superadmin_dashboard' %}" class="text-amber-300 hover:text-amber-200 font-bold">⚙️ SuperAdmin</a>
+              <a href="{% url 'superadmin_dashboard' %}" class="text-amber-300 hover:text-amber-200 font-bold inline-flex items-center gap-1">{% include 'partials/icon.html' with name='settings' class='w-3.5 h-3.5' %} SuperAdmin</a>
               <a href="/admin/" class="text-slate-400 hover:text-slate-200 font-semibold">Admin BD</a>
             {% endif %}
             <form method="POST" action="{% url 'user_logout' %}" class="shrink-0">
                 {% csrf_token %}
-                <button type="submit" class="text-rose-400 hover:text-rose-300 font-extrabold">
-                    Salir ⎋
+                <button type="submit" class="text-rose-400 hover:text-rose-300 font-extrabold inline-flex items-center gap-1">
+                    <span>Salir</span>
+                    {% include 'partials/icon.html' with name='log-out' class='w-3.5 h-3.5' %}
                 </button>
             </form>
         </div>

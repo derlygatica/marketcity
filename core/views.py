@@ -932,7 +932,7 @@ def flash_deals_list(request):
     q = request.GET.get('q', '').strip()
     selected_region = request.GET.get('region', '').strip()
     selected_commune = request.GET.get('commune', '').strip()
-    radius_param = request.GET.get('radius', 'all').strip()
+    radius_param = request.GET.get('radius', '10').strip()
     user_lat = request.GET.get('lat', '').strip()
     user_lng = request.GET.get('lng', '').strip()
 
@@ -942,10 +942,13 @@ def flash_deals_list(request):
     except ValueError:
         u_lat, u_lng = None, None
     has_gps = u_lat is not None and u_lng is not None
+    has_manual_territory = bool(selected_region or selected_commune)
     try:
         max_radius_km = float(radius_param) if radius_param != 'all' else None
+        radius_slider_val = 51 if radius_param == 'all' else max(1, min(50, int(round(float(radius_param)))))
     except ValueError:
-        max_radius_km = None
+        max_radius_km = 10.0
+        radius_slider_val = 10
 
     promos_qs = Promotion.objects.filter(
         is_active=True,
@@ -966,21 +969,51 @@ def flash_deals_list(request):
         promos_qs = promos_qs.filter(
             Q(title__icontains=q)
             | Q(description__icontains=q)
+            | Q(product__name__icontains=q)
+            | Q(items__product__name__icontains=q)
             | Q(business__name__icontains=q)
             | Q(business__commune__icontains=q)
-        )
+        ).distinct()
 
     valid_promos = []
     for p in promos_qs:
         if not p.is_currently_valid:
             continue
-        if has_gps and not selected_commune and max_radius_km is not None:
-            if p.business.latitude is None or p.business.longitude is None:
+        p.distance_label = ''
+        p.walk_mins = ''
+        dist_sort = 999999.0
+        if has_gps and p.business.latitude is not None and p.business.longitude is not None:
+            travel = format_travel_times(haversine_km(u_lat, u_lng, p.business.latitude, p.business.longitude))
+            dist_sort = travel['km']
+            if not selected_commune and max_radius_km is not None and dist_sort > max_radius_km:
                 continue
-            km = format_travel_times(haversine_km(u_lat, u_lng, p.business.latitude, p.business.longitude))['km']
-            if km > max_radius_km:
-                continue
+            p.distance_label = travel['distance_label']
+            p.walk_mins = travel['walk_label']
+        elif has_gps and not selected_commune and max_radius_km is not None:
+            continue
+        p._sort_dist = dist_sort
         valid_promos.append(p)
+
+    valid_promos.sort(key=lambda x: (x._sort_dist, x.valid_until))
+
+    active_territory_rows = (
+        Business.objects.filter(is_active=True, is_approved=True)
+        .exclude(commune='')
+        .values_list('region', 'commune')
+        .distinct()
+    )
+    communes_by_region = {}
+    for reg, com in active_territory_rows:
+        reg_clean = (reg or 'Otras Regiones').strip()
+        com_clean = (com or '').strip()
+        if com_clean:
+            communes_by_region.setdefault(reg_clean, set()).add(com_clean)
+    regions_list = sorted(communes_by_region.keys())
+    communes_by_region = {r: sorted(list(cs)) for r, cs in communes_by_region.items()}
+    if selected_region and selected_region in communes_by_region:
+        available_communes = communes_by_region[selected_region]
+    else:
+        available_communes = sorted({c for cs in communes_by_region.values() for c in cs})
 
     dual_banners = get_dual_fixed_banners(commune=selected_commune)
     ad_banners = get_contextual_ad_banners(slot='flash_deals', commune=selected_commune, region=selected_region, limit=5)
@@ -990,6 +1023,17 @@ def flash_deals_list(request):
         'q': q,
         'dual_banners': dual_banners,
         'ad_banners': ad_banners,
+        'regions_list': regions_list,
+        'communes_by_region_json': _safe_json(communes_by_region),
+        'available_communes': available_communes,
+        'selected_region': selected_region,
+        'selected_commune': selected_commune,
+        'user_lat': user_lat,
+        'user_lng': user_lng,
+        'has_gps': has_gps,
+        'has_manual_territory': has_manual_territory,
+        'radius_km': radius_param,
+        'radius_slider_val': radius_slider_val,
     })
 
 
@@ -6150,6 +6194,18 @@ def superadmin_platform_settings(request):
                 messages.error(request, f_err)
             return _json_or_redirect(request, {'ok': False, 'error': f_err}, '/superadmin/?tab=modulos', status=400)
         cfg.logo = request.FILES['logo']
+
+    if request.POST.get('remove_favicon') == 'on':
+        cfg.favicon = None
+    elif request.FILES.get('favicon'):
+        fav_exts = _ALLOWED_IMAGE_EXTS | {'.ico', '.svg'}
+        fav_mimes = _ALLOWED_IMAGE_MIMES | {'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml'}
+        f_err = _validate_uploaded_file(request.FILES['favicon'], fav_exts, fav_mimes, max_mb=2, label='favicon')
+        if f_err:
+            if not _wants_json(request):
+                messages.error(request, f_err)
+            return _json_or_redirect(request, {'ok': False, 'error': f_err}, '/superadmin/?tab=modulos', status=400)
+        cfg.favicon = request.FILES['favicon']
 
     cfg.save()
     msg = "✅ Identidad, footer y credenciales OAuth de la plataforma actualizados."

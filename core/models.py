@@ -1060,6 +1060,26 @@ class Promotion(models.Model):
             return False
         return self.valid_from <= now <= self.valid_until
 
+    @property
+    def image_url(self):
+        if self.product and self.product.image:
+            try:
+                return self.product.image.url
+            except Exception:
+                pass
+        for item in self.items.select_related('product').all():
+            if item.product and item.product.image:
+                try:
+                    return item.product.image.url
+                except Exception:
+                    pass
+        if self.business and self.business.cover_photo:
+            try:
+                return self.business.cover_photo.url
+            except Exception:
+                pass
+        return ''
+
 
 class PromotionItem(models.Model):
     promotion = models.ForeignKey(Promotion, on_delete=models.CASCADE, related_name='items')
@@ -1339,6 +1359,7 @@ class PlatformSettings(models.Model):
         verbose_name='Subtítulo / Bajada'
     )
     logo = models.ImageField(upload_to='platform/', blank=True, null=True, verbose_name='Logo de la Plataforma')
+    favicon = models.FileField(upload_to='platform/', blank=True, null=True, verbose_name='Favicon de la Plataforma')
     footer_description = models.TextField(
         blank=True,
         default='Conectamos comercios locales, cartas digitales y ofertas en tiempo real con vecinos de tu comuna.',
@@ -1397,6 +1418,15 @@ class PlatformSettings(models.Model):
             except Exception:
                 pass
         return ''
+
+    @property
+    def favicon_url(self):
+        if self.favicon:
+            try:
+                return self.favicon.url
+            except Exception:
+                pass
+        return self.logo_url
 
 
 class TerritoryCommune(models.Model):

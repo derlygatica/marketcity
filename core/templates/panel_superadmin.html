@@ -10,7 +10,7 @@
   <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="superadminApp()">
-  {% include 'partials/session_bar.html' with bar_max_width='max-w-6xl' %}
+  {% include 'partials/session_bar.html' %}
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
     <div class="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
@@ -38,31 +38,31 @@
     <nav class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-extrabold">
       <button type="button" @click="setTab('resumen')"
               :class="section === 'resumen' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
-              class="shrink-0 px-3 py-2 rounded-xl transition">📊 Resumen</button>
+              class="shrink-0 px-3 py-2 rounded-xl transition">Resumen</button>
       <button type="button" @click="setTab('comercios')"
               :class="section === 'comercios' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
               class="shrink-0 px-3 py-2 rounded-xl flex items-center gap-1.5 transition">
-        <span>🏪 Postulaciones y Comercios</span>
+        <span>Postulaciones y Comercios</span>
         <span x-show="pendingAppsCount > 0" x-text="pendingAppsCount"
               class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black tabular-nums"></span>
-        <span x-show="appealsCount > 0" x-text="'📩 ' + appealsCount"
+        <span x-show="appealsCount > 0" x-text="'' + appealsCount"
               class="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black tabular-nums"></span>
       </button>
       <button type="button" @click="setTab('usuarios')"
               :class="section === 'usuarios' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
-              class="shrink-0 px-3 py-2 rounded-xl transition">👥 Usuarios y Sesiones</button>
+              class="shrink-0 px-3 py-2 rounded-xl transition">Usuarios y Sesiones</button>
       <button type="button" @click="setTab('modulos')"
               :class="section === 'modulos' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
-              class="shrink-0 px-3 py-2 rounded-xl transition">🧩 Módulos y Plataforma</button>
+              class="shrink-0 px-3 py-2 rounded-xl transition">Módulos y Plataforma</button>
       <button type="button" @click="setTab('mantenedores')"
               :class="section === 'mantenedores' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
-              class="shrink-0 px-3 py-2 rounded-xl transition">⚙️ Planes y Catálogos</button>
+              class="shrink-0 px-3 py-2 rounded-xl transition">Planes y Catálogos</button>
       <button type="button" @click="setTab('banners')"
               :class="section === 'banners' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
-              class="shrink-0 px-3 py-2 rounded-xl transition">📢 Publicidad</button>
+              class="shrink-0 px-3 py-2 rounded-xl transition">Publicidad</button>
       <button type="button" @click="setTab('supervision')"
               :class="section === 'supervision' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
-              class="shrink-0 px-3 py-2 rounded-xl transition">🧾 Pedidos y Promos</button>
+              class="shrink-0 px-3 py-2 rounded-xl transition">Pedidos y Promos</button>
     </nav>
 
     <!-- ===================================================================== -->
@@ -71,7 +71,7 @@
     <section x-show="section === 'resumen'" class="space-y-4">
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h1 class="text-xs font-black uppercase tracking-wider text-slate-700">📊 Indicadores del Ecosistema</h1>
+          <h1 class="text-xs font-black uppercase tracking-wider text-slate-700">Indicadores del Ecosistema</h1>
           <div class="flex gap-1 text-[11px] font-bold">
             <a href="?tab=resumen&period=day" class="px-2.5 py-1 rounded-lg {% if period == 'day' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">Hoy</a>
             <a href="?tab=resumen&period=week" class="px-2.5 py-1 rounded-lg {% if period == 'week' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">7 días</a>
@@ -110,7 +110,7 @@
 
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-xs font-black uppercase tracking-wider text-slate-700">🏪 Resumen Estadístico de Comercios y Usuarios</h2>
+          <h2 class="text-xs font-black uppercase tracking-wider text-slate-700">Resumen Estadístico de Comercios y Usuarios</h2>
           <div class="flex items-center gap-2 text-[11px] font-bold">
             <span class="px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900">Pendientes: {{ pending_applications_count }}</span>
             <span class="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700">Usuarios: {{ user_stats.total }}</span>
@@ -147,7 +147,7 @@
             <div class="space-y-1 max-h-36 overflow-y-auto">
               {% for row in business_stats.by_category %}
                 <div class="flex items-center justify-between py-0.5 border-b border-slate-200/60 last:border-0">
-                  <span class="truncate text-slate-700 font-semibold">{{ row.category__icon|default:"🏪" }} {{ row.category__name|default:"Sin rubro" }}</span>
+                  <span class="truncate text-slate-700 font-semibold">{{ row.category__icon|default:"" }} {{ row.category__name|default:"Sin rubro" }}</span>
                   <span class="font-extrabold text-slate-900 tabular-nums shrink-0">{{ row.total }}</span>
                 </div>
               {% endfor %}
@@ -171,7 +171,7 @@
             <div class="space-y-1 max-h-36 overflow-y-auto">
               {% for row in business_stats.top_communes %}
                 <div class="flex items-center justify-between py-0.5 border-b border-slate-200/60 last:border-0">
-                  <span class="truncate text-slate-700 font-semibold">📍 {{ row.commune|default:"Sin comuna" }}</span>
+                  <span class="truncate text-slate-700 font-semibold">{{ row.commune|default:"Sin comuna" }}</span>
                   <span class="font-extrabold text-slate-900 tabular-nums shrink-0">{{ row.total }}</span>
                 </div>
               {% endfor %}
@@ -190,7 +190,7 @@
            x-data="{ appFilter: 'pending', appCategory: 'all', appRegion: '', appCommune: '', appSort: 'asc' }">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">📥 Postulaciones de Nuevos Locales</h2>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">Postulaciones de Nuevos Locales</h2>
             <p class="text-[11px] text-slate-500">Filtra por estado, región, comuna, rubro o fecha; haz clic en un postulante para revisarlo.</p>
           </div>
           <div class="flex flex-wrap gap-1 text-[11px] font-bold">
@@ -200,7 +200,7 @@
             <button type="button" @click="appFilter = 'appealed'"
                     :class="appFilter === 'appealed' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-800 border border-indigo-200'"
                     class="px-2.5 py-1 rounded-lg inline-flex items-center gap-1">
-              <span>📩 Apelaciones</span>
+              <span>Apelaciones</span>
               <span x-show="appealsCount > 0" x-text="appealsCount"
                     class="px-1.5 py-0.2 rounded-full bg-indigo-700 text-white text-[10px] font-black tabular-nums"></span>
             </button>
@@ -220,7 +220,7 @@
         <div x-show="appealsCount > 0" x-cloak
              class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
           <span>
-            <strong>📩 Tienes <span x-text="appealsCount"></span> apelación(es) o reenvío(s) de antecedentes</strong> esperando revisión.
+            <strong>Tienes <span x-text="appealsCount"></span> apelación(es) o reenvío(s) de antecedentes</strong> esperando revisión.
           </span>
           <button type="button" @click="appFilter = 'appealed'"
                   class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold transition">
@@ -248,8 +248,8 @@
 
           <select x-model="appSort"
                   class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
-            <option value="asc">📅 Más antiguas primero</option>
-            <option value="desc">📅 Más nuevas primero</option>
+            <option value="asc">Más antiguas primero</option>
+            <option value="desc">Más nuevas primero</option>
           </select>
         </div>
 
@@ -288,13 +288,13 @@
                         :class="!ub.is_active ? 'bg-rose-100 text-rose-800' : (!ub.is_approved ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800')"
                         x-text="!ub.is_active ? 'Local Pausado' : (!ub.is_approved ? 'Pendiente Aprobación' : 'Aprobado')"></span>
                   <span x-show="ub.appeal_pending" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-[10px] font-extrabold">
-                    📩 Apelación pendiente
+                    Apelación pendiente
                   </span>
                 </div>
                 <p class="text-[11px] text-slate-500 truncate mt-0.5"
                    x-text="'Dueño: @' + ub.owner_username + ' · ' + ub.commune + ', ' + ub.region + (ub.rut ? ' · RUT ' + ub.rut : '')"></p>
-                <p x-show="ub.admin_notes" class="text-[11px] text-rose-700 truncate mt-0.5" x-text="'💬 Motivo: ' + ub.admin_notes"></p>
-                <p x-show="ub.appeal_pending && ub.appeal_message" class="text-[11px] text-indigo-800 truncate mt-0.5" x-text="'📩 Descargo: ' + ub.appeal_message"></p>
+                <p x-show="ub.admin_notes" class="text-[11px] text-rose-700 truncate mt-0.5" x-text="'Motivo: ' + ub.admin_notes"></p>
+                <p x-show="ub.appeal_pending && ub.appeal_message" class="text-[11px] text-indigo-800 truncate mt-0.5" x-text="'Descargo: ' + ub.appeal_message"></p>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button"
@@ -308,7 +308,7 @@
                 </button>
                 <button type="button" @click="openBizModal(ub)"
                         class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold transition">
-                  ✏️ Editar
+                  Editar
                 </button>
               </div>
             </div>
@@ -340,7 +340,7 @@
                     {% if app.category %}{{ app.category.icon }} {{ app.category.name }}{% else %}Sin rubro{% endif %}
                   </span>
                   <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">
-                    {% if app.entity_type == 'service_provider' %}🩺 Servicios{% elif app.entity_type == 'advertiser' %}📢 Anunciante{% else %}🏪 Local{% endif %}
+                    {% if app.entity_type == 'service_provider' %}Servicios{% elif app.entity_type == 'advertiser' %}Anunciante{% else %}Local{% endif %}
                   </span>
                   <span class="font-extrabold text-slate-900">{{ app.business_name }}</span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
@@ -357,13 +357,13 @@
                   {% endif %}
                 </div>
                 <p class="text-[11px] text-slate-500 truncate mt-0.5">
-                  📅 {{ app.created_at|date:"d/m/Y H:i" }} · {{ app.owner_full_name|default:"Sin nombre" }} ({{ app.owner_rut }}) · {{ app.email }} · {{ app.commune }}, {{ app.region }}
+                  {{ app.created_at|date:"d/m/Y H:i" }} · {{ app.owner_full_name|default:"Sin nombre" }} ({{ app.owner_rut }}) · {{ app.email }} · {{ app.commune }}, {{ app.region }}
                 </p>
                 {% if app.admin_notes %}
-                  <p class="text-[11px] text-rose-700 truncate mt-0.5">💬 Motivo registrado: {{ app.admin_notes|truncatechars:100 }}</p>
+                  <p class="text-[11px] text-rose-700 truncate mt-0.5">Motivo registrado: {{ app.admin_notes|truncatechars:100 }}</p>
                 {% endif %}
                 {% if app.status == 'appealed' and app.appeal_message %}
-                  <p class="text-[11px] text-indigo-800 truncate mt-0.5">📩 Apelación: {{ app.appeal_message|truncatechars:100 }}</p>
+                  <p class="text-[11px] text-indigo-800 truncate mt-0.5">Apelación: {{ app.appeal_message|truncatechars:100 }}</p>
                 {% endif %}
               </div>
 
@@ -416,7 +416,7 @@
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">🔎 Buscar y Administrar Comercios</h2>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">Buscar y Administrar Comercios</h2>
             <p class="text-[11px] text-slate-500">Escribe el nombre, región, comuna, RUT o dueño para listar y editar al instante.</p>
           </div>
           <span x-show="bizLoading" x-cloak class="text-[11px] font-bold text-sky-600">Buscando...</span>
@@ -447,15 +447,15 @@
           <select x-model="bizStatus" @change="searchBusinesses()"
                   class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
             <option value="">Todos los estados</option>
-            <option value="pending">⏳ Pend. Aprobación ({{ business_stats.pending_approval }})</option>
-            <option value="paused">⏸️ Pausados ({{ business_stats.paused }})</option>
+            <option value="pending">Pend. Aprobación ({{ business_stats.pending_approval }})</option>
+            <option value="paused">Pausados ({{ business_stats.paused }})</option>
             <option value="featured">★ Destacados ({{ business_stats.featured }})</option>
           </select>
           <select x-model="bizSort" @change="if (bizSearched) searchBusinesses()"
                   class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold">
             <option value="">Orden: Destacados / A-Z</option>
-            <option value="asc">📅 Más antiguos primero</option>
-            <option value="desc">📅 Más nuevos primero</option>
+            <option value="asc">Más antiguos primero</option>
+            <option value="desc">Más nuevos primero</option>
           </select>
         </div>
 
@@ -479,13 +479,13 @@
                   @click="bizStatus = (bizStatus === 'pending' ? '' : 'pending'); searchBusinesses()"
                   :class="bizStatus === 'pending' ? 'bg-amber-500 text-slate-950' : 'bg-amber-50 text-amber-900 border border-amber-200'"
                   class="px-2.5 py-1 rounded-lg transition">
-            ⏳ Ver Pendientes de Aprobación ({{ business_stats.pending_approval }})
+            Ver Pendientes de Aprobación ({{ business_stats.pending_approval }})
           </button>
           <button type="button"
                   @click="bizStatus = (bizStatus === 'paused' ? '' : 'paused'); searchBusinesses()"
                   :class="bizStatus === 'paused' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-800 border border-rose-200'"
                   class="px-2.5 py-1 rounded-lg transition">
-            ⏸️ Ver Pausados ({{ business_stats.paused }})
+            Ver Pausados ({{ business_stats.paused }})
           </button>
         </div>
 
@@ -520,7 +520,7 @@
                         x-text="b.is_active ? 'Activo' : 'Pausado'"></button>
                 <button type="button" @click="openBizModal(b)"
                         class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white transition">
-                  ✏️ Editar Ficha
+                  Editar Ficha
                 </button>
               </div>
             </div>
@@ -540,7 +540,7 @@
       <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="font-black uppercase tracking-wider text-slate-800">🔎 Buscar y Administrar Usuarios</h2>
+            <h2 class="font-black uppercase tracking-wider text-slate-800">Buscar y Administrar Usuarios</h2>
             <p class="text-[11px] text-slate-500">Busca por @usuario, nombre, correo, RUT o rol para editar perfil, permisos y modo de ingreso.</p>
           </div>
           <span x-show="userLoading" x-cloak class="text-[11px] font-bold text-sky-600">Buscando...</span>
@@ -605,7 +605,7 @@
                 <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black" x-text="selectedUser ? selectedUser.role_label : ''"></span>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
                       :class="selectedUser && selectedUser.identity_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : (selectedUser && selectedUser.identity_status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900')"
-                      x-text="selectedUser ? ('🪪 ' + (selectedUser.identity_status_label || 'Sin verificar')) : ''"></span>
+                      x-text="selectedUser ? ('' + (selectedUser.identity_status_label || 'Sin verificar')) : ''"></span>
                 <a x-show="selectedUser && selectedUser.identity_doc_url" :href="selectedUser ? selectedUser.identity_doc_url : '#'" target="_blank" rel="noopener"
                    class="px-2 py-0.5 rounded-full bg-slate-100 text-sky-800 text-[10px] font-bold hover:underline">
                   Ver Cédula ↗
@@ -632,7 +632,7 @@
                         @click="asyncPost(selectedUser.action_url, { action: 'toggle_turn_token' }, (d) => { if (d.user) syncSelectedUser(d.user); })"
                         :class="selectedUser && selectedUser.require_turn_token ? 'bg-white border border-slate-300 text-slate-700' : 'bg-amber-100 text-amber-900 border border-amber-300'"
                         class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition"
-                        x-text="selectedUser && selectedUser.require_turn_token ? '📧 Ingreso con Token' : '🔑 Solo Clave (sin token)'"></button>
+                        x-text="selectedUser && selectedUser.require_turn_token ? 'Ingreso con Token' : 'Solo Clave (sin token)'"></button>
                 <button type="button"
                         @click="asyncPost(selectedUser.action_url, { action: 'toggle_active' }, (d) => { if (d.user) syncSelectedUser(d.user); })"
                         :class="selectedUser && selectedUser.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'"
@@ -718,7 +718,7 @@
       <div class="space-y-3">
         <!-- Resumen de Sesiones en Vivo -->
         <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
-          <h2 class="font-black uppercase tracking-wider text-slate-700">📊 Sesiones en Vivo</h2>
+          <h2 class="font-black uppercase tracking-wider text-slate-700">Sesiones en Vivo</h2>
           <div class="grid grid-cols-2 gap-2 text-center">
             <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
               <div class="text-lg font-black text-emerald-700 tabular-nums">{{ user_stats.active_sessions_count }}</div>
@@ -745,7 +745,7 @@
         <!-- Alertas de Seguridad / Tokens Sospechosos -->
         <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="font-black uppercase tracking-wider text-slate-700">🚨 Alertas de Tokens</h2>
+            <h2 class="font-black uppercase tracking-wider text-slate-700">Alertas de Tokens</h2>
             {% if security_token_alerts %}
               <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black">{{ security_token_alerts|length }} alerta(s)</span>
             {% else %}
@@ -760,7 +760,7 @@
                     {% if tok.staff %}{{ tok.staff.username }} ({{ tok.staff.business.name }}){% elif tok.user %}@{{ tok.user.username }}{% endif %}
                   </p>
                   <p class="text-[11px] text-slate-600">
-                    ⚠️ <strong>{{ tok.failed_attempts }} intentos fallidos</strong> · Código {{ tok.code }}
+                    <strong>{{ tok.failed_attempts }} intentos fallidos</strong> · Código {{ tok.code }}
                   </p>
                 </div>
                 <button type="button"
@@ -786,7 +786,7 @@
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewMod: false }">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">🧩 Control de Módulos y Versiones</h2>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Control de Módulos y Versiones</h2>
             <p class="text-xs text-slate-500">Activa o pausa funciones globales al instante sin recargar la consola.</p>
           </div>
           <button type="button" @click="openNewMod = !openNewMod"
@@ -829,20 +829,20 @@
                     <span class="font-extrabold text-sm text-slate-900">{{ mod.name }}</span>
                     <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px]">{{ mod.code }}</span>
                     {% if mod.is_connected %}
-                      <span class="px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold">🔌 Conectado</span>
+                      <span class="px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold">Conectado</span>
                     {% else %}
-                      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">📋 Sin código</span>
+                      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">Sin código</span>
                     {% endif %}
                     <span class="px-2 py-0.5 rounded text-[10px] font-extrabold"
                           :class="enabled ? 'bg-emerald-100 text-emerald-800' : (pilotCount > 0 ? 'bg-amber-100 text-amber-900' : 'bg-slate-200 text-slate-600')"
-                          x-text="enabled ? ('🌍 Global · ' + stageLabel) : (pilotCount > 0 ? ('🧪 Piloto (' + pilotCount + ') · ' + stageLabel) : ('⏸️ Pausado · ' + stageLabel))"></span>
+                          x-text="enabled ? ('Global · ' + stageLabel) : (pilotCount > 0 ? ('Piloto (' + pilotCount + ') · ' + stageLabel) : ('Pausado · ' + stageLabel))"></span>
                   </div>
                   {% if mod.notes %}
                     <p class="text-[11px] text-slate-500 mt-0.5">{{ mod.notes }}</p>
                   {% endif %}
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
                   <input type="text" name="active_version" value="{{ mod.active_version }}"
                          class="w-16 px-2 py-1 rounded-lg border border-slate-300 font-bold text-center">
                   <select name="stage" class="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold">
@@ -856,7 +856,7 @@
                   </label>
                   <button type="button" @click="openPilot = !openPilot"
                           class="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold">
-                    🧪 Piloto (<span x-text="pilotCount"></span>)
+                    Piloto (<span x-text="pilotCount"></span>)
                   </button>
                   <button type="submit" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold">
                     Guardar
@@ -872,7 +872,7 @@
                    class="pt-3 border-t border-slate-100 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <p class="text-[11px] font-bold text-slate-600">
-                    🧪 Selecciona comercios en modo prueba (activos aunque <code class="font-mono">Global</code> esté desactivado):
+                    Selecciona comercios en modo prueba (activos aunque <code class="font-mono">Global</code> esté desactivado):
                   </p>
                   <div class="flex items-center gap-1.5">
                     <button type="button" @click="onlySelected = !onlySelected"
@@ -929,7 +929,7 @@
       <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">🎨 Identidad, Footer y Credenciales Google OAuth</h2>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">Identidad, Footer y Credenciales Google OAuth</h2>
             <p class="text-[11px] text-slate-500">Configuración global de marca, contacto y acceso rápido con Google.</p>
           </div>
           {% if platform_settings and platform_settings.logo_url %}
@@ -977,6 +977,32 @@
             {% endif %}
           </div>
 
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-1">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="block font-bold text-slate-700">Favicon (ICO/PNG/SVG/WEBP)</label>
+                {% if platform_settings and platform_settings.favicon %}
+                  <a href="{{ platform_settings.favicon.url }}" target="_blank" rel="noopener"
+                     class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold hover:underline">
+                    Favicon propio · Ver ↗
+                  </a>
+                {% endif %}
+              </div>
+              <input type="file" name="favicon" accept=".ico,.png,.svg,.webp,.jpg,.jpeg,image/*"
+                     class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+              <p class="text-[11px] text-slate-500">Si no subes un favicon propio, se usará automáticamente el logo de la plataforma.</p>
+            </div>
+            {% if platform_settings and platform_settings.favicon %}
+              <div class="flex items-center gap-3 pt-4">
+                <img src="{{ platform_settings.favicon.url }}" alt="Favicon plataforma" class="h-8 w-8 object-contain rounded border border-slate-200 bg-white p-1">
+                <label class="inline-flex items-center gap-2 font-bold text-rose-700">
+                  <input type="checkbox" name="remove_favicon">
+                  <span>Usar logo como favicon</span>
+                </label>
+              </div>
+            {% endif %}
+          </div>
+
           <div>
             <label class="block font-bold text-slate-700 mb-1">Descripción en Footer</label>
             <textarea name="footer_description" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300">{{ platform_settings.footer_description|default:'' }}</textarea>
@@ -1002,7 +1028,7 @@
           <div class="pt-3 mt-2 border-t border-slate-200 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-xs font-black uppercase tracking-wider text-slate-800">🔐 Credenciales Google OAuth (Clientes)</h3>
+                <h3 class="text-xs font-black uppercase tracking-wider text-slate-800">Credenciales Google OAuth (Clientes)</h3>
                 <p class="text-[11px] text-slate-500">Para activarlo, guarda ambas credenciales y habilita el módulo <code class="font-mono">google_oauth</code> arriba.</p>
               </div>
               {% if google_oauth_config.is_operational %}
@@ -1056,7 +1082,7 @@
       <!-- Matriz Editable de Planes -->
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewPlan: false }">
         <div class="flex items-center justify-between">
-          <h2 class="font-black uppercase tracking-wider text-slate-700">💎 Planes de Membresía y Permisos (Capa 1)</h2>
+          <h2 class="font-black uppercase tracking-wider text-slate-700">Planes de Membresía y Permisos (Capa 1)</h2>
           <button type="button" @click="openNewPlan = !openNewPlan" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white font-bold">+ Nuevo Plan</button>
         </div>
 
@@ -1109,7 +1135,7 @@
           <form method="post" action="{% url 'superadmin_catalog_action' %}" class="flex gap-1.5">
             {% csrf_token %}
             <input type="hidden" name="entity" value="category">
-            <input type="text" name="icon" value="🏪" class="w-12 px-2 py-1.5 rounded-lg border border-slate-300 text-center">
+            <input type="text" name="icon" value="" class="w-12 px-2 py-1.5 rounded-lg border border-slate-300 text-center">
             <input type="text" name="name" required placeholder="Nuevo rubro" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300">
             <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">+</button>
           </form>
@@ -1171,7 +1197,7 @@
            }">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="font-extrabold uppercase text-slate-600">🗺️ Regiones y Comunas de Chile</h3>
+            <h3 class="font-extrabold uppercase text-slate-600">Regiones y Comunas de Chile</h3>
             <p class="text-[11px] text-slate-500">
               Catálogo territorial usado para registro de locales y auto-detección de direcciones (<span x-text="items.length"></span> comunas).
             </p>
@@ -1179,7 +1205,7 @@
           <button type="button" :disabled="syncing"
                   @click="syncing = true; asyncPost('{% url 'superadmin_territory_action' %}', { action: 'sync_chile' }, (d) => { if (d.items) items = d.items; syncing = false; }).finally(() => syncing = false)"
                   class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-bold text-[11px] transition">
-            🔄 Sincronizar Regiones de Chile
+            Sincronizar Regiones de Chile
           </button>
         </div>
 
@@ -1226,7 +1252,7 @@
     <section x-show="section === 'banners'" x-cloak class="space-y-4">
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewAd: false }">
         <div class="flex items-center justify-between">
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">📢 Banners Publicitarios ({{ banners|length }})</h2>
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Banners Publicitarios ({{ banners|length }})</h2>
           <button type="button" @click="openNewAd = !openNewAd" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold">+ Nuevo Banner</button>
         </div>
 
@@ -1358,9 +1384,9 @@
           <div>
             <label class="block font-bold text-slate-700 mb-0.5">Tipo de Entidad</label>
             <select x-model="editingBiz.entity_type" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-              <option value="business">🏪 Local Comercial</option>
-              <option value="service_provider">🩺 Servicios / Persona Natural</option>
-              <option value="advertiser">📢 Anunciante / Publicidad</option>
+              <option value="business">Local Comercial</option>
+              <option value="service_provider">Servicios / Persona Natural</option>
+              <option value="advertiser">Anunciante / Publicidad</option>
             </select>
           </div>
           <div>
@@ -1434,13 +1460,13 @@
           <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.is_approved"> ✓ Aprobado</label>
           <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.is_featured"> ★ Destacado</label>
           <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.is_active"> Comercio Activo</label>
-          <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.allow_appeal_upload"> 📎 Permitir adjuntar archivo en apelación</label>
+          <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="editingBiz.allow_appeal_upload"> Permitir adjuntar archivo en apelación</label>
         </div>
 
         <template x-if="editingBiz.doc_url">
           <div class="p-3 bg-sky-50 border border-sky-200 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
-              <span class="font-black text-sky-900 block">📄 Documento de Respaldo / Inicio de Actividades</span>
+              <span class="font-black text-sky-900 block">Documento de Respaldo / Inicio de Actividades</span>
               <span x-show="editingBiz.doc_uploaded_at" class="text-[11px] text-sky-700" x-text="'Adjuntado el ' + editingBiz.doc_uploaded_at"></span>
             </div>
             <a :href="editingBiz.doc_url" target="_blank" rel="noopener"
@@ -1532,10 +1558,10 @@
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
                   :class="selectedApp.email_verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'"
-                  x-text="selectedApp.email_verified ? '✓ Correo Verificado' : '⏳ Correo Pendiente'"></span>
+                  x-text="selectedApp.email_verified ? '✓ Correo Verificado' : 'Correo Pendiente'"></span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
                   :class="selectedApp.owner_identity_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'"
-                  x-text="selectedApp.owner_identity_status === 'approved' ? '🪪 Identidad Aprobada' : ('🪪 ' + (selectedApp.owner_identity_label || 'Sin verificar'))"></span>
+                  x-text="selectedApp.owner_identity_status === 'approved' ? 'Identidad Aprobada' : ('' + (selectedApp.owner_identity_label || 'Sin verificar'))"></span>
           </div>
         </div>
 
@@ -1550,21 +1576,21 @@
           <template x-if="selectedApp.owner_identity_doc_url">
             <a :href="selectedApp.owner_identity_doc_url" target="_blank" rel="noopener"
                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold hover:bg-indigo-100">
-              🪪 Ver Cédula / Certificado ↗
+              Ver Cédula / Certificado ↗
             </a>
           </template>
           <template x-if="!selectedApp.email_verified">
             <button type="button" :disabled="appSubmitting"
                     @click="submitAppStep('verify_email_manual')"
                     class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 font-extrabold disabled:opacity-50">
-              ✉️ Validar Correo Manualmente
+              Validar Correo Manualmente
             </button>
           </template>
           <template x-if="selectedApp.owner_identity_status !== 'approved'">
             <button type="button" :disabled="appSubmitting"
                     @click="submitAppStep('approve_owner_identity')"
                     class="px-3 py-1.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-950 font-extrabold disabled:opacity-50">
-              🪪 Aprobar Identidad (Carnet + RUT)
+              Aprobar Identidad (Carnet + RUT)
             </button>
           </template>
         </div>
@@ -1585,7 +1611,7 @@
             <div class="sm:col-span-2 pt-1">
               <a :href="selectedApp.doc_url" target="_blank" rel="noopener"
                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 font-bold hover:bg-sky-100">
-                📎 Ver Documento de Respaldo del Local ↗
+                Ver Documento de Respaldo del Local ↗
               </a>
             </div>
           </template>
@@ -1595,7 +1621,7 @@
       <template x-if="selectedApp.appeal_message">
         <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 space-y-1">
           <p class="text-[10px] font-black uppercase tracking-wider text-indigo-700"
-             x-text="'📩 Apelación / Reenvío' + (selectedApp.appealed_at ? ' (' + selectedApp.appealed_at + ')' : '')"></p>
+             x-text="'Apelación / Reenvío' + (selectedApp.appealed_at ? ' (' + selectedApp.appealed_at + ')' : '')"></p>
           <p class="text-xs whitespace-pre-line" x-text="selectedApp.appeal_message"></p>
         </div>
       </template>
@@ -1623,7 +1649,7 @@
         <button type="button" :disabled="appSubmitting"
                 @click="submitAppDecision('request_info')"
                 class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold">
-          📧 Pedir Info
+          Pedir Info
         </button>
         <button type="button" :disabled="appSubmitting"
                 @click="submitAppDecision('reject')"
@@ -1634,7 +1660,7 @@
       <div x-show="selectedApp.is_direct_business" class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
         <label class="inline-flex items-center gap-2 font-bold text-slate-700">
           <input type="checkbox" x-model="selectedApp.allow_appeal_upload">
-          <span>📎 Habilitar al locatario subir documento de respaldo en su apelación</span>
+          <span>Habilitar al locatario subir documento de respaldo en su apelación</span>
         </label>
       </div>
       <div class="flex justify-end gap-2 pt-1" x-show="selectedApp.is_direct_business">
@@ -1974,5 +2000,6 @@
       };
     }
   </script>
+  <script src="{% static 'js/file_preview.js' %}"></script>
 </body>
 </html>

@@ -31,8 +31,8 @@
         </span>
       {% endif %}
       <button type="button" onclick="window.print()"
-              class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm">
-        🖨️ Imprimir / Guardar PDF
+              class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm inline-flex items-center gap-1.5">
+        {% include 'partials/icon.html' with name='printer' class='w-4 h-4' %} Imprimir / Guardar PDF
       </button>
     </div>
   </div>

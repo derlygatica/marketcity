@@ -11,7 +11,7 @@
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-dvh flex flex-col overflow-x-clip" x-data="waiterPosApp()">
   {% if is_owner_admin %}
-    {% include 'partials/session_bar.html' with bar_max_width='max-w-5xl' %}
+    {% include 'partials/session_bar.html' %}
   {% endif %}
   <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
     <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -50,20 +50,20 @@
     {% if is_owner_admin %}
       <a href="{% url 'waiter_shift_report' business.slug %}?tipo=turno_local" target="_blank"
          class="px-3.5 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
-        🕒 Reporte Turno Local
+        Reporte Turno Local
       </a>
       <a href="{% url 'waiter_shift_report' business.slug %}?tipo=productos" target="_blank"
          class="px-3.5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-sm">
-        📦 Reporte Productos / Ventas
+        Reporte Productos / Ventas
       </a>
       <a href="{% url 'waiter_shift_report' business.slug %}?tipo=por_persona" target="_blank"
          class="px-3.5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-sm">
-        👥 Reporte por Personal
+        Reporte por Personal
       </a>
     {% else %}
       <a href="{% url 'waiter_shift_report' business.slug %}?tipo=mi_turno" target="_blank"
          class="px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm">
-        📄 Generar Reporte de Fin de Turno
+        Generar Reporte de Fin de Turno
       </a>
     {% endif %}
   </div>
@@ -82,25 +82,25 @@
     {% if is_owner_admin and admin_live_stats %}
       <section class="bg-slate-900 text-white rounded-3xl p-4 sm:p-5 shadow-md space-y-3 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-[11px] font-black uppercase tracking-wider text-cyan-400">📊 Monitor en Vivo del Local (Solo Admin)</span>
+          <span class="text-[11px] font-black uppercase tracking-wider text-cyan-400">Monitor en Vivo del Local (Solo Admin)</span>
           <span class="text-[11px] text-slate-300">
-            🪑 Mesas disponibles: <strong class="text-emerald-400">{{ admin_live_stats.available_tables_count }}</strong> ·
+            Mesas disponibles: <strong class="text-emerald-400">{{ admin_live_stats.available_tables_count }}</strong> ·
             Ocupadas: <strong class="text-rose-400">{{ admin_live_stats.occupied_tables_count }}</strong> ·
-            ⏱️ Promedio en mesa: <strong class="text-amber-300">{% if admin_live_stats.avg_dining_mins %}{{ admin_live_stats.avg_dining_mins }} min{% else %}Sin cierres hoy{% endif %}</strong>
+            Promedio en mesa: <strong class="text-amber-300">{% if admin_live_stats.avg_dining_mins %}{{ admin_live_stats.avg_dining_mins }} min{% else %}Sin cierres hoy{% endif %}</strong>
           </span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-1">
             <p class="text-[10px] font-black uppercase text-slate-400">Ventas Hoy por Canal</p>
-            <p>🪑 Mesa: <strong>${{ admin_live_stats.channel_stats.table.sales }}</strong> ({{ admin_live_stats.channel_stats.table.count }})</p>
-            <p>🌐 Web: <strong>${{ admin_live_stats.channel_stats.web.sales }}</strong> ({{ admin_live_stats.channel_stats.web.count }})</p>
-            <p>💬 WhatsApp: <strong>${{ admin_live_stats.channel_stats.whatsapp.sales }}</strong> ({{ admin_live_stats.channel_stats.whatsapp.count }})</p>
+            <p>Mesa: <strong>${{ admin_live_stats.channel_stats.table.sales }}</strong> ({{ admin_live_stats.channel_stats.table.count }})</p>
+            <p>Web: <strong>${{ admin_live_stats.channel_stats.web.sales }}</strong> ({{ admin_live_stats.channel_stats.web.count }})</p>
+            <p>WhatsApp: <strong>${{ admin_live_stats.channel_stats.whatsapp.sales }}</strong> ({{ admin_live_stats.channel_stats.whatsapp.count }})</p>
           </div>
 
           <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-1">
             <p class="text-[10px] font-black uppercase text-slate-400">
-              🟢 Trabajando Ahora ({{ admin_live_stats.active_working_staff|length }})
+              Trabajando Ahora ({{ admin_live_stats.active_working_staff|length }})
             </p>
             {% for ws in admin_live_stats.active_working_staff %}
               <p class="truncate">• <strong>{{ ws.name }}</strong> <span class="text-slate-400">({{ ws.role }} · {{ ws.since|time:"H:i" }})</span></p>
@@ -111,7 +111,7 @@
 
           <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-1">
             <p class="text-[10px] font-black uppercase text-slate-400">
-              ⚠️ Productos Agotados ({{ admin_live_stats.out_of_stock_count }})
+              Productos Agotados ({{ admin_live_stats.out_of_stock_count }})
             </p>
             {% if admin_live_stats.out_of_stock_products %}
               <p class="text-rose-300 line-clamp-3">{{ admin_live_stats.out_of_stock_products|join:", " }}</p>
@@ -125,7 +125,7 @@
         <div class="p-3 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-2" x-data="{ showClosedLog: false }">
           <div class="flex items-center justify-between gap-2">
             <p class="text-[10px] font-black uppercase text-slate-300">
-              🧾 Registro de Cierres y Cancelaciones de Hoy ({{ admin_live_stats.recent_closed_orders|length }})
+              Registro de Cierres y Cancelaciones de Hoy ({{ admin_live_stats.recent_closed_orders|length }})
             </p>
             <button type="button" @click="showClosedLog = !showClosedLog"
                     class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[11px] font-bold text-cyan-300">
@@ -188,26 +188,26 @@
       <button type="button" @click="exitAppendMode(); viewMode = 'mesas'"
               :class="viewMode === 'mesas' ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
               class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
-        <span class="text-xl">🪑</span>
+        {% include 'partials/icon.html' with name='utensils' class='w-5 h-5' %}
         <span>Mesas ({{ all_tables|length }})</span>
       </button>
       <button type="button" @click="exitAppendMode(); viewMode = 'carta'"
               :class="viewMode === 'carta' && !appendOrderId ? 'bg-sky-600 text-white border-sky-600 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
               class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
-        <span class="text-xl">🍽️</span>
+        {% include 'partials/icon.html' with name='clipboard' class='w-5 h-5' %}
         <span>Carta y Pedido</span>
       </button>
       <button type="button" @click="exitAppendMode(); viewMode = 'mis_pedidos'"
               :class="viewMode === 'mis_pedidos' ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
               class="{% if not is_owner_admin %}col-span-2 sm:col-span-1 {% endif %}py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
-        <span class="text-xl">🧾</span>
+        {% include 'partials/icon.html' with name='package' class='w-5 h-5' %}
         <span>Mis Mesas ({{ my_orders|length }})</span>
       </button>
       {% if is_owner_admin %}
         <button type="button" @click="exitAppendMode(); viewMode = 'personal'"
                 :class="viewMode === 'personal' ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-white text-slate-900 border-slate-200'"
                 class="py-4 px-4 rounded-2xl border-2 font-black text-sm flex flex-col items-center justify-center gap-1 transition">
-          <span class="text-xl">👥</span>
+          {% include 'partials/icon.html' with name='users' class='w-5 h-5' %}
           <span>Personal ({{ staff_members|length }})</span>
         </button>
       {% endif %}
@@ -217,7 +217,7 @@
     <section x-show="viewMode === 'mesas'" class="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-black uppercase text-slate-700">🪑 Selecciona {% if is_owner_admin %}o Agrega {% endif %}una Mesa</h2>
+          <h2 class="text-sm font-black uppercase text-slate-700">Selecciona {% if is_owner_admin %}o Agrega {% endif %}una Mesa</h2>
           <p class="text-xs text-slate-500">Mesa libre → abre la carta. Mesa ocupada → abre directo su detalle en Mis Mesas.</p>
         </div>
         {% if is_owner_admin %}
@@ -236,7 +236,7 @@
       <div class="mb-4 p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-xs font-black uppercase tracking-wider text-amber-950">
-            🔔 Pedidos QR / Mesas Solicitadas sin Garzón ({{ unassigned_qr_orders|length }})
+            Pedidos QR / Mesas Solicitadas sin Garzón ({{ unassigned_qr_orders|length }})
           </h3>
           <span class="text-[11px] font-bold text-amber-800">Toma una mesa para atenderla y cerrarla</span>
         </div>
@@ -261,7 +261,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="order_id" value="{{ uo.id }}">
                 <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs whitespace-nowrap">
-                  🙋 Tomar Mesa
+                  Tomar Mesa
                 </button>
               </form>
               {% if is_owner_admin %}
@@ -289,7 +289,7 @@
                   class="py-4 px-3 rounded-2xl border-2 font-black text-sm text-center transition flex flex-col items-center gap-0.5">
             <span>Mesa {{ tbl }}</span>
             <span x-show="isOccupied('{{ tbl|escapejs }}')"
-                  x-text="tableInfo('{{ tbl|escapejs }}')?.unassigned ? '🔔 Solicitada (QR)' : (tableInfo('{{ tbl|escapejs }}') ? ('Ocupada · ' + tableInfo('{{ tbl|escapejs }}').waiter_name) : 'Ocupada')"
+                  x-text="tableInfo('{{ tbl|escapejs }}')?.unassigned ? 'Solicitada (QR)' : (tableInfo('{{ tbl|escapejs }}') ? ('Ocupada · ' + tableInfo('{{ tbl|escapejs }}').waiter_name) : 'Ocupada')"
                   :class="tableInfo('{{ tbl|escapejs }}')?.unassigned ? 'text-amber-800' : 'text-rose-700'"
                   class="text-[10px] font-extrabold truncate max-w-full"></span>
           </button>
@@ -305,7 +305,7 @@
                   class="py-4 px-3 rounded-2xl border-2 font-black text-sm text-center transition flex flex-col items-center gap-0.5">
             <span>Mesa <span x-text="extraTbl"></span></span>
             <span x-show="isOccupied(extraTbl)"
-                  x-text="tableInfo(extraTbl)?.unassigned ? '🔔 Solicitada (QR)' : (tableInfo(extraTbl) ? ('Ocupada · ' + tableInfo(extraTbl).waiter_name) : 'Ocupada')"
+                  x-text="tableInfo(extraTbl)?.unassigned ? 'Solicitada (QR)' : (tableInfo(extraTbl) ? ('Ocupada · ' + tableInfo(extraTbl).waiter_name) : 'Ocupada')"
                   :class="tableInfo(extraTbl)?.unassigned ? 'text-amber-800' : 'text-rose-700'"
                   class="text-[10px] font-extrabold truncate max-w-full"></span>
           </button>
@@ -320,12 +320,12 @@
         <div class="flex items-center gap-2 flex-wrap">
           <template x-if="appendOrderId">
             <span class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black">
-              ➕ Agregando a Mesa <span x-text="appendTableNumber"></span> (<span x-text="appendShortCode"></span>)
+              Agregando a Mesa <span x-text="appendTableNumber"></span> (<span x-text="appendShortCode"></span>)
             </span>
           </template>
           <template x-if="!appendOrderId">
             <span class="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-black"
-                  x-text="selectedTable ? '🪑 Mesa ' + selectedTable : '⚠️ Sin mesa seleccionada'"></span>
+                  x-text="selectedTable ? 'Mesa ' + selectedTable : 'Sin mesa seleccionada'"></span>
           </template>
           <button type="button"
                   @click="appendOrderId ? openOrderDetail(appendOrderId) : (viewMode = 'mesas')"
@@ -344,7 +344,7 @@
         <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
           <div class="relative flex-1">
             <input type="text" x-model="searchQuery"
-                   placeholder="🔍 Buscar producto (ej. empanada, capuchino, completto...)"
+                   placeholder="Buscar producto (ej. empanada, capuchino, completto...)"
                    class="w-full pl-3.5 pr-20 py-3 rounded-2xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-sky-600 focus:outline-none text-sm font-semibold">
             <button type="button" x-show="searchQuery.trim().length > 0" @click="searchQuery = ''"
                     class="absolute right-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 text-xs font-extrabold">
@@ -372,7 +372,7 @@
             </button>
           </div>
           <p x-show="!selectedCategory && !searchQuery.trim()" class="text-[11px] text-slate-500 font-semibold">
-            👆 Elige una categoría o escribe en el buscador para agregar productos. Al seleccionar uno, volverás aquí automáticamente.
+            Elige una categoría o escribe en el buscador para agregar productos. Al seleccionar uno, volverás aquí automáticamente.
           </p>
 
           {% for cat in categories %}
@@ -452,13 +452,13 @@
                   x-show="selectedCategory || searchQuery.trim()"
                   @click="selectedCategory = ''; selectedSubcategory = 'all'; searchQuery = ''; window.scrollTo({ top: 0, behavior: 'smooth' })"
                   class="py-3.5 px-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white shadow-2xl border-2 border-slate-700 font-black text-xs shrink-0 transition">
-            📂 Categorías
+            Categorías
           </button>
           <button type="button"
                   x-show="totalSelectedItems() > 0"
                   @click="reviewOrderModal = true"
                   class="flex-1 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl border-2 border-emerald-400 flex items-center justify-between gap-2 font-black text-sm transition">
-            <span>🧾 Revisar y Enviar (<span x-text="totalSelectedItems()"></span>)</span>
+            <span>Revisar y Enviar (<span x-text="totalSelectedItems()"></span>)</span>
             <span class="px-2 py-0.5 rounded-xl bg-emerald-800 text-white text-xs">$<span x-text="formatCLP(totalSelectedAmount())"></span> →</span>
           </button>
         </div>
@@ -471,7 +471,7 @@
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 class="text-base font-black text-slate-900">
-                  🧾 <span x-text="appendOrderId ? ('Anexar a Mesa ' + appendTableNumber) : ('Confirmar Comanda · Mesa ' + (selectedTable || '-'))"></span>
+                  <span x-text="appendOrderId ? ('Anexar a Mesa ' + appendTableNumber) : ('Confirmar Comanda · Mesa ' + (selectedTable || '-'))"></span>
                 </h3>
                 <p class="text-[11px] text-slate-500">Valida el detalle con el comensal y ajusta cantidades antes de enviar.</p>
               </div>
@@ -517,7 +517,7 @@
         <div class="bg-white border-2 border-slate-900 rounded-3xl p-4 sm:p-5 shadow-md space-y-3">
           <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
             <h2 class="text-sm font-black uppercase text-slate-900">
-              📋 <span x-text="appendOrderId ? 'Ítems Nuevos a Anexar' : 'Verificación del Pedido'"></span>
+              <span x-text="appendOrderId ? 'Ítems Nuevos a Anexar' : 'Verificación del Pedido'"></span>
             </h2>
             <button type="button" x-show="selectedEntries().length > 0" @click="clearOrder()" class="text-xs font-extrabold text-rose-600 hover:underline">
               Limpiar todo
@@ -550,15 +550,15 @@
             <input type="text" name="notes" placeholder="Nota para cocina (opcional)..." class="px-4 py-3 rounded-2xl border border-slate-300 text-xs font-semibold">
             <select x-show="!appendOrderId" name="payment_method" class="px-4 py-3 rounded-2xl border border-slate-300 bg-white text-xs font-bold">
               <option value="">Medio de pago (opcional · definir al cierre)</option>
-              <option value="cash">💵 Efectivo</option>
-              <option value="card">💳 Tarjeta / Redcompra</option>
-              <option value="transfer">🏦 Transferencia</option>
+              <option value="cash">Efectivo</option>
+              <option value="card">Tarjeta / Redcompra</option>
+              <option value="transfer">Transferencia</option>
             </select>
           </div>
 
           <button type="submit"
                   class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm sm:text-base shadow-md transition">
-            <span x-text="appendOrderId ? '➕ Anexar a Mesa ' + appendTableNumber : '🚀 Registrar y Enviar Comanda'"></span>
+            <span x-text="appendOrderId ? 'Anexar a Mesa ' + appendTableNumber : 'Registrar y Enviar Comanda'"></span>
           </button>
         </div>
       </form>
@@ -567,7 +567,7 @@
     <!-- VISTA 3: MIS MESAS (LISTA COMPACTA POR NÚMERO; DESPLIEGA SOLO LA SELECCIONADA) -->
     <section x-show="viewMode === 'mis_pedidos'" x-cloak class="space-y-4">
       <div class="bg-slate-900 text-white rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <span class="font-black uppercase tracking-wider text-cyan-400">📊 Acumulado del Día</span>
+        <span class="font-black uppercase tracking-wider text-cyan-400">Acumulado del Día</span>
         <div class="flex flex-wrap gap-4 font-extrabold">
           <span>Cuentas cerradas: <strong class="text-white">{{ waiter_day_summary.orders_count }}</strong></span>
           <span>Ventas: <strong class="text-emerald-400">${{ waiter_day_summary.sales_total }}</strong></span>
@@ -588,7 +588,7 @@
             <div class="text-xs font-extrabold mt-1">${{ order.items_subtotal }} · {{ order.get_status_display }}</div>
             {% if is_owner_admin %}
               <div class="text-[10px] opacity-75 mt-0.5 truncate">
-                👤 {% if order.waiter_staff %}{{ order.waiter_staff.name }}{% elif order.waiter %}{{ order.waiter.first_name|default:order.waiter.username }}{% else %}Autoservicio{% endif %}
+                {% if order.waiter_staff %}{{ order.waiter_staff.name }}{% elif order.waiter %}{{ order.waiter.first_name|default:order.waiter.username }}{% else %}Autoservicio{% endif %}
               </div>
             {% endif %}
           </button>
@@ -622,7 +622,7 @@
               <span class="font-black text-base">{{ order.short_code }} · Mesa {{ order.table_number }}</span>
               {% if order.status == 'preparing' %}
                 <span class="ml-2 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-extrabold"
-                      data-prep-timer="{{ order.preparing_started_at|default:order.created_at|date:'c' }}">⏱️ En preparación...</span>
+                      data-prep-timer="{{ order.preparing_started_at|default:order.created_at|date:'c' }}">En preparación...</span>
               {% endif %}
               <p class="text-[11px] text-slate-500 mt-0.5">
                 {% if order.initial_waiter_staff %}
@@ -662,7 +662,7 @@
               <button type="button"
                       @click="startAppendToOrder('{{ order.id }}', '{{ order.table_number|escapejs }}', '{{ order.short_code|escapejs }}', '{% url 'waiter_edit_order' business.slug order.id %}')"
                       class="flex-1 py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs">
-                ➕ Agregar Ítems desde la Carta
+                Agregar Ítems desde la Carta
               </button>
               <button type="submit"
                       class="py-2.5 px-4 rounded-xl bg-slate-900 text-white font-extrabold text-xs">
@@ -699,17 +699,17 @@
                 <button type="button" @click="paymentMethod = 'cash'"
                         :class="paymentMethod === 'cash' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
                         class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
-                  💵 Efectivo
+                  Efectivo
                 </button>
                 <button type="button" @click="paymentMethod = 'card'"
                         :class="paymentMethod === 'card' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
                         class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
-                  💳 Tarjeta
+                  Tarjeta
                 </button>
                 <button type="button" @click="paymentMethod = 'transfer'"
                         :class="paymentMethod === 'transfer' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
                         class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
-                  🏦 Transferencia
+                  Transferencia
                 </button>
               </div>
             </div>
@@ -759,7 +759,7 @@
               {% csrf_token %}
               <input type="hidden" name="order_id" value="{{ order.id }}">
               <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs">
-                🔄 Tomar a mi cargo
+                Tomar a mi cargo
               </button>
             </form>
             {% endif %}
@@ -782,7 +782,7 @@
              x-data="{ isEditing: false, editUser: '', editName: '', editEmail: '', editRoles: ['waiter'] }">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
-          <h2 class="text-sm font-black uppercase text-slate-800">👥 Administración de Personal ({{ business.name }})</h2>
+          <h2 class="text-sm font-black uppercase text-slate-800">Administración de Personal ({{ business.name }})</h2>
           <p class="text-xs text-slate-500">El usuario es el RUT del trabajador. Si dejas la clave vacía, se genera y envía automáticamente a su correo.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -792,12 +792,12 @@
             <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
             <button type="submit"
                     class="px-3 py-1.5 rounded-xl text-xs font-extrabold border {% if business.require_staff_email_token %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-amber-50 border-amber-300 text-amber-900{% endif %}">
-              {% if business.require_staff_email_token %}📧 Token Correo: Activo{% else %}🔑 Solo RUT y Clave (sin correo){% endif %}
+              {% if business.require_staff_email_token %}Token Correo: Activo{% else %}Solo RUT y Clave (sin correo){% endif %}
             </button>
           </form>
           <a href="{% url 'printable_qr' %}?tipo=personal&business_id={{ business.id }}" target="_blank"
              class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold">
-            🖨️ QR Acceso Personal ↗
+            QR Acceso Personal ↗
           </a>
           <button type="button" x-show="isEditing" @click="isEditing=false; editUser=''; editName=''; editEmail=''; editRoles=['waiter']"
                   class="text-xs font-bold text-sky-600 hover:underline">+ Nuevo Integrante</button>
@@ -850,14 +850,14 @@
               <button type="button"
                       @click="isEditing=true; editUser='{{ st.username|escapejs }}'; editName='{{ st.first_name|escapejs }}'; editEmail='{{ st.email|escapejs }}'; editRoles=[{% for r in st.roles_list %}'{{ r|escapejs }}'{% if not forloop.last %},{% endif %}{% endfor %}];"
                       class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">
-                ✏️ Editar
+                Editar
               </button>
               <form method="post" action="{% url 'toggle_business_staff_user_email_token' st.id %}">
                 {% csrf_token %}
                 <input type="hidden" name="business_id" value="{{ business.id }}">
                 <input type="hidden" name="next" value="{% url 'waiter_dashboard' business.slug %}?vista=personal">
                 <button type="submit" class="px-2.5 py-1.5 rounded-lg font-bold {% if st.require_email_token %}bg-sky-50 text-sky-800 border border-sky-200{% else %}bg-amber-50 text-amber-900 border border-amber-200{% endif %}">
-                  {% if st.require_email_token %}📧 Con Token{% else %}🔑 Solo Clave{% endif %}
+                  {% if st.require_email_token %}Con Token{% else %}Solo Clave{% endif %}
                 </button>
               </form>
               <form method="post" action="{% url 'toggle_business_staff' st.id %}">
@@ -892,7 +892,7 @@
     <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 text-xs"
          @click.outside="takeoverModal.open = false">
       <div class="space-y-1">
-        <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase">⚠️ Mesa en Atención</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase">Mesa en Atención</span>
         <h3 class="text-base font-black text-slate-900" x-text="'Mesa ' + takeoverModal.table + ' (' + takeoverModal.shortCode + ')'"></h3>
         <p class="text-slate-600">
           Esta mesa ya está siendo atendida por <strong class="text-slate-900" x-text="takeoverModal.waiterName"></strong>.
@@ -1125,7 +1125,7 @@
         const startedMs = Date.parse(el.getAttribute('data-prep-timer'));
         if (!isNaN(startedMs)) {
           const diffSec = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
-          el.textContent = `⏱️ Prep: ${Math.floor(diffSec / 60)}m ${String(diffSec % 60).padStart(2, '0')}s`;
+          el.textContent = `Prep: ${Math.floor(diffSec / 60)}m ${String(diffSec % 60).padStart(2, '0')}s`;
         }
       });
     }
