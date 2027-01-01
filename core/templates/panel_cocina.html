@@ -49,7 +49,8 @@
             Panel Local
           </a>
         {% endif %}
-        <form method="post" action="{% url 'staff_logout' business.slug %}" class="w-full sm:w-auto">
+        <form method="post" action="{% url 'staff_logout' business.slug %}"
+              class="{% if panel_mode != 'bar' and is_owner_admin %}col-span-2 sm:col-span-1 {% endif %}w-full sm:w-auto">
           {% csrf_token %}
           <button type="submit" class="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center">
             Salir

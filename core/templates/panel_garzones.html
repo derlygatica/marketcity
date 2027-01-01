@@ -756,7 +756,7 @@
                 <p class="text-[10px] text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg px-2 py-1 mt-1 whitespace-pre-line">{{ order.handover_notes }}</p>
               {% endif %}
             </div>
-            <button type="button" @click="expandedOrderId = ''" class="text-xs font-bold text-slate-400 hover:text-slate-700">Cerrar ✕</button>
+            <button type="button" @click="expandedOrderId = ''" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700 shrink-0">Cerrar ✕</button>
           </div>
 
           {% if order.status == 'awaiting_waiter' %}
@@ -812,21 +812,21 @@
 
           <form method="post" action="{% url 'waiter_edit_order' business.slug order.id %}" class="space-y-2">
             {% csrf_token %}
-            <ul class="text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-1.5">
+            <ul class="text-xs bg-slate-50 border border-slate-200 rounded-2xl p-2.5 sm:p-3 space-y-2">
               {% for it in order.items.all %}
-                <li class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
+                <li class="flex items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-xl px-2.5 py-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
                     {% if it.is_delivered %}
-                      <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black">✓ Entregado</span>
+                      <span class="min-h-[36px] inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-black shrink-0">✓ Entregado</span>
                     {% else %}
-                      <label class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded cursor-pointer">
-                        <input type="checkbox" name="deliver_{{ it.id }}">
+                      <label class="min-h-[44px] inline-flex items-center gap-2 text-xs font-extrabold text-amber-900 bg-amber-100 border border-amber-300 px-3 py-1.5 rounded-xl cursor-pointer shrink-0">
+                        <input type="checkbox" name="deliver_{{ it.id }}" class="w-4 h-4">
                         <span>Entregar</span>
                       </label>
                     {% endif %}
-                    <span><strong>{{ it.quantity }}x</strong> {{ it.product_name }}</span>
+                    <span class="truncate"><strong>{{ it.quantity }}x</strong> {{ it.product_name }}</span>
                   </div>
-                  <span class="font-bold">${{ it.subtotal }}</span>
+                  <span class="font-black text-slate-900 shrink-0">${{ it.subtotal }}</span>
                 </li>
               {% endfor %}
             </ul>
@@ -859,61 +859,61 @@
           {% else %}
           <form method="post" action="{% url 'waiter_checkout_order' business.slug order.id %}" class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5 text-xs">
             {% csrf_token %}
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <label class="inline-flex items-center gap-2 font-extrabold text-emerald-950">
-                <input type="checkbox" name="use_suggested_tip" x-model="useSuggested" @change="if (useSuggested) customTip = ''">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label class="min-h-[44px] inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white border border-emerald-200 font-extrabold text-emerald-950 cursor-pointer">
+                <input type="checkbox" name="use_suggested_tip" x-model="useSuggested" @change="if (useSuggested) customTip = ''" class="w-4 h-4">
                 <span>Propina sugerida 10% (${{ order.tip_10_suggested }})</span>
               </label>
               <input type="number" min="0" name="custom_tip_amount" x-model="customTip"
                      @input="if (customTip) useSuggested = false"
                      placeholder="Otro monto propina ($)"
-                     class="w-40 px-3 py-1.5 rounded-xl border border-emerald-300 bg-white font-bold">
+                     class="w-full sm:w-44 min-h-[44px] px-3 py-2 rounded-xl border border-emerald-300 bg-white font-bold">
             </div>
 
             <div class="space-y-2">
               <span class="block text-[11px] font-black uppercase tracking-wider text-emerald-950">Medio de pago</span>
               <input type="hidden" name="payment_method" :value="paymentMethod">
-              <div class="grid grid-cols-3 gap-2">
+              <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
                 <button type="button" @click="paymentMethod = 'cash'"
                         :class="paymentMethod === 'cash' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
-                        class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
+                        class="min-h-[46px] py-2.5 px-1.5 rounded-xl border-2 font-black text-[11px] sm:text-xs transition flex items-center justify-center">
                   Efectivo
                 </button>
                 <button type="button" @click="paymentMethod = 'card'"
                         :class="paymentMethod === 'card' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
-                        class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
+                        class="min-h-[46px] py-2.5 px-1.5 rounded-xl border-2 font-black text-[11px] sm:text-xs transition flex items-center justify-center">
                   Tarjeta
                 </button>
                 <button type="button" @click="paymentMethod = 'transfer'"
                         :class="paymentMethod === 'transfer' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
-                        class="py-2.5 px-2 rounded-xl border-2 font-black text-xs transition flex items-center justify-center gap-1">
+                        class="min-h-[46px] py-2.5 px-1.5 rounded-xl border-2 font-black text-[11px] sm:text-xs transition flex items-center justify-center">
                   Transferencia
                 </button>
               </div>
             </div>
 
-            <div x-show="paymentMethod === 'cash'" class="space-y-2 pt-1">
-              <div class="flex flex-wrap items-center gap-2">
+            <div x-show="paymentMethod === 'cash'" class="space-y-2.5 pt-1">
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input type="text" inputmode="numeric" pattern="[0-9]*" name="payment_amount"
                        x-model="cashReceived"
                        @input="cashReceived = cashReceived.replace(/[^0-9]/g, '')"
                        placeholder="Monto recibido ($)"
-                       class="flex-1 min-w-[140px] px-3 py-2.5 rounded-xl border-2 border-emerald-300 bg-white font-black text-sm">
+                       class="w-full min-h-[44px] px-3 py-2.5 rounded-xl border-2 border-emerald-300 bg-white font-black text-sm">
                 <button type="button" @click="cashReceived = String(grandTotal)"
-                        class="px-3.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs whitespace-nowrap">
+                        class="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs whitespace-nowrap shrink-0">
                   ✓ Exacto ($<span x-text="grandTotal.toLocaleString('es-CL')"></span>)
                 </button>
               </div>
-              <div class="grid grid-cols-6 gap-1.5">
+              <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
                 <template x-for="d in ['1','2','3','4','5','6','7','8','9','0']" :key="d">
                   <button type="button" @click="cashReceived = (cashReceived === '0' ? d : String(cashReceived || '') + d)"
-                          class="py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-black text-sm text-slate-800"
+                          class="min-h-[46px] py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 font-black text-base text-slate-800"
                           x-text="d"></button>
                 </template>
                 <button type="button" @click="cashReceived = String(cashReceived || '').slice(0, -1)"
-                        class="py-2 rounded-lg bg-amber-100 border border-amber-300 hover:bg-amber-200 font-black text-xs text-amber-900">⌫</button>
+                        class="min-h-[46px] py-2 rounded-xl bg-amber-100 border border-amber-300 hover:bg-amber-200 font-black text-sm text-amber-900">⌫</button>
                 <button type="button" @click="cashReceived = ''"
-                        class="py-2 rounded-lg bg-rose-100 border border-rose-300 hover:bg-rose-200 font-black text-xs text-rose-900">C</button>
+                        class="min-h-[46px] py-2 rounded-xl bg-rose-100 border border-rose-300 hover:bg-rose-200 font-black text-sm text-rose-900">C</button>
               </div>
               <p class="text-xs font-black text-slate-900">
                 Vuelto / cambio: $<span x-text="changeDue.toLocaleString('es-CL')"></span>
@@ -922,15 +922,15 @@
 
             <div x-show="paymentMethod !== 'cash'" class="pt-1">
               <input type="text" name="payment_reference" placeholder="N° Voucher Transbank / Código Transferencia (opcional)"
-                     class="w-full px-3 py-2 rounded-xl border border-emerald-300 bg-white font-semibold text-xs">
+                     class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-300 bg-white font-semibold text-xs">
             </div>
 
-            <div class="flex items-center justify-between gap-2">
-              <label class="inline-flex items-center gap-2 font-extrabold text-slate-800">
-                <input type="checkbox" name="release_table" checked>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+              <label class="min-h-[44px] inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white border border-slate-200 font-extrabold text-slate-800 cursor-pointer">
+                <input type="checkbox" name="release_table" checked class="w-4 h-4">
                 <span>Liberar mesa al cobrar</span>
               </label>
-              <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black">
+              <button type="submit" class="min-h-[48px] px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm">
                 Confirmar Pago y Cerrar
               </button>
             </div>
