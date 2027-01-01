@@ -1,4 +1,6 @@
 import csv
+import hashlib
+import hmac
 import json
 import math
 import os
@@ -1137,11 +1139,23 @@ def public_menu(request, slug):
     source = request.GET.get('src', 'web')
 
     raw_table = request.GET.get('mesa', '').strip()
+    raw_k = request.GET.get('k', '').strip()
     session_key = f"mc_qr_table_{business.id}"
     session_order_key = f"mc_qr_order_{business.id}"
+    session_verified_key = f"mc_qr_verified_{business.id}"
+    _expire_stale_qr_orders(business)
+
+    if raw_table and raw_k and not _verify_table_qr_token(business, raw_table, raw_k):
+        request.session.pop(session_key, None)
+        request.session.pop(session_verified_key, None)
+        raw_table = ''
+        messages.error(request, "El código QR de mesa no es válido. Escanea nuevamente el código físico de tu mesa.")
+
     is_qr_flow = (source == 'qr') or bool(raw_table) or bool(request.session.get(session_key))
     if raw_table and business.table_qr_auto_register and business.table_count > 0:
         request.session[session_key] = raw_table
+        if raw_k and _verify_table_qr_token(business, raw_table, raw_k):
+            request.session[session_verified_key] = raw_table
         prefill_table = raw_table
     elif business.table_qr_auto_register and business.table_count > 0 and request.session.get(session_key):
         prefill_table = request.session.get(session_key)
@@ -3229,7 +3243,8 @@ def printable_qr_view(request):
         batch_count = min(batch_count, 100)
         for idx in range(1, batch_count + 1):
             label = f"Mesa {idx}"
-            t_url = f"{base_menu_url}&mesa={urllib.parse.quote(str(idx))}"
+            t_tok = _generate_table_qr_token(business, str(idx))
+            t_url = f"{base_menu_url}&mesa={urllib.parse.quote(str(idx))}&k={t_tok}"
             q_api = (
                 "https://api.qrserver.com/v1/create-qr-code/?"
                 + urllib.parse.urlencode({'size': '420x420', 'data': t_url, 'margin': 10})
@@ -3246,7 +3261,8 @@ def printable_qr_view(request):
             target_url = request.build_absolute_uri(reverse('staff_login', args=[business.slug]))
             table_num = 'Acceso Personal / Garzones'
         elif piece_type == 'mesa' and table_num:
-            target_url = f"{base_menu_url}&mesa={urllib.parse.quote(table_num)}"
+            t_tok = _generate_table_qr_token(business, table_num)
+            target_url = f"{base_menu_url}&mesa={urllib.parse.quote(table_num)}&k={t_tok}"
         elif piece_type == 'mesa':
             target_url = base_menu_url
         else:
@@ -4141,6 +4157,52 @@ def waiter_deliver_ticket(request, slug, ticket_id):
     return redirect(f"{reverse('waiter_dashboard', kwargs={'slug': business.slug})}?focus_order={ticket.order_id}")
 
 
+def _generate_table_qr_token(business, table_num):
+    msg = f"mc-table-qr:{business.id}:{str(table_num).strip().lower()}".encode('utf-8')
+    return hmac.new(settings.SECRET_KEY.encode('utf-8'), msg, hashlib.sha256).hexdigest()[:12]
+
+
+def _verify_table_qr_token(business, table_num, token):
+    if not token or not table_num:
+        return False
+    expected = _generate_table_qr_token(business, table_num)
+    return hmac.compare_digest(str(token).strip(), expected)
+
+
+def _expire_stale_qr_orders(business, max_minutes=20):
+    cutoff = timezone.now() - timedelta(minutes=max_minutes)
+    stale_qs = business.orders.filter(
+        status='awaiting_waiter',
+        table_closed=False,
+        created_at__lt=cutoff,
+    )
+    for so in stale_qs:
+        so.status = 'cancelled'
+        so.table_closed = True
+        so.notes = f"{so.notes} | [Auto-expirado tras {max_minutes} min sin validación]".strip(' |')
+        so.save(update_fields=['status', 'table_closed', 'notes'])
+
+
+@staff_or_owner_required
+@require_POST
+def waiter_discard_qr_order(request, slug, order_id):
+    """Permite a cualquier garzón descartar de inmediato un pedido QR falso o abandonado."""
+    business = request.staff_business
+    staff = getattr(request, 'active_staff', None)
+    order = get_object_or_404(
+        Order, pk=order_id, business=business, status='awaiting_waiter', table_closed=False
+    )
+    actor_name = _get_waiter_display_name(request, staff)
+    now_str = timezone.localtime(timezone.now()).strftime('%H:%M')
+    note = f"[{now_str}] Descartado QR falso/inválido por {actor_name}."
+    order.status = 'cancelled'
+    order.table_closed = True
+    order.handover_notes = f"{order.handover_notes}\n{note}".strip() if order.handover_notes else note
+    order.save(update_fields=['status', 'table_closed', 'handover_notes'])
+    messages.info(request, f"Pedido QR {order.short_code} (Mesa {order.table_number or '-'}) descartado y mesa liberada.")
+    return redirect('waiter_dashboard', slug=business.slug)
+
+
 def _is_waiter_owner_admin(request, business):
     staff = getattr(request, 'active_staff', None)
     return bool(
@@ -4157,6 +4219,7 @@ def waiter_live_poll(request, slug):
     staff = getattr(request, 'active_staff', None)
     now = timezone.now()
     now_local = timezone.localtime(now)
+    _expire_stale_qr_orders(business)
     is_owner_admin = _is_waiter_owner_admin(request, business)
 
     active_orders_qs = business.orders.filter(
@@ -6214,10 +6277,34 @@ def api_create_order(request, business_id):
         delivery_type = 'dine_in'
 
     if delivery_type == 'dine_in':
+        _expire_stale_qr_orders(business)
         if not business.is_qr_table_orders_enabled or business.table_count <= 0:
             return JsonResponse({'ok': False, 'error': 'El módulo de pedidos QR en mesa no está habilitado en este local.'}, status=400)
         if not table_number:
             return JsonResponse({'ok': False, 'error': 'Indica el número de mesa donde te encuentras.'}, status=400)
+
+        req_k = str(data.get('qr_token') or '').strip()
+        if req_k and not _verify_table_qr_token(business, table_number, req_k):
+            return JsonResponse({'ok': False, 'error': 'Token QR de mesa inválido.'}, status=403)
+
+        session_order_id = str(request.session.get(f"mc_qr_order_{business.id}", '')).strip()
+        if session_order_id and business.orders.filter(
+            pk=session_order_id, status='awaiting_waiter', table_closed=False
+        ).exists():
+            return JsonResponse({
+                'ok': False,
+                'error': 'Ya tienes un pedido QR esperando validación de un garzón en este local.',
+            }, status=429)
+
+        total_qr_qty = (
+            sum(max(1, min(50, _safe_int(e.get('quantity', 1) or 1, default=1))) for e in raw_items)
+            + sum(max(1, min(50, _safe_int(e.get('quantity', 1) or 1, default=1))) for e in raw_promos)
+        )
+        if total_qr_qty > 20:
+            return JsonResponse({
+                'ok': False,
+                'error': 'Para pedidos grandes (más de 20 unidades), solicita asistencia directa a un garzón en tu mesa.',
+            }, status=400)
 
         occupied_qs = business.orders.filter(
             delivery_type='dine_in',

@@ -94,6 +94,7 @@ urlpatterns = [
     path('t/<slug:slug>/garzones/pedido/crear/', views.waiter_create_order, name='waiter_create_order'),
     path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/editar/', views.waiter_edit_order, name='waiter_edit_order'),
     path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/validar-qr/', views.waiter_validate_qr_order, name='waiter_validate_qr_order'),
+    path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/descartar-qr/', views.waiter_discard_qr_order, name='waiter_discard_qr_order'),
     path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/estado/', views.waiter_update_order_status, name='waiter_update_order_status'),
     path('t/<slug:slug>/garzones/ticket/<uuid:ticket_id>/entregar/', views.waiter_deliver_ticket, name='waiter_deliver_ticket'),
     path('t/<slug:slug>/cocina/', views.kitchen_dashboard, name='kitchen_dashboard'),
