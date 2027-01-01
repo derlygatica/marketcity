@@ -1131,7 +1131,14 @@ def business_profile(request, slug):
         and request.user.is_authenticated
         and BusinessFollower.objects.filter(user=request.user, business=business).exists()
     )
-    active_missions = list(business.missions.filter(is_active=True).order_by('min_amount_per_purchase')) if business.is_loyalty_enabled else []
+    now_ts = timezone.now()
+    active_missions = list(
+        business.missions.filter(
+            Q(is_active=True),
+            Q(starts_at__isnull=True) | Q(starts_at__lte=now_ts),
+            Q(expires_at__isnull=True) | Q(expires_at__gt=now_ts),
+        ).order_by('min_amount_per_purchase')
+    ) if business.is_loyalty_enabled else []
 
     return render(request, 'perfil_publico.html', {
         'business': business,
@@ -1890,9 +1897,13 @@ def my_account_view(request):
     followed_businesses = list(
         BusinessFollower.objects.filter(user=request.user).select_related('business').order_by('-created_at')
     )
+    now_ts = timezone.now()
     mission_progress_list = list(
         CustomerMissionProgress.objects.filter(
-            user=request.user, mission__is_active=True
+            Q(user=request.user),
+            Q(mission__is_active=True),
+            Q(mission__starts_at__isnull=True) | Q(mission__starts_at__lte=now_ts),
+            Q(mission__expires_at__isnull=True) | Q(mission__expires_at__gt=now_ts),
         ).select_related('mission', 'mission__business').order_by('-updated_at')
     )
     my_coupons = list(
@@ -3325,21 +3336,28 @@ def _process_loyalty_on_paid_order(order):
     issued = []
     now = timezone.now()
     items = list(order.items.select_related('product', 'product__category').all())
-    for mission in business.missions.filter(is_active=True):
+    active_missions_qs = business.missions.filter(
+        Q(is_active=True),
+        Q(starts_at__isnull=True) | Q(starts_at__lte=now),
+        Q(expires_at__isnull=True) | Q(expires_at__gt=now),
+    )
+    for mission in active_missions_qs:
+        eligible_items = [it for it in items if not (mission.non_stackable and it.promotion_id)]
         increment = 0
         if mission.condition_type == 'category' and mission.target_category_id:
-            for it in items:
+            for it in eligible_items:
                 if it.product and (
                     it.product.category_id == mission.target_category_id
                     or (it.product.category and it.product.category.parent_id == mission.target_category_id)
                 ):
                     increment += it.quantity
         elif mission.condition_type == 'product' and mission.target_product_id:
-            for it in items:
+            for it in eligible_items:
                 if it.product_id == mission.target_product_id:
                     increment += it.quantity
         else:
-            if order.total_amount >= mission.min_amount_per_purchase:
+            eligible_total = sum(it.subtotal for it in eligible_items) if mission.non_stackable else order.total_amount
+            if eligible_total >= mission.min_amount_per_purchase and (not mission.non_stackable or eligible_items):
                 increment = 1
 
         if increment <= 0:
@@ -3349,9 +3367,14 @@ def _process_loyalty_on_paid_order(order):
             user=order.customer_user,
             mission=mission,
         )
+        if mission.max_completions_per_user and prog.completed_count >= mission.max_completions_per_user:
+            continue
         prog.current_count += increment
         target = max(1, mission.target_purchases)
         while prog.current_count >= target:
+            if mission.max_completions_per_user and prog.completed_count >= mission.max_completions_per_user:
+                prog.current_count = 0
+                break
             prog.current_count -= target
             prog.completed_count += 1
             coupon = CustomerCoupon.objects.create(
@@ -3366,6 +3389,7 @@ def _process_loyalty_on_paid_order(order):
                 required_category=mission.required_category,
                 min_redeem_amount=mission.min_redeem_amount,
                 redeem_channel=mission.redeem_channel,
+                non_stackable=mission.non_stackable,
                 expires_at=now + timedelta(days=max(1, mission.valid_days or 30)),
             )
             issued.append(coupon)
@@ -3397,6 +3421,8 @@ def _redeem_coupon_for_order(business, coupon_code, base_amount, channel='local'
         return None, 0, f"El cupón '{code}' requiere una compra mínima de ${coupon.min_redeem_amount:,}.".replace(',', '.')
 
     items_list = list(order_items or [])
+    if coupon.non_stackable and any(it.promotion_id for it in items_list):
+        return None, 0, f"El cupón '{code}' no es acumulable con productos en oferta o promoción."
     if coupon.required_product_id:
         has_req_prod = any(it.product_id == coupon.required_product_id for it in items_list)
         if not has_req_prod:
@@ -3498,6 +3524,34 @@ def save_business_mission(request):
         redeem_channel = 'both'
     valid_days = max(1, min(365, _safe_int(request.POST.get('valid_days', 30) or 30, default=30)))
 
+    now = timezone.now()
+    validity_preset = request.POST.get('validity_preset', '').strip()
+    starts_at = None
+    expires_at = None
+    if validity_preset == 'week':
+        starts_at = now
+        expires_at = now + timedelta(days=7)
+    elif validity_preset == 'month':
+        starts_at = now
+        expires_at = now + timedelta(days=30)
+    elif validity_preset == 'custom':
+        raw_start = request.POST.get('starts_at', '').strip()
+        raw_end = request.POST.get('expires_at', '').strip()
+        if raw_start:
+            dt_s = parse_datetime(raw_start)
+            if dt_s is not None:
+                starts_at = timezone.make_aware(dt_s, timezone.get_current_timezone()) if timezone.is_naive(dt_s) else dt_s
+        if raw_end:
+            dt_e = parse_datetime(raw_end)
+            if dt_e is not None:
+                expires_at = timezone.make_aware(dt_e, timezone.get_current_timezone()) if timezone.is_naive(dt_e) else dt_e
+        if starts_at and expires_at and expires_at <= starts_at:
+            messages.error(request, "La fecha de expiración de la misión debe ser posterior al inicio.")
+            return redirect('/panel/?tab=operacion')
+
+    max_completions_per_user = max(0, min(100, _safe_int(request.POST.get('max_completions_per_user', 0) or 0, default=0)))
+    non_stackable = request.POST.get('non_stackable') == 'on'
+
     BusinessMission.objects.create(
         business=business,
         title=title,
@@ -3515,6 +3569,10 @@ def save_business_mission(request):
         min_redeem_amount=min_redeem_amount,
         redeem_channel=redeem_channel,
         valid_days=valid_days,
+        starts_at=starts_at,
+        expires_at=expires_at,
+        max_completions_per_user=max_completions_per_user,
+        non_stackable=non_stackable,
         is_active=True,
     )
     messages.success(request, f"Misión '{title}' creada correctamente.")

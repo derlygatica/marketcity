@@ -224,6 +224,18 @@ admin.site.register(ProductComponent)
 admin.site.register(PromotionItem)
 admin.site.register(CustomerProfile)
 admin.site.register(BusinessFollower)
-admin.site.register(BusinessMission)
+@admin.register(BusinessMission)
+class BusinessMissionAdmin(admin.ModelAdmin):
+    list_display = ('title', 'business', 'condition_type', 'reward_type', 'max_completions_per_user', 'non_stackable', 'expires_at', 'is_active')
+    list_filter = ('is_active', 'non_stackable', 'condition_type', 'reward_type')
+    search_fields = ('title', 'business__name')
+
+
 admin.site.register(CustomerMissionProgress)
-admin.site.register(CustomerCoupon)
+
+
+@admin.register(CustomerCoupon)
+class CustomerCouponAdmin(admin.ModelAdmin):
+    list_display = ('code', 'user', 'business', 'discount_type', 'discount_value', 'non_stackable', 'expires_at', 'is_used')
+    list_filter = ('is_used', 'non_stackable', 'discount_type', 'redeem_channel')
+    search_fields = ('code', 'user__username', 'business__name')

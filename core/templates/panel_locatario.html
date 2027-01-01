@@ -1649,7 +1649,7 @@
           </div>
 
           <form method="post" action="{% url 'save_business_mission' %}" class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
-                x-data="{ condType: 'any_order', rewType: 'fixed' }">
+                x-data="{ condType: 'any_order', rewType: 'fixed', validityPreset: '' }">
             {% csrf_token %}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input type="text" name="title" required placeholder="Título (ej: Compra 3 Cafés y lleva 1 Gratis)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
@@ -1741,6 +1741,46 @@
               </div>
             </div>
 
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 border-t border-slate-200/70">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Vigencia de la misión</label>
+                <select name="validity_preset" x-model="validityPreset" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold">
+                  <option value="">Permanente (sin vencimiento)</option>
+                  <option value="week">Solo por esta semana (7 días)</option>
+                  <option value="month">Solo por este mes (30 días)</option>
+                  <option value="custom">Fechas personalizadas</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Vigencia del cupón (días)</label>
+                <input type="number" min="1" max="365" name="valid_days" value="30" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Límite por cliente</label>
+                <select name="max_completions_per_user" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-bold">
+                  <option value="0">Repetible (ilimitado)</option>
+                  <option value="1">Solo 1 vez por cliente</option>
+                  <option value="3">Máximo 3 veces por cliente</option>
+                </select>
+              </div>
+            </div>
+
+            <div x-show="validityPreset === 'custom'" x-cloak class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Inicio de la misión</label>
+                <input type="datetime-local" name="starts_at" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-semibold">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Expiración de la misión</label>
+                <input type="datetime-local" name="expires_at" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-[11px] font-semibold">
+              </div>
+            </div>
+
+            <label class="inline-flex items-center gap-2 text-[11px] font-bold text-slate-700 cursor-pointer">
+              <input type="checkbox" name="non_stackable" class="rounded border-slate-300">
+              <span>Promoción no acumulable con otras ofertas o productos en promoción</span>
+            </label>
+
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
               <select name="redeem_channel" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
                 <option value="both">Canjeable en Pedido Web y Presencial en Local</option>
@@ -1757,13 +1797,25 @@
             {% for m in business_missions %}
               <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p class="font-black text-slate-900">{{ m.title }} <span class="text-[10px] px-2 py-0.5 rounded-full {% if m.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-600{% endif %}">{% if m.is_active %}Activa{% else %}Pausada{% endif %}</span></p>
+                  <p class="font-black text-slate-900">
+                    {{ m.title }}
+                    <span class="text-[10px] px-2 py-0.5 rounded-full {% if m.is_expired %}bg-rose-100 text-rose-800{% elif m.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-600{% endif %}">
+                      {% if m.is_expired %}Vencida{% elif m.is_active %}Activa{% else %}Pausada{% endif %}
+                    </span>
+                    {% if m.non_stackable %}
+                      <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">No acumulable</span>
+                    {% endif %}
+                    {% if m.max_completions_per_user %}
+                      <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">Máx. {{ m.max_completions_per_user }}x por cliente</span>
+                    {% endif %}
+                  </p>
                   <p class="text-[11px] text-slate-500">
                     {% if m.condition_type == 'category' and m.target_category %}{{ m.target_purchases }} unid. en {{ m.target_category.name }}{% elif m.condition_type == 'product' and m.target_product %}{{ m.target_purchases }}x {{ m.target_product.name }}{% else %}{{ m.target_purchases }} compras sobre ${{ m.min_amount_per_purchase }}{% endif %}
                     →
                     {% if m.reward_type == 'free_product' and m.reward_product %}Regalo: 1x {{ m.reward_product.name }}{% elif m.reward_type == 'percent' %}{{ m.reward_value }}%{% else %}${{ m.reward_value }}{% endif %}
                     {% if m.required_product %} · Req: {{ m.required_product.name }}{% elif m.required_category %} · Req cat: {{ m.required_category.name }}{% endif %}
                     · {{ m.get_redeem_channel_display }}
+                    {% if m.expires_at %} · Vence: {{ m.expires_at|date:"d/m/Y H:i" }}{% else %} · Permanente{% endif %}
                   </p>
                 </div>
                 <div class="flex items-center gap-1.5">

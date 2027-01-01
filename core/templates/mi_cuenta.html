@@ -160,6 +160,8 @@
             <p class="text-[11px] text-slate-600">
               {{ cp.title }} · {{ cp.get_redeem_channel_display }}
               {% if cp.required_product %} · <strong>Requiere: {{ cp.required_product.name }}</strong>{% elif cp.required_category %} · <strong>Requiere: {{ cp.required_category.name }}</strong>{% endif %}
+              {% if cp.expires_at %} · Vence: {{ cp.expires_at|date:"d/m/Y" }}{% endif %}
+              {% if cp.non_stackable %} · <em>No acumulable con ofertas</em>{% endif %}
             </p>
           </div>
         {% empty %}

@@ -1461,6 +1461,14 @@ class BusinessMission(models.Model):
     min_redeem_amount = models.PositiveIntegerField(default=0, verbose_name='Monto mínimo al canjear (CLP)')
     redeem_channel = models.CharField(max_length=15, choices=REDEEM_CHANNEL_CHOICES, default='both', verbose_name='Dónde se canjea')
     valid_days = models.PositiveSmallIntegerField(default=30, verbose_name='Vigencia del cupón (días)')
+    starts_at = models.DateTimeField(null=True, blank=True, verbose_name='Inicio de vigencia (opcional)')
+    expires_at = models.DateTimeField(null=True, blank=True, verbose_name='Expiración de la misión (opcional)')
+    max_completions_per_user = models.PositiveSmallIntegerField(
+        default=0, verbose_name='Límite por cliente (0 = repetible)'
+    )
+    non_stackable = models.BooleanField(
+        default=False, verbose_name='No acumulable con ofertas / promociones'
+    )
     is_active = models.BooleanField(default=True, verbose_name='Activa')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -1468,6 +1476,20 @@ class BusinessMission(models.Model):
         verbose_name = 'Misión de Fidelización'
         verbose_name_plural = 'Misiones de Fidelización'
         ordering = ['-created_at']
+
+    def is_currently_valid(self, now=None):
+        now = now or timezone.now()
+        if not self.is_active:
+            return False
+        if self.starts_at and now < self.starts_at:
+            return False
+        if self.expires_at and now >= self.expires_at:
+            return False
+        return True
+
+    @property
+    def is_expired(self):
+        return bool(self.expires_at and timezone.now() >= self.expires_at)
 
     def __str__(self):
         return f"{self.business.name} · {self.title}"
@@ -1511,6 +1533,7 @@ class CustomerCoupon(models.Model):
     )
     min_redeem_amount = models.PositiveIntegerField(default=0)
     redeem_channel = models.CharField(max_length=15, choices=BusinessMission.REDEEM_CHANNEL_CHOICES, default='both')
+    non_stackable = models.BooleanField(default=False, verbose_name='No acumulable con ofertas / promociones')
     expires_at = models.DateTimeField(null=True, blank=True)
     is_used = models.BooleanField(default=False)
     used_at = models.DateTimeField(null=True, blank=True)
