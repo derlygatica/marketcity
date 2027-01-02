@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reporte · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Reporte · {{ business.name }} · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen p-4 sm:p-8">
@@ -12,12 +12,12 @@
     <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
       <div class="flex items-start gap-3">
         {% if platform_settings and platform_settings.logo_url %}
-          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'MarketCity' }}"
                class="h-10 w-auto object-contain rounded-lg border border-slate-200 bg-slate-50 p-1 shrink-0">
         {% endif %}
         <div>
           <span class="text-[11px] font-black uppercase tracking-wider text-sky-700">
-            {{ platform_settings.site_name|default:'Market City App' }} ·
+            {{ platform_settings.site_name|default:'MarketCity' }} ·
             {% if report.report_type == 'turno_local' %}Reporte de Turno del Local
             {% elif report.report_type == 'productos' %}Reporte Global de Ventas y Productos
             {% elif report.report_type == 'por_persona' %}Reporte por Personal

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Consola SuperAdmin · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Consola SuperAdmin · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <style>[x-cloak] { display: none !important; }</style>
@@ -15,13 +15,13 @@
     <div class="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
         {% if platform_settings and platform_settings.logo_url %}
-          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'MarketCity' }}"
                class="h-8 w-auto object-contain rounded bg-white/95 p-0.5 shrink-0">
         {% else %}
           <span class="w-3 h-3 rounded-full bg-cyan-400 shrink-0"></span>
         {% endif %}
         <span class="font-extrabold text-sm sm:text-base tracking-tight truncate">
-          {{ platform_settings.site_name|default:'Market City App' }} · SuperAdmin
+          {{ platform_settings.site_name|default:'MarketCity' }} · SuperAdmin
         </span>
       </div>
     </div>
@@ -63,6 +63,14 @@
       <button type="button" @click="setTab('supervision')"
               :class="section === 'supervision' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
               class="shrink-0 px-3 py-2 rounded-xl transition">Pedidos y Promos</button>
+      <button type="button" @click="setTab('pantallas')"
+              :class="section === 'pantallas' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+              class="shrink-0 px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5">
+        <span>Pantallas TV</span>
+        {% if screen_kpis.pending_quotas %}
+          <span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">{{ screen_kpis.pending_quotas }}</span>
+        {% endif %}
+      </button>
     </nav>
 
     <!-- ===================================================================== -->
@@ -954,7 +962,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block font-bold text-slate-700 mb-1">Nombre de la Plataforma</label>
-              <input type="text" name="site_name" value="{{ platform_settings.site_name|default:'Market City App' }}" required
+              <input type="text" name="site_name" value="{{ platform_settings.site_name|default:'MarketCity' }}" required
                      class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold">
             </div>
             <div>
@@ -1033,7 +1041,7 @@
 
           <div>
             <label class="block font-bold text-slate-700 mb-1">Texto de Copyright</label>
-            <input type="text" name="copyright_text" value="{{ platform_settings.copyright_text|default:'© 2026 Market City App · Todos los derechos reservados.' }}"
+            <input type="text" name="copyright_text" value="{% if platform_settings.copyright_text %}{{ platform_settings.copyright_text }}{% else %}© 2026 {{ platform_settings.site_name|default:'MarketCity' }} · Todos los derechos reservados.{% endif %}"
                    class="w-full px-3 py-2 rounded-xl border border-slate-300">
           </div>
 
@@ -1262,6 +1270,119 @@
     <!-- SECCIÓN 5: PUBLICIDAD SEGMENTADA                                      -->
     <!-- ===================================================================== -->
     <section x-show="section === 'banners'" x-cloak class="space-y-4">
+      <!-- COSTOS GLOBALES CPC / CPV Y ACCESO A AD STUDIO -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Costos de Publicidad y Control Maestro</h2>
+            <p class="text-[11px] text-slate-500">Define el valor base por clic (CPC) y por visualización (CPV), y accede a la vista de anunciantes.</p>
+          </div>
+          <a href="{% url 'ad_studio' %}" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px]">
+            Ver Ad Studio →
+          </a>
+        </div>
+        <form method="post" action="{% url 'superadmin_ad_settings_action' %}" class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end pt-2 border-t border-slate-100">
+          {% csrf_token %}
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Costo base por clic (CPC CLP)</label>
+            <input type="number" min="1" name="default_ad_cpc_clp" value="{{ platform_settings.default_ad_cpc_clp|default:50 }}"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-1">Costo base por visualización (CPV CLP)</label>
+            <input type="number" min="0" name="default_ad_cpv_clp" value="{{ platform_settings.default_ad_cpv_clp|default:0 }}"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold">
+          </div>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold">
+            Guardar Costos
+          </button>
+        </form>
+      </div>
+
+      <!-- FORMATOS DE ANUNCIO (HABILITAR / DESHABILITAR / CREAR NUEVO) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3 text-xs" x-data="{ openNewFmt: false }">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Formatos de Anuncio ({{ ad_formats|length }})</h2>
+          <button type="button" @click="openNewFmt = !openNewFmt" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold">
+            + Nuevo Formato
+          </button>
+        </div>
+        <form x-show="openNewFmt" x-cloak method="post" action="{% url 'superadmin_ad_format_action' 0 %}" class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-2">
+          {% csrf_token %}
+          <input type="text" name="name" required placeholder="Nombre (ej: Banner Hero)" class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="text" name="code" placeholder="Código (ej: hero_banner)" class="px-3 py-2 rounded-xl border border-slate-300">
+          <select name="aspect_ratio" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+            <option value="1:1">Cuadrado (1:1)</option>
+            <option value="4:3">Horizontal (4:3)</option>
+            <option value="16:9">Panorámico (16:9)</option>
+            <option value="text">Solo Texto / Botón</option>
+          </select>
+          <input type="text" name="description" placeholder="Descripción breve" class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="number" name="recommended_width" value="800" min="0" placeholder="Ancho px" class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="number" name="recommended_height" value="600" min="0" placeholder="Alto px" class="px-3 py-2 rounded-xl border border-slate-300">
+          <input type="number" name="cpc_clp" min="1" placeholder="CPC propio (opcional)" class="px-3 py-2 rounded-xl border border-slate-300">
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-extrabold">Crear Formato</button>
+        </form>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {% for fmt in ad_formats %}
+            <div x-data="{ editFmt: false }"
+                 class="p-3 rounded-xl border {% if fmt.is_active %}border-slate-200 bg-slate-50{% else %}border-rose-200 bg-rose-50/50 opacity-85{% endif %} space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <p class="font-black text-slate-900 truncate">{{ fmt.name }} <span class="font-mono text-[10px] text-slate-500">({{ fmt.code }})</span></p>
+                  <p class="text-[11px] text-slate-500">{{ fmt.aspect_ratio }} · {{ fmt.recommended_width }}×{{ fmt.recommended_height }} px · CPC: <strong>${{ fmt.cpc_clp|default:platform_settings.default_ad_cpc_clp }}</strong> · CPV: <strong>${{ fmt.cpv_clp|default:platform_settings.default_ad_cpv_clp }}</strong></p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" @click="editFmt = !editFmt"
+                          class="h-7 w-14 inline-flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-[11px]">
+                    <span x-text="editFmt ? 'Cerrar' : 'Editar'"></span>
+                  </button>
+                  <form method="post" action="{% url 'superadmin_ad_format_action' fmt.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="toggle">
+                    <button type="submit" class="h-7 w-24 inline-flex items-center justify-center rounded-lg border font-bold text-[11px] {% if fmt.is_active %}bg-emerald-100 text-emerald-800 border-emerald-200{% else %}bg-slate-200 text-slate-700 border-slate-300{% endif %}">
+                      {% if fmt.is_active %}Habilitado{% else %}Deshabilitado{% endif %}
+                    </button>
+                  </form>
+                </div>
+              </div>
+
+              <form x-show="editFmt" x-cloak method="post" action="{% url 'superadmin_ad_format_action' fmt.id %}"
+                    class="pt-2.5 border-t border-slate-200 space-y-2 bg-white rounded-xl p-2.5">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="update">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Nombre visible</label>
+                    <input type="text" name="name" value="{{ fmt.name }}" required class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Descripción</label>
+                    <input type="text" name="description" value="{{ fmt.description }}" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end">
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Precio Clic (CPC CLP)</label>
+                    <input type="number" name="cpc_clp" min="1" value="{{ fmt.cpc_clp|default:'' }}" placeholder="Base (${{ platform_settings.default_ad_cpc_clp }})"
+                           class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold">
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Precio Vista (CPV CLP)</label>
+                    <input type="number" name="cpv_clp" min="0" value="{{ fmt.cpv_clp|default:'' }}" placeholder="Base (${{ platform_settings.default_ad_cpv_clp }})"
+                           class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold">
+                  </div>
+                  <button type="submit" class="col-span-2 sm:col-span-1 py-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs">
+                    Guardar
+                  </button>
+                </div>
+                <p class="text-[10px] text-slate-400">Deja el precio vacío si quieres que use la tarifa base global.</p>
+              </form>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
       {% if pending_ad_recharges %}
       <div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 shadow-sm space-y-2.5 text-xs">
         <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-900">
@@ -1295,35 +1416,128 @@
       {% endif %}
 
       {% if pending_ad_banners %}
-      <div class="bg-sky-50 border border-sky-300 rounded-2xl p-4 shadow-sm space-y-2.5 text-xs">
+      <div class="bg-sky-50 border border-sky-300 rounded-2xl p-4 shadow-sm space-y-3 text-xs">
         <h2 class="text-xs font-extrabold uppercase tracking-wider text-sky-900">
           Anuncios de Usuarios Pendientes de Revisión ({{ pending_ad_banners|length }})
         </h2>
-        <div class="space-y-2">
+        <div class="space-y-3">
           {% for pad in pending_ad_banners %}
-            <div class="bg-white border border-sky-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
-              <div class="flex items-center gap-3 min-w-0">
-                {% if pad.image %}
-                  <img src="{{ pad.image.url }}" alt="{{ pad.title }}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0">
-                {% endif %}
-                <div class="min-w-0">
-                  <p class="font-black text-slate-900 truncate">{{ pad.title }} <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px]">{{ pad.get_slot_display }}</span></p>
-                  <p class="text-[11px] text-slate-500 truncate">@{{ pad.owner.username|default:'admin' }} · Alcance: {{ pad.get_reach_scope_display }} · Presupuesto: <strong>${{ pad.budget_clp }} CLP</strong> (${{ pad.cpc_clp }}/clic)</p>
-                  <a href="{{ pad.target_url }}" target="_blank" rel="noopener" class="text-[11px] text-sky-600 hover:underline truncate block">{{ pad.target_url }} ↗</a>
+            <div class="bg-white border border-sky-200 rounded-2xl p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
+                 x-data="{ previewMode: 'mobile' }">
+              <!-- COLUMNA IZQUIERDA: VISTA PREVIA VISUAL DEL ANUNCIO -->
+              <div class="lg:col-span-6 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Vista Previa Pública</span>
+                  <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-[10px] font-bold">
+                    <button type="button" @click="previewMode = 'mobile'"
+                            :class="previewMode === 'mobile' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'"
+                            class="px-2 py-0.5 rounded-md transition">Móvil</button>
+                    <button type="button" @click="previewMode = 'desktop'"
+                            :class="previewMode === 'desktop' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'"
+                            class="px-2 py-0.5 rounded-md transition">Desktop</button>
+                  </div>
                 </div>
+
+                <div :class="previewMode === 'mobile' ? 'max-w-[340px]' : 'w-full'" class="transition-all">
+                  {% if pad.slot == 'feed_card' or pad.ad_format and pad.ad_format.aspect_ratio == '4:3' or pad.ad_format and pad.ad_format.aspect_ratio == '16:9' %}
+                    <div class="h-48 relative overflow-hidden rounded-2xl border border-slate-300 bg-slate-900 text-white shadow-sm flex flex-col justify-between p-3">
+                      {% if pad.image %}
+                        <img src="{{ pad.image.url }}" alt="{{ pad.title }}" class="absolute inset-0 w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent"></div>
+                      {% endif %}
+                      <div class="relative z-10 flex items-center justify-between gap-2">
+                        <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase">★ Patrocinado</span>
+                        <span class="px-2 py-0.5 rounded-full bg-slate-950/70 text-cyan-300 text-[9px] font-bold">{{ pad.ad_format.name|default:pad.get_slot_display }}</span>
+                      </div>
+                      <div class="relative z-10 rounded-xl bg-slate-950/65 backdrop-blur-xs border border-white/15 p-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="font-black text-xs text-white truncate">{{ pad.title }}</p>
+                          {% if pad.subtitle %}<p class="text-[10px] text-slate-200 truncate">{{ pad.subtitle }}</p>{% endif %}
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-cyan-400 text-slate-950 font-black text-[10px] shrink-0">{{ pad.cta_text }} ↗</span>
+                      </div>
+                    </div>
+                  {% elif pad.slot == 'dual_fixed' or pad.ad_format and pad.ad_format.aspect_ratio == 'text' %}
+                    <div class="rounded-2xl bg-slate-950 p-2 border border-slate-800">
+                      <div class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-white">
+                        <div class="min-w-0">
+                          <span class="text-[9px] font-extrabold uppercase text-cyan-400 block">Espacio Patrocinado</span>
+                          <p class="text-xs font-extrabold truncate">{{ pad.title }}</p>
+                        </div>
+                        <span class="text-[11px] font-extrabold text-cyan-300 shrink-0">{{ pad.cta_text }} ↗</span>
+                      </div>
+                    </div>
+                  {% else %}
+                    <div class="bg-slate-900 border border-slate-700 rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3 text-white shadow-sm">
+                      <div class="flex items-center gap-3 min-w-0 flex-1">
+                        {% if pad.image %}
+                          <img src="{{ pad.image.url }}" alt="{{ pad.title }}" class="w-14 h-14 rounded-xl object-cover border border-slate-700 shrink-0 bg-slate-800">
+                        {% else %}
+                          <div class="w-14 h-14 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center shrink-0">★</div>
+                        {% endif %}
+                        <div class="min-w-0 flex-1">
+                          <span class="text-[9px] font-extrabold uppercase text-amber-300 block">Patrocinado</span>
+                          <p class="text-xs font-extrabold text-white truncate">{{ pad.title }}</p>
+                          {% if pad.subtitle %}<p class="text-[11px] text-slate-300 truncate">{{ pad.subtitle }}</p>{% endif %}
+                        </div>
+                      </div>
+                      <span class="px-3 py-1.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-[11px] shrink-0">{{ pad.cta_text }} ↗</span>
+                    </div>
+                  {% endif %}
+                </div>
+
+                {% if pad.image %}
+                  <a href="{{ pad.image.url }}" target="_blank" rel="noopener"
+                     class="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:underline">
+                    Inspeccionar imagen original ↗
+                  </a>
+                {% endif %}
               </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <form method="post" action="{% url 'superadmin_ad_review_action' pad.id %}">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="approve">
-                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">Aprobar y Publicar</button>
-                </form>
-                <form method="post" action="{% url 'superadmin_ad_review_action' pad.id %}" class="flex items-center gap-1">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="reject">
-                  <input type="text" name="rejection_reason" placeholder="Motivo (opcional)" class="px-2 py-1 rounded-lg border border-slate-300 text-[11px] w-32">
-                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-extrabold">Rechazar</button>
-                </form>
+
+              <!-- COLUMNA DERECHA: FICHA TÉCNICA Y ACCIONES DE REVISIÓN -->
+              <div class="lg:col-span-6 space-y-2.5">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 font-black text-[10px]">{{ pad.ad_format.name|default:pad.get_slot_display }}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px]">@{{ pad.owner.username|default:'admin' }}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black text-[10px]">${{ pad.budget_clp }} CLP ({{ pad.cpc_clp }}/clic)</span>
+                  </div>
+                  <p class="text-[11px] text-slate-600">
+                    <strong>Alcance:</strong> {{ pad.get_reach_scope_display }}
+                    {% if pad.reach_scope == 'km' %} ({{ pad.reach_radius_km }} km){% elif pad.target_commune %} ({{ pad.target_commune }}){% elif pad.target_region %} ({{ pad.target_region }}){% endif %}
+                  </p>
+                  {% if pad.keywords %}
+                    <p class="text-[11px] text-slate-600"><strong>Palabras clave:</strong> {{ pad.keywords }}</p>
+                  {% endif %}
+                  {% if pad.excluded_categories.all %}
+                    <p class="text-[11px] text-slate-600">
+                      <strong>No mostrar en rubro (anti-competencia):</strong>
+                      {% for ec in pad.excluded_categories.all %}{{ ec.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                    </p>
+                  {% endif %}
+                  <a href="{{ pad.target_url }}" target="_blank" rel="noopener" class="text-[11px] text-sky-600 font-bold hover:underline truncate block">
+                    Destino: {{ pad.target_url }} ↗
+                  </a>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                  <form method="post" action="{% url 'superadmin_ad_review_action' pad.id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="approve">
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">
+                      ✓ Aprobar y Publicar
+                    </button>
+                  </form>
+                  <form method="post" action="{% url 'superadmin_ad_review_action' pad.id %}" class="flex flex-wrap items-center gap-1.5 flex-1">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reject">
+                    <input type="text" name="rejection_reason" placeholder="Motivo de rechazo (opcional)"
+                           class="flex-1 min-w-[140px] px-2.5 py-2 rounded-xl border border-slate-300 text-[11px]">
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold shrink-0">
+                      ✕ Rechazar y Reembolsar
+                    </button>
+                  </form>
+                </div>
               </div>
             </div>
           {% endfor %}
@@ -1331,60 +1545,226 @@
       </div>
       {% endif %}
 
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewAd: false }">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Banners Publicitarios ({{ banners|length }})</h2>
-          <button type="button" @click="openNewAd = !openNewAd" class="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold">+ Nuevo Banner</button>
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3" x-data="{ openNewAd: false, newAdPreview: '' }">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Banners Publicitarios y Anuncios Oficiales ({{ banners|length }})</h2>
+            <p class="text-[11px] text-slate-500">Publica anuncios propios de {{ platform_settings.site_name|default:'MarketCity' }} (planes, registro, promociones internas) sin pasar por Ad Studio.</p>
+          </div>
+          <button type="button" @click="openNewAd = !openNewAd" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shrink-0">+ Nuevo Anuncio Oficial</button>
         </div>
 
         <form x-show="openNewAd" x-cloak method="post" action="{% url 'superadmin_banner_action' 0 %}" enctype="multipart/form-data" class="pt-3 border-t border-slate-100 space-y-2.5 text-xs">
           {% csrf_token %}
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input type="text" name="title" required placeholder="Título del anuncio" class="px-3 py-2 rounded-xl border border-slate-300">
-            <input type="url" name="target_url" required placeholder="URL de destino (https://...)" class="px-3 py-2 rounded-xl border border-slate-300">
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <input type="text" name="title" required placeholder="Título (ej: ¡Hazte Premium en MarketCity!)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300">
+            <input type="url" name="target_url" required placeholder="URL destino (https://...)" class="px-3 py-2 rounded-xl border border-slate-300">
             <select name="slot" class="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
-              {% for sl_val, sl_lbl in banner_slots %}
-                <option value="{{ sl_val }}">{{ sl_lbl }}</option>
+              {% for fmt in ad_formats %}
+                <option value="{{ fmt.code }}">{{ fmt.name }} ({{ fmt.aspect_ratio }})</option>
               {% endfor %}
+              <option value="any">General / Cualquier espacio</option>
             </select>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
-            <input type="text" name="subtitle" placeholder="Subtítulo breve" class="px-3 py-2 rounded-xl border border-slate-300">
-            <input type="text" name="target_commune" placeholder="Comuna objetivo (opcional)" class="px-3 py-2 rounded-xl border border-slate-300">
+            <input type="text" name="subtitle" placeholder="Subtítulo / Bajada breve" class="px-3 py-2 rounded-xl border border-slate-300">
+            <input type="text" name="cta_text" value="Conocer más" placeholder="Texto botón (ej: Regístrate)" class="px-3 py-2 rounded-xl border border-slate-300">
+            <input type="text" name="target_commune" placeholder="Comuna objetivo (vacío = todas)" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="datetime-local" name="valid_until" class="px-3 py-2 rounded-xl border border-slate-300">
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+            <input type="text" name="keywords" placeholder="Palabras clave (opcional)" class="px-3 py-2 rounded-xl border border-slate-300">
             <input type="file" name="image" accept="image/*"
-                   class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+                   @change="if ($event.target.files && $event.target.files[0]) { newAdPreview = URL.createObjectURL($event.target.files[0]); }"
+                   class="sm:col-span-2 w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
           </div>
-          <div class="flex flex-wrap gap-4 font-bold text-slate-700">
-            <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="is_dual_split"> Dual 50%</label>
-            <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="is_national"> Nacional</label>
+          <div x-show="newAdPreview" x-cloak class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-900 text-white">
+            <img :src="newAdPreview" alt="Vista previa" class="w-14 h-14 rounded-xl object-cover border border-slate-700 shrink-0">
+            <span class="text-[11px] text-slate-300">Vista previa de la imagen seleccionada para el anuncio oficial.</span>
           </div>
-          <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 text-white font-extrabold">Publicar Banner</button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-4 font-bold text-slate-700">
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="is_national" checked> Alcance Nacional (toda la plataforma)</label>
+              <label class="inline-flex items-center gap-1.5"><input type="checkbox" name="is_dual_split"> Dual 50%</label>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold">Publicar Anuncio Oficial</button>
+          </div>
         </form>
       </div>
 
       <div class="space-y-2">
         {% for b in banners %}
-          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3 text-xs"
-               x-data="{ active: {% if b.is_active %}true{% else %}false{% endif %}, deleted: false }" x-show="!deleted">
-            <div>
-              <p class="font-bold text-slate-900">
-                {{ b.title }}
-                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">{{ b.get_slot_display }}</span>
-                {% if b.is_dual_split %}<span class="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 text-[10px]">Dual 50%</span>{% endif %}
-                <span class="text-slate-400">({{ b.target_commune|default:"Todas las comunas" }})</span>
-              </p>
-              <p class="text-slate-500">Vigente hasta: {{ b.valid_until|date:"d/m/Y H:i" }}</p>
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+               x-data="{ active: {% if b.is_active %}true{% else %}false{% endif %}, deleted: false, openDetail: false }" x-show="!deleted">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              {% if b.image %}
+                <img src="{{ b.image.url }}" alt="{{ b.title }}" class="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-100">
+              {% else %}
+                <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-400 font-black flex items-center justify-center shrink-0">AD</div>
+              {% endif %}
+              <div class="min-w-0">
+                <p class="font-bold text-slate-900">
+                  {{ b.title }}
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">{{ b.ad_format.name|default:b.get_slot_display }}</span>
+                  {% if b.is_dual_split %}<span class="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 text-[10px]">Dual 50%</span>{% endif %}
+                  <span class="px-2 py-0.5 rounded text-[10px] {% if b.approval_status == 'approved' %}bg-emerald-100 text-emerald-800{% elif b.approval_status == 'pending_review' %}bg-amber-100 text-amber-900{% else %}bg-rose-100 text-rose-800{% endif %}">{{ b.get_approval_status_display }}</span>
+                  <span class="text-slate-400">({{ b.target_commune|default:"Todas las comunas" }})</span>
+                </p>
+                <p class="text-slate-500">
+                  {% if b.owner %}@{{ b.owner.username }} · {% endif %}
+                  Vistas: <strong>{{ b.views_count }}</strong> · Clics: <strong>{{ b.clicks_count }}</strong>
+                  {% if b.is_cpc_enabled %} · Presupuesto: ${{ b.spent_clp }}/${{ b.budget_clp }} (${{ b.cpc_clp }}/clic){% endif %}
+                  · Vigente hasta: {{ b.valid_until|date:"d/m/Y H:i" }}
+                </p>
+              </div>
             </div>
-            <div class="flex gap-1.5">
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" @click="openDetail = true"
+                      class="h-8 w-14 inline-flex items-center justify-center rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-extrabold">
+                Ver
+              </button>
               <button type="button"
                       @click="asyncPost('{% url 'superadmin_banner_action' b.id %}', { action: 'toggle' }, (d) => { active = d.is_active; })"
                       :class="active ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'"
-                      class="px-2.5 py-1 rounded-lg border font-bold"
+                      class="h-8 w-20 inline-flex items-center justify-center rounded-lg border font-bold"
                       x-text="active ? 'Activo' : 'Pausado'"></button>
               <button type="button"
                       @click="if (confirm('¿Eliminar este anuncio?')) asyncPost('{% url 'superadmin_banner_action' b.id %}', { action: 'delete' }, () => { deleted = true; })"
-                      class="px-2 py-1 text-rose-600 font-bold">✕</button>
+                      class="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">✕</button>
+            </div>
+
+            <!-- MODAL DE INSPECCIÓN COMPLETA Y EDICIÓN DEL ANUNCIO -->
+            <div x-show="openDetail" x-cloak @keydown.escape.window="openDetail = false"
+                 class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+              <div @click.outside="openDetail = false" x-data="{ editMode: false }"
+                   class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 text-xs">
+                <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <h3 class="text-sm font-black text-slate-900">{{ b.title }}</h3>
+                    <p class="text-[11px] text-slate-500">
+                      {{ b.ad_format.name|default:b.get_slot_display }} · {{ b.get_approval_status_display }}
+                      {% if b.owner %} · Anunciante: <strong>@{{ b.owner.username }}</strong>{% endif %}
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" @click="editMode = !editMode"
+                            class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold text-[11px]">
+                      <span x-text="editMode ? 'Ver Resumen' : '✎ Editar campos'"></span>
+                    </button>
+                    <button type="button" @click="openDetail = false"
+                            class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-black flex items-center justify-center">✕</button>
+                  </div>
+                </div>
+
+                {% if b.image %}
+                  <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden p-2 text-center space-y-2">
+                    <img src="{{ b.image.url }}" alt="{{ b.title }}" class="max-h-72 w-full object-contain rounded-xl mx-auto">
+                    <a href="{{ b.image.url }}" target="_blank" rel="noopener" class="inline-block text-[11px] font-bold text-cyan-300 hover:underline">
+                      Abrir imagen original en nueva pestaña ↗
+                    </a>
+                  </div>
+                {% else %}
+                  <div class="rounded-2xl bg-slate-100 border border-slate-200 p-4 text-center text-slate-500 font-semibold">
+                    Este anuncio no tiene imagen adjunta (formato texto / banner).
+                  </div>
+                {% endif %}
+
+                <div x-show="!editMode" class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+                  <div class="space-y-1">
+                    <p><strong>Título:</strong> {{ b.title }}</p>
+                    <p><strong>Bajada / Texto:</strong> {{ b.subtitle|default:"Sin bajada" }}</p>
+                    <p><strong>Botón CTA:</strong> {{ b.cta_text }} ({{ b.get_cta_type_display }})</p>
+                    <p class="truncate"><strong>Destino:</strong> <a href="{{ b.target_url }}" target="_blank" rel="noopener" class="text-sky-600 hover:underline">{{ b.target_url }} ↗</a></p>
+                  </div>
+                  <div class="space-y-1">
+                    <p><strong>Alcance:</strong> {{ b.get_reach_scope_display }}{% if b.reach_scope == 'km' %} ({{ b.reach_radius_km }} km){% elif b.target_commune %} ({{ b.target_commune }}){% elif b.target_region %} ({{ b.target_region }}){% endif %}</p>
+                    <p><strong>Palabras clave:</strong> {{ b.keywords|default:"Ninguna" }}</p>
+                    <p><strong>Rubros excluidos:</strong> {% for ec in b.excluded_categories.all %}{{ ec.name }}{% if not forloop.last %}, {% endif %}{% empty %}Ninguno{% endfor %}</p>
+                    <p><strong>Métricas:</strong> {{ b.views_count }} vistas · {{ b.clicks_count }} clics{% if b.is_cpc_enabled %} · ${{ b.spent_clp }}/${{ b.budget_clp }} CLP{% endif %}</p>
+                  </div>
+                </div>
+
+                <!-- FORMULARIO DE EDICIÓN DE CAMPOS -->
+                <form x-show="editMode" x-cloak method="post" action="{% url 'superadmin_banner_action' b.id %}" enctype="multipart/form-data"
+                      class="bg-amber-50/50 border border-amber-200 rounded-2xl p-3.5 space-y-2.5">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="edit">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">Título</label>
+                      <input type="text" name="title" value="{{ b.title }}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">Texto del botón (CTA)</label>
+                      <input type="text" name="cta_text" value="{{ b.cta_text }}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block font-bold text-slate-700 mb-1">Bajada / Texto corto</label>
+                    <input type="text" name="subtitle" value="{{ b.subtitle }}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">URL de destino</label>
+                      <input type="url" name="target_url" value="{{ b.target_url }}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">Palabras clave</label>
+                      <input type="text" name="keywords" value="{{ b.keywords }}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">Comuna</label>
+                      <input type="text" name="target_commune" value="{{ b.target_commune }}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">Región</label>
+                      <input type="text" name="target_region" value="{{ b.target_region }}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">CPC (CLP)</label>
+                      <input type="number" min="1" name="cpc_clp" value="{{ b.cpc_clp }}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">CPV (CLP)</label>
+                      <input type="number" min="0" name="cpv_clp" value="{{ b.cpv_clp }}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                    <div>
+                      <label class="block font-bold text-slate-700 mb-1">Reemplazar imagen (opcional)</label>
+                      <input type="file" name="image" accept="image/*" class="w-full text-[11px] bg-white border border-slate-300 rounded-xl p-1">
+                    </div>
+                    <div class="flex flex-wrap gap-3 pt-4 font-bold text-slate-700">
+                      <label class="inline-flex items-center gap-1"><input type="checkbox" name="is_national" {% if b.is_national %}checked{% endif %}> Nacional</label>
+                      <label class="inline-flex items-center gap-1"><input type="checkbox" name="is_dual_split" {% if b.is_dual_split %}checked{% endif %}> Dual 50%</label>
+                    </div>
+                  </div>
+                  <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black">
+                    Guardar Cambios del Anuncio
+                  </button>
+                </form>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <div class="flex flex-wrap items-center gap-2">
+                    {% if b.approval_status != 'approved' %}
+                      <form method="post" action="{% url 'superadmin_ad_review_action' b.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="approve">
+                        <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">✓ Aprobar y Publicar</button>
+                      </form>
+                    {% endif %}
+                    <form method="post" action="{% url 'superadmin_ad_review_action' b.id %}" class="flex items-center gap-1.5">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="reject">
+                      <input type="text" name="rejection_reason" placeholder="Motivo de rechazo..." class="px-2.5 py-2 rounded-xl border border-slate-300 text-[11px] w-40">
+                      <button type="submit" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold">✕ Rechazar</button>
+                    </form>
+                  </div>
+                  <button type="button" @click="openDetail = false" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold">Cerrar</button>
+                </div>
+              </div>
             </div>
           </div>
         {% endfor %}
@@ -1394,6 +1774,231 @@
     <!-- ===================================================================== -->
     <!-- SECCIÓN 6: SUPERVISIÓN DE PEDIDOS Y PROMOCIONES                       -->
     <!-- ===================================================================== -->
+    <!-- ===================================================================== -->
+    <!-- SECCIÓN 7: PANTALLAS DIGITALES TV (KPIs, GRÁFICA, PLANES Y MANTENEDOR)-->
+    <!-- ===================================================================== -->
+    <section x-show="section === 'pantallas'" x-cloak class="space-y-4 text-xs">
+      <!-- KPIs y Gráfica en Tiempo Real -->
+      <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+        <div class="bg-white border border-slate-200 rounded-2xl p-3 shadow-sm">
+          <p class="text-[10px] font-extrabold uppercase text-slate-400">Total Pantallas</p>
+          <p class="text-xl font-black text-slate-900 mt-0.5">{{ screen_kpis.total }}</p>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 shadow-sm">
+          <p class="text-[10px] font-extrabold uppercase text-emerald-700">Encendidas / Online</p>
+          <p class="text-xl font-black text-emerald-900 mt-0.5">{{ screen_kpis.online }}</p>
+        </div>
+        <div class="bg-sky-50 border border-sky-200 rounded-2xl p-3 shadow-sm">
+          <p class="text-[10px] font-extrabold uppercase text-sky-700">Actualizadas</p>
+          <p class="text-xl font-black text-sky-900 mt-0.5">{{ screen_kpis.updated }}</p>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 shadow-sm">
+          <p class="text-[10px] font-extrabold uppercase text-amber-800">Por Actualizar</p>
+          <p class="text-xl font-black text-amber-950 mt-0.5">{{ screen_kpis.outdated }}</p>
+        </div>
+        <div class="bg-rose-50 border border-rose-200 rounded-2xl p-3 shadow-sm">
+          <p class="text-[10px] font-extrabold uppercase text-rose-700">Desconectadas</p>
+          <p class="text-xl font-black text-rose-900 mt-0.5">{{ screen_kpis.offline }}</p>
+        </div>
+        <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-3 shadow-sm">
+          <p class="text-[10px] font-extrabold uppercase text-indigo-700">Sin Vincular</p>
+          <p class="text-xl font-black text-indigo-900 mt-0.5">{{ screen_kpis.unbound }}</p>
+        </div>
+      </div>
+
+      <!-- Gráfica Visual de Estado y Distribución por Rubro -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h3 class="font-extrabold uppercase tracking-wider text-slate-600">Estado Operativo del Parque de Pantallas</h3>
+          {% widthratio screen_kpis.online screen_kpis.total|default:1 100 as pct_online %}
+          {% widthratio screen_kpis.updated screen_kpis.total|default:1 100 as pct_updated %}
+          {% widthratio screen_kpis.offline screen_kpis.total|default:1 100 as pct_offline %}
+          <div class="space-y-2">
+            <div>
+              <div class="flex justify-between font-bold mb-1"><span>Encendidas / Sincronizadas (&lt;24h)</span><span>{{ screen_kpis.online }} / {{ screen_kpis.total }}</span></div>
+              <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500" style="width: {{ pct_online|default:0 }}%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between font-bold mb-1"><span>En Última Versión</span><span>{{ screen_kpis.updated }} / {{ screen_kpis.total }}</span></div>
+              <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-sky-500" style="width: {{ pct_updated|default:0 }}%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between font-bold mb-1"><span>Desconectadas</span><span>{{ screen_kpis.offline }} / {{ screen_kpis.total }}</span></div>
+              <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-rose-500" style="width: {{ pct_offline|default:0 }}%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h3 class="font-extrabold uppercase tracking-wider text-slate-600">Pantallas por Rubro</h3>
+          <div class="space-y-2">
+            {% for row in screen_cat_chart %}
+              <div>
+                <div class="flex justify-between font-bold mb-1"><span>{{ row.name }}</span><span>{{ row.count }} ({{ row.pct }}%)</span></div>
+                <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-indigo-500" style="width: {{ row.pct }}%"></div></div>
+              </div>
+            {% empty %}
+              <p class="text-slate-400 py-4 text-center">Sin pantallas registradas aún.</p>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Creador y Mantenedor de Planes para Pantallas -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <h3 class="font-extrabold uppercase tracking-wider text-slate-600">Creador de Planes de Pantallas Digitales</h3>
+        <form method="post" action="{% url 'superadmin_screen_plan_save' %}" class="grid grid-cols-1 sm:grid-cols-6 gap-2 items-center">
+          {% csrf_token %}
+          <input type="text" name="name" required placeholder="Nombre Plan (ej: Plan Multi-TV)" class="px-2.5 py-2 rounded-xl border border-slate-300">
+          <input type="text" name="code" required placeholder="Código (ej: multi_tv)" class="px-2.5 py-2 rounded-xl border border-slate-300">
+          <input type="number" name="free_screens_included" value="1" min="0" title="Pantallas incluidas" placeholder="Pantallas base" class="px-2.5 py-2 rounded-xl border border-slate-300">
+          <input type="number" name="extra_screen_price_clp" value="9990" min="0" title="Precio pantalla adicional CLP" placeholder="Precio extra CLP" class="px-2.5 py-2 rounded-xl border border-slate-300">
+          <div class="flex items-center gap-3 px-1">
+            <label class="inline-flex items-center gap-1 font-bold"><input type="checkbox" name="allow_video" checked> Video</label>
+            <label class="inline-flex items-center gap-1 font-bold"><input type="checkbox" name="is_active" checked> Activo</label>
+          </div>
+          <button type="submit" class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold">+ Crear Plan</button>
+        </form>
+
+        {% if screen_plans %}
+          <div class="divide-y divide-slate-100">
+            {% for sp in screen_plans %}
+              <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="font-black text-slate-900">{{ sp.name }}</span>
+                  <span class="text-slate-500">({{ sp.code }} · {{ sp.free_screens_included }} base · +${{ sp.extra_screen_price_clp }}/mes · {% if sp.is_active %}Activo{% else %}Inactivo{% endif %})</span>
+                </div>
+                <form method="post" action="{% url 'superadmin_screen_plan_delete' sp.id %}" onsubmit="return confirm('¿Eliminar plan {{ sp.name|escapejs }}?');">
+                  {% csrf_token %}
+                  <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Eliminar</button>
+                </form>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Aprobaciones de Cupos y Asignación Directa -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h3 class="font-extrabold uppercase tracking-wider text-slate-600">Solicitudes de Cupos Pendientes ({{ pending_screen_quotas|length }})</h3>
+          {% for qreq in pending_screen_quotas %}
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+              <div>
+                <p class="font-black text-slate-900">{{ qreq.business.name }} (+{{ qreq.requested_extra_screens }} pantalla/s)</p>
+                {% if qreq.notes %}<p class="text-[11px] text-slate-600">{{ qreq.notes }}</p>{% endif %}
+              </div>
+              <div class="flex gap-1.5">
+                <form method="post" action="{% url 'superadmin_screen_quota_action' qreq.id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="approve">
+                  <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-extrabold">Aprobar</button>
+                </form>
+                <form method="post" action="{% url 'superadmin_screen_quota_action' qreq.id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="reject">
+                  <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white font-extrabold">Rechazar</button>
+                </form>
+              </div>
+            </div>
+          {% empty %}
+            <p class="text-slate-400">No hay solicitudes pendientes.</p>
+          {% endfor %}
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h3 class="font-extrabold uppercase tracking-wider text-slate-600">Asignar Pantalla Gratuita / Plan a Empresa</h3>
+          <form method="post" action="{% url 'superadmin_screen_admin_action' %}" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_free_screen">
+            <select name="business_id" required class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="">Seleccionar empresa...</option>
+              {% for biz in all_businesses_for_pilot %}
+                <option value="{{ biz.id }}">{{ biz.name }} ({{ biz.commune }})</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="name" value="Pantalla Gratuita 1" placeholder="Nombre pantalla" class="px-2.5 py-2 rounded-xl border border-slate-300">
+            <select name="orientation" class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="landscape">Horizontal (16:9)</option>
+              <option value="portrait">Vertical (9:16)</option>
+            </select>
+            <button type="submit" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">+ Asignar Pantalla Gratis</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Buscador, Filtros y Mantenedor Global de Pantallas -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-extrabold uppercase tracking-wider text-slate-600">Buscador y Mantenedor de Pantallas ({{ digital_screens_list|length }})</h3>
+          <form method="get" class="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="tab" value="pantallas">
+            <input type="text" name="scr_q" value="{{ scr_q }}" placeholder="Buscar empresa, pantalla, RUT o device_id..." class="px-3 py-1.5 rounded-xl border border-slate-300 min-w-[220px]">
+            <select name="scr_cat" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white">
+              <option value="">Todos los rubros</option>
+              {% for cat in categories %}
+                <option value="{{ cat.id }}" {% if scr_cat == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>
+              {% endfor %}
+            </select>
+            <select name="scr_status" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white">
+              <option value="all" {% if scr_status == 'all' %}selected{% endif %}>Todos los estados</option>
+              <option value="online" {% if scr_status == 'online' %}selected{% endif %}>Encendidas / Online</option>
+              <option value="updated" {% if scr_status == 'updated' %}selected{% endif %}>Actualizadas</option>
+              <option value="outdated" {% if scr_status == 'outdated' %}selected{% endif %}>Por actualizar</option>
+              <option value="offline" {% if scr_status == 'offline' %}selected{% endif %}>Desconectadas</option>
+              <option value="paused" {% if scr_status == 'paused' %}selected{% endif %}>Pausadas</option>
+              <option value="unbound" {% if scr_status == 'unbound' %}selected{% endif %}>Sin vincular</option>
+            </select>
+            <button type="submit" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-extrabold">Filtrar</button>
+          </form>
+        </div>
+
+        <div class="divide-y divide-slate-100">
+          {% for scr in digital_screens_list %}
+            <div class="py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5 min-w-0">
+                <p class="font-black text-slate-900">
+                  {{ scr.name }} <span class="font-normal text-slate-500">· {{ scr.business.name }} ({{ scr.business.category.name|default:"Sin rubro" }})</span>
+                </p>
+                <p class="text-[11px] text-slate-500">
+                  {% if scr.is_bound %}📺 {{ scr.bound_device_name }} ({{ scr.bound_device_id|truncatechars:14 }}){% else %}Sin TV vinculado{% endif %}
+                  · v{{ scr.content_version }} (sync v{{ scr.last_synced_version }})
+                  · {% if scr.is_online_recent %}<strong class="text-emerald-700">Online</strong>{% else %}<span class="text-slate-400">Offline</span>{% endif %}
+                  {% if scr.is_free_slot %} · <span class="text-sky-700 font-bold">Gratuita</span>{% endif %}
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <form method="post" action="{% url 'superadmin_screen_admin_action' %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="screen_id" value="{{ scr.id }}">
+                  <input type="hidden" name="action" value="toggle">
+                  <button type="submit" class="px-2.5 py-1 rounded-lg font-bold {% if scr.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                    {% if scr.is_active %}Activa{% else %}Pausada{% endif %}
+                  </button>
+                </form>
+                {% if scr.is_bound %}
+                  <form method="post" action="{% url 'superadmin_screen_admin_action' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="screen_id" value="{{ scr.id }}">
+                    <input type="hidden" name="action" value="unbind">
+                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold">Desvincular</button>
+                  </form>
+                {% endif %}
+                <form method="post" action="{% url 'superadmin_screen_admin_action' %}" onsubmit="return confirm('¿Eliminar pantalla {{ scr.name|escapejs }}?');">
+                  {% csrf_token %}
+                  <input type="hidden" name="screen_id" value="{{ scr.id }}">
+                  <input type="hidden" name="action" value="delete">
+                  <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">✕</button>
+                </form>
+              </div>
+            </div>
+          {% empty %}
+            <p class="py-6 text-center text-slate-400">No se encontraron pantallas con esos filtros.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
     <section x-show="section === 'supervision'" x-cloak class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
         <h3 class="font-extrabold uppercase text-slate-600">Últimos Pedidos Globales</h3>
@@ -1777,7 +2382,7 @@
 
     function superadminApp() {
       const urlParams = new URLSearchParams(window.location.search);
-      const validTabs = ['resumen', 'comercios', 'usuarios', 'modulos', 'mantenedores', 'banners', 'supervision'];
+      const validTabs = ['resumen', 'comercios', 'usuarios', 'modulos', 'mantenedores', 'banners', 'supervision', 'pantallas'];
       const initialTab = validTabs.includes(urlParams.get('tab')) ? urlParams.get('tab') : 'resumen';
 
       return {

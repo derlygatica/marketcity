@@ -66,7 +66,7 @@ class UserProfile(models.Model):
     ROLE_CHOICES = [
         ('comerciante', 'Locatario / Comerciante'),
         ('garzon', 'Garzón / Personal de Salón'),
-        ('admin', 'Administrador Market City App'),
+        ('admin', 'Administrador MarketCity'),
         ('cliente', 'Cliente / Vecino'),
     ]
     IDENTITY_STATUS_CHOICES = [
@@ -151,6 +151,11 @@ class BusinessCategory(models.Model):
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = slugify(self.name)
+        if self.image and hasattr(self.image, 'file') and not str(self.image.name).endswith('.webp'):
+            compressed = compress_to_webp(self.image, max_width=1000, quality=82)
+            if compressed:
+                self.image.save(compressed.name, compressed, save=False)
+
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -191,6 +196,8 @@ class MembershipPlan(models.Model):
     allow_cashier_module = models.BooleanField(default=True, verbose_name='Módulo Caja / POS de Cobro')
     allow_loyalty_module = models.BooleanField(default=True, verbose_name='Módulo Fidelización')
     allow_stories_module = models.BooleanField(default=False, verbose_name='Módulo Historias / Estados')
+    allow_digital_screens = models.BooleanField(default=True, verbose_name='Módulo Pantallas Digitales TV')
+    max_free_screens = models.PositiveSmallIntegerField(default=1, verbose_name='Pantallas gratuitas incluidas')
     hide_ads = models.BooleanField(default=False, verbose_name='Oculta Publicidad Externa')
     max_products = models.PositiveIntegerField(default=50, verbose_name='Máximo de Productos')
     is_active = models.BooleanField(default=True, verbose_name='Activo')
@@ -207,7 +214,7 @@ class MembershipPlan(models.Model):
 class BusinessApplication(models.Model):
     """
     Pre-registro de nuevos locatarios y locales adicionales
-    antes de darlos de alta definitiva en Market City App.
+    antes de darlos de alta definitiva en MarketCity.
     """
     STATUS_CHOICES = [
         ('pending_email', 'Pendiente Validación Correo'),
@@ -265,6 +272,7 @@ class BusinessApplication(models.Model):
     email_verification_code = models.CharField(max_length=12, blank=True)
     email_verification_token = models.CharField(max_length=64, blank=True)
     email_verified = models.BooleanField(default=False)
+    is_public_profile = models.BooleanField(default=True, verbose_name='Publicar perfil en Explorador público')
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending_review')
     admin_notes = models.TextField(blank=True, verbose_name='Notas / Documentos solicitados por SuperAdmin')
@@ -335,6 +343,14 @@ class Business(models.Model):
         MembershipPlan, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='businesses', verbose_name='Plan de Membresía'
     )
+    screen_plan = models.ForeignKey(
+        'ScreenPlan', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='businesses', verbose_name='Plan de Pantallas Digitales'
+    )
+    is_public_profile = models.BooleanField(
+        default=True, db_index=True,
+        verbose_name='Mostrar perfil en Explorador público'
+    )
     institutional_badge = models.CharField(
         max_length=30, choices=BADGE_CHOICES, blank=True, default='',
         verbose_name='Insignia Institucional'
@@ -390,8 +406,30 @@ class Business(models.Model):
     enable_qr_table_orders = models.BooleanField(default=True, verbose_name='Módulo QR Autoservicio en Mesa activo')
     qr_expiration_minutes = models.PositiveSmallIntegerField(default=20, verbose_name='Expiración pedidos QR (minutos)')
     enable_cashier_module = models.BooleanField(default=False, verbose_name='Módulo Caja / POS de Cobro activo')
+    allow_waiter_checkout = models.BooleanField(default=True, verbose_name='Permitir cobro directo a Garzones')
+    pos_default_tip_pct = models.PositiveSmallIntegerField(default=10, verbose_name='Propina sugerida POS (%)')
+    pos_allow_quick_sale = models.BooleanField(default=True, verbose_name='Caja POS: Permitir Venta Rápida')
+    pos_allow_void_order = models.BooleanField(default=True, verbose_name='Caja POS: Permitir Anulación a Cajeros')
+    kds_warning_minutes = models.PositiveSmallIntegerField(default=10, verbose_name='KDS: Alerta amarilla (min)')
+    kds_danger_minutes = models.PositiveSmallIntegerField(default=20, verbose_name='KDS: Alerta roja (min)')
+    kds_ready_limit = models.PositiveSmallIntegerField(default=12, verbose_name='KDS: Máximo tickets listos visibles')
+    display_refresh_seconds = models.PositiveSmallIntegerField(default=8, verbose_name='Pantalla Pedidos: Refresco (seg)')
+    display_show_customer_name = models.BooleanField(default=True, verbose_name='Pantalla Pedidos: Mostrar nombre/mesa')
+    display_sound_enabled = models.BooleanField(default=True, verbose_name='Pantalla Pedidos: Alerta sonora')
+    pos_terminal_token = models.CharField(max_length=48, blank=True, default='', verbose_name='Token Terminal Compartido POS')
+    printer_paper_width = models.CharField(
+        max_length=10,
+        choices=[('80mm', '80mm (Térmica estándar)'), ('58mm', '58mm (Compacta)')],
+        default='80mm',
+        verbose_name='Ancho de papel impresora',
+    )
+    printer_auto_print_kitchen = models.BooleanField(default=False, verbose_name='Auto-imprimir comanda en Cocina')
+    printer_auto_print_bar = models.BooleanField(default=False, verbose_name='Auto-imprimir comanda en Barra')
+    printer_header_note = models.CharField(max_length=120, blank=True, default='', verbose_name='Nota cabecera comanda')
     enable_loyalty_module = models.BooleanField(default=True, verbose_name='Módulo Fidelización (Seguidores, Misiones y Cupones) activo')
     enable_stories_module = models.BooleanField(default=False, verbose_name='Módulo Historias / Estados activo (próximamente)')
+    enable_digital_screens_module = models.BooleanField(default=False, verbose_name='Módulo Pantallas Digitales TV activo')
+    extra_screen_slots = models.PositiveSmallIntegerField(default=0, verbose_name='Cupos de pantallas adicionales asignados')
     accepts_dine_in = models.BooleanField(default=True, verbose_name='Consumo en Local / Mesa')
     accepts_pickup = models.BooleanField(default=True, verbose_name='Retiro en Local / Ventanilla')
     accepts_delivery = models.BooleanField(default=False, verbose_name='Despacho a Domicilio Propio')
@@ -598,6 +636,24 @@ class Business(models.Model):
         return self._eval_capability(None, 'allow_stories_module', False, 'mod_stories')
 
     @property
+    def can_use_digital_screens(self):
+        return self._eval_capability(None, 'allow_digital_screens', True, 'mod_digital_screens')
+
+    @property
+    def is_digital_screens_enabled(self):
+        return bool(self.enable_digital_screens_module and self.can_use_digital_screens)
+
+    @property
+    def max_allowed_screens(self):
+        if self.screen_plan and self.screen_plan.is_active:
+            base = self.screen_plan.free_screens_included
+        elif self.membership_plan:
+            base = getattr(self.membership_plan, 'max_free_screens', 1)
+        else:
+            base = 1
+        return max(0, int(base) + int(self.extra_screen_slots or 0))
+
+    @property
     def is_kitchen_enabled(self):
         return bool(self.enable_kitchen_module and self.can_use_kitchen)
 
@@ -691,6 +747,39 @@ class Business(models.Model):
         if self.is_advertiser or self.is_service_provider:
             return False
         return self.can_use_waiter_panel and self.show_waiter_panel
+
+    @property
+    def can_waiter_checkout(self):
+        """Si Caja POS está apagada el garzón siempre cobra; si está activa depende de allow_waiter_checkout."""
+        if not self.is_cashier_enabled:
+            return True
+        return bool(self.allow_waiter_checkout)
+
+    @property
+    def has_any_pos_module(self):
+        return any([
+            self.has_active_waiter_panel,
+            self.is_kitchen_enabled,
+            self.is_bar_enabled,
+            self.is_cashier_enabled,
+        ])
+
+    @property
+    def can_manage_pos_staff(self):
+        if self.is_advertiser or self.is_service_provider:
+            return False
+        return any([
+            self.can_use_waiter_panel,
+            self.can_use_kitchen,
+            self.can_use_bar,
+            self.can_use_cashier,
+        ])
+
+    def ensure_pos_terminal_token(self, force=False):
+        if force or not self.pos_terminal_token:
+            self.pos_terminal_token = uuid.uuid4().hex[:24]
+            self.save(update_fields=['pos_terminal_token'])
+        return self.pos_terminal_token
 
     def get_allowed_payment_methods(self, channel='web'):
         allowed = []
@@ -1055,6 +1144,11 @@ class Product(models.Model):
             compressed = compress_to_webp(self.image, max_width=1000, quality=82)
             if compressed:
                 self.image.save(compressed.name, compressed, save=False)
+        if self.image and hasattr(self.image, 'file') and not str(self.image.name).endswith('.webp'):
+            compressed = compress_to_webp(self.image, max_width=1000, quality=82)
+            if compressed:
+                self.image.save(compressed.name, compressed, save=False)
+
         super().save(*args, **kwargs)
 
     @property
@@ -1110,7 +1204,7 @@ class Promotion(models.Model):
         ('all', 'Todas (Local y Web)'),
         ('local_only', 'Exclusiva en Local'),
         ('web_only', 'Solo Web'),
-        ('marketcity_only', 'Exclusiva Market City App'),
+        ('marketcity_only', 'Exclusiva MarketCity'),
     ]
 
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='promotions')
@@ -1131,6 +1225,7 @@ class Promotion(models.Model):
     is_sponsored = models.BooleanField(default=False, verbose_name='Oferta Patrocinada (Pagada)')
     sponsored_until = models.DateTimeField(null=True, blank=True, verbose_name='Patrocinio válido hasta (opcional)')
     priority_weight = models.PositiveSmallIntegerField(default=0, verbose_name='Prioridad extra (mayor = más arriba)')
+    image = models.ImageField(upload_to='promotions/', blank=True, null=True, verbose_name='Imagen de la Oferta / Rescate')
 
     class Meta:
         verbose_name = 'Promoción / Lote de Rescate'
@@ -1152,6 +1247,11 @@ class Promotion(models.Model):
                 saved = self.original_price - self.promo_price
                 self.discount_pct = min(100, max(0, round_half_up_int(saved * 100, self.original_price)))
 
+        if self.image and hasattr(self.image, 'file') and not str(self.image.name).endswith('.webp'):
+            compressed = compress_to_webp(self.image, max_width=1000, quality=82)
+            if compressed:
+                self.image.save(compressed.name, compressed, save=False)
+
         super().save(*args, **kwargs)
 
     @property
@@ -1167,6 +1267,10 @@ class Promotion(models.Model):
         return True
 
     @property
+    def latest_ad(self):
+        return self.ad_banners.order_by('-id').first()
+
+    @property
     def is_currently_valid(self):
         now = timezone.now()
         if not self.is_active:
@@ -1177,6 +1281,11 @@ class Promotion(models.Model):
 
     @property
     def image_url(self):
+        if self.image:
+            try:
+                return self.image.url
+            except Exception:
+                pass
         if self.product and self.product.image:
             try:
                 return self.product.image.url
@@ -1562,6 +1671,57 @@ class CustomerCoupon(models.Model):
         return f"{self.code} · {self.user.username} ({self.business.name})"
 
 
+class AdFormat(models.Model):
+    ASPECT_CHOICES = [
+        ('1:1', 'Cuadrado (1:1)'),
+        ('4:3', 'Horizontal (4:3)'),
+        ('16:9', 'Panorámico (16:9)'),
+        ('text', 'Solo Texto / Botón'),
+    ]
+    code = models.SlugField(max_length=40, unique=True, verbose_name='Código interno')
+    name = models.CharField(max_length=100, verbose_name='Nombre del Formato')
+    description = models.CharField(max_length=200, blank=True, verbose_name='Descripción / Ubicación')
+    aspect_ratio = models.CharField(max_length=10, choices=ASPECT_CHOICES, default='1:1', verbose_name='Proporción')
+    recommended_width = models.PositiveIntegerField(default=400, verbose_name='Ancho recomendado (px)')
+    recommended_height = models.PositiveIntegerField(default=400, verbose_name='Alto recomendado (px)')
+    cpc_clp = models.PositiveIntegerField(null=True, blank=True, verbose_name='Costo por clic específico (opcional)')
+    cpv_clp = models.PositiveIntegerField(null=True, blank=True, verbose_name='Costo por vista específico (opcional)')
+    is_active = models.BooleanField(default=True, verbose_name='Habilitado')
+    order = models.PositiveSmallIntegerField(default=10, verbose_name='Orden')
+
+    class Meta:
+        verbose_name = 'Formato de Anuncio'
+        verbose_name_plural = 'Formatos de Anuncios'
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return f"{self.name} ({self.aspect_ratio})"
+
+    @classmethod
+    def ensure_defaults(cls):
+        defaults = [
+            ('directory_bottom', 'Directorio Inferior', 'Banner rotativo inferior en Explorador y Mi Cuenta', '1:1', 400, 400, 1),
+            ('flash_deals', 'Ofertas Flash / Vitrina', 'Tarjeta visual 4:3 en Ofertas Flash y Vitrina', '4:3', 800, 600, 2),
+            ('profile_bar', 'Barra en Perfil / Ficha', 'Banner en perfil público de comercios', '1:1', 400, 400, 3),
+            ('menu_banner', 'Banner en Carta Digital', 'Banner inferior dentro de cartas digitales', '1:1', 400, 400, 4),
+            ('feed_card', 'Tarjeta Destacada en Vitrina', 'Tarjeta visual amplia 4:3 en vitrina', '4:3', 800, 600, 5),
+            ('dual_fixed', 'Barra Fija Dual (50% / 50%)', 'Franja fija inferior solo texto y botón', 'text', 0, 0, 6),
+        ]
+        for code, name, desc, aspect, w, h, order in defaults:
+            cls.objects.get_or_create(
+                code=code,
+                defaults={
+                    'name': name,
+                    'description': desc,
+                    'aspect_ratio': aspect,
+                    'recommended_width': w,
+                    'recommended_height': h,
+                    'order': order,
+                    'is_active': True,
+                },
+            )
+
+
 class AdBanner(models.Model):
     SLOT_CHOICES = [
         ('any', 'General / Cualquier espacio'),
@@ -1604,6 +1764,10 @@ class AdBanner(models.Model):
         Product, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='ad_banners', verbose_name='Producto Destacado (opcional)'
     )
+    promotion = models.ForeignKey(
+        Promotion, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='ad_banners', verbose_name='Promoción / Rescate vinculado (opcional)'
+    )
     title = models.CharField(max_length=120, verbose_name='Título del Anuncio')
     subtitle = models.CharField(max_length=200, blank=True, verbose_name='Bajada / Texto corto')
     image = models.ImageField(upload_to='ads/', blank=True, null=True, verbose_name='Banner Gráfico')
@@ -1641,6 +1805,11 @@ class AdBanner(models.Model):
     budget_clp = models.PositiveIntegerField(default=0, verbose_name='Presupuesto asignado (CLP)')
     spent_clp = models.PositiveIntegerField(default=0, verbose_name='Saldo consumido (CLP)')
     cpc_clp = models.PositiveIntegerField(default=50, verbose_name='Costo por clic (CLP)')
+    cpv_clp = models.PositiveIntegerField(default=0, verbose_name='Costo por visualización (CLP)')
+    ad_format = models.ForeignKey(
+        AdFormat, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='banners', verbose_name='Formato configurado'
+    )
     max_clicks = models.PositiveIntegerField(null=True, blank=True, verbose_name='Límite de clics (opcional)')
     max_views = models.PositiveIntegerField(null=True, blank=True, verbose_name='Límite de vistas (opcional)')
     clicks_count = models.PositiveIntegerField(default=0, verbose_name='Clics registrados')
@@ -1664,6 +1833,14 @@ class AdBanner(models.Model):
     @property
     def remaining_budget_clp(self):
         return max(0, int(self.budget_clp or 0) - int(self.spent_clp or 0))
+
+    @property
+    def estimated_remaining_clicks(self):
+        by_budget = self.remaining_budget_clp // max(1, int(self.cpc_clp or 50))
+        if self.max_clicks is not None:
+            by_limit = max(0, int(self.max_clicks) - int(self.clicks_count or 0))
+            return min(by_budget, by_limit)
+        return by_budget
 
     @property
     def has_available_budget(self):
@@ -1730,6 +1907,8 @@ class AdBanner(models.Model):
                 if ad.remaining_budget_clp < int(ad.cpc_clp or 1) or (ad.max_clicks is not None and ad.clicks_count >= ad.max_clicks):
                     ad.is_active = False
                     ad.save(update_fields=['is_active'])
+                    if ad.promotion_id:
+                        Promotion.objects.filter(pk=ad.promotion_id).update(is_sponsored=False)
 
             return {'charged': bool(charged_amount), 'charged_clp': charged_amount}
 
@@ -1740,6 +1919,11 @@ class AdBanner(models.Model):
             compressed = compress_to_webp(self.image, max_width=1000, quality=82)
             if compressed:
                 self.image.save(compressed.name, compressed, save=False)
+        if self.image and hasattr(self.image, 'file') and not str(self.image.name).endswith('.webp'):
+            compressed = compress_to_webp(self.image, max_width=1000, quality=82)
+            if compressed:
+                self.image.save(compressed.name, compressed, save=False)
+
         super().save(*args, **kwargs)
 
 
@@ -1929,7 +2113,7 @@ class SystemModuleVersion(models.Model):
 # ==============================================================================
 
 class PlatformSettings(models.Model):
-    site_name = models.CharField(max_length=100, default='Market City App', verbose_name='Nombre de la Plataforma')
+    site_name = models.CharField(max_length=100, default='MarketCity', verbose_name='Nombre de la Plataforma')
     site_tagline = models.CharField(
         max_length=160,
         default='Directorio Hiperlocal en Vivo',
@@ -1949,7 +2133,7 @@ class PlatformSettings(models.Model):
     copyright_text = models.CharField(
         max_length=160,
         blank=True,
-        default='© 2026 Market City App · Todos los derechos reservados.',
+        default='© 2026 MarketCity · Todos los derechos reservados.',
         verbose_name='Texto de Copyright'
     )
     google_oauth_client_id = models.CharField(
@@ -1974,6 +2158,10 @@ class PlatformSettings(models.Model):
         default=50,
         verbose_name='Costo base por clic en anuncios (CLP)'
     )
+    default_ad_cpv_clp = models.PositiveIntegerField(
+        default=0,
+        verbose_name='Costo base por visualización en anuncios (CLP)'
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -1988,6 +2176,11 @@ class PlatformSettings(models.Model):
             compressed = compress_to_webp(self.logo, max_width=500, quality=88)
             if compressed:
                 self.logo.save(compressed.name, compressed, save=False)
+        if self.image and hasattr(self.image, 'file') and not str(self.image.name).endswith('.webp'):
+            compressed = compress_to_webp(self.image, max_width=1000, quality=82)
+            if compressed:
+                self.image.save(compressed.name, compressed, save=False)
+
         super().save(*args, **kwargs)
 
     @classmethod
@@ -2030,3 +2223,187 @@ class TerritoryCommune(models.Model):
 
     def __str__(self):
         return f"{self.commune} ({self.region})"
+
+
+# ==============================================================================
+# 9. MÓDULO PANTALLAS DIGITALES / CARTELERÍA TV (WEB Y ANDROID TV)
+# ==============================================================================
+
+class ScreenPlan(models.Model):
+    """Planes configurables para el módulo de Pantallas Digitales."""
+    name = models.CharField(max_length=80, unique=True, verbose_name='Nombre del Plan de Pantallas')
+    code = models.SlugField(max_length=40, unique=True, verbose_name='Código')
+    free_screens_included = models.PositiveSmallIntegerField(default=1, verbose_name='Pantallas incluidas (base/gratis)')
+    extra_screen_price_clp = models.PositiveIntegerField(default=9990, verbose_name='Valor mensual pantalla adicional (CLP)')
+    allow_video = models.BooleanField(default=True, verbose_name='Permite videos MP4 cortos')
+    max_video_mb = models.PositiveSmallIntegerField(default=20, verbose_name='Peso máx. video (MB)')
+    description = models.CharField(max_length=200, blank=True, default='', verbose_name='Descripción corta')
+    is_active = models.BooleanField(default=True, verbose_name='Activo')
+    order = models.PositiveIntegerField(default=0, verbose_name='Orden')
+
+    class Meta:
+        verbose_name = 'Plan de Pantallas Digitales'
+        verbose_name_plural = 'Planes de Pantallas Digitales'
+        ordering = ['order', 'free_screens_included', 'name']
+
+    def __str__(self):
+        return f"{self.name} ({self.free_screens_included} pantalla(s) base)"
+
+
+class DigitalScreen(models.Model):
+    """Pantalla digital individual vinculable a un Android TV o Reproductor Web."""
+    ORIENTATION_CHOICES = [
+        ('landscape', 'Horizontal (16:9 TV)'),
+        ('portrait', 'Vertical (9:16 Tótem)'),
+    ]
+    APPROVAL_CHOICES = [
+        ('approved', 'Aprobada'),
+        ('pending', 'Pendiente Aprobación'),
+        ('rejected', 'Rechazada'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='digital_screens', verbose_name='Comercio')
+    name = models.CharField(max_length=100, verbose_name='Nombre de la Pantalla')
+    location_label = models.CharField(max_length=120, blank=True, default='', verbose_name='Ubicación (ej: Caja, Salón)')
+    orientation = models.CharField(max_length=15, choices=ORIENTATION_CHOICES, default='landscape', verbose_name='Orientación')
+    is_free_slot = models.BooleanField(default=False, verbose_name='Asignada como cupo gratuito')
+    approval_status = models.CharField(max_length=15, choices=APPROVAL_CHOICES, default='approved', verbose_name='Estado Aprobación')
+
+    # Vinculación exclusiva por dispositivo + token de solo lectura
+    bound_device_id = models.CharField(max_length=120, blank=True, default='', db_index=True, verbose_name='ID Dispositivo Vinculado')
+    bound_device_name = models.CharField(max_length=120, blank=True, default='', verbose_name='Nombre Dispositivo / TV')
+    bound_at = models.DateTimeField(null=True, blank=True, verbose_name='Fecha de Vinculación')
+    screen_token = models.CharField(max_length=64, blank=True, default='', db_index=True, verbose_name='Token Exclusivo Pantalla')
+    fcm_token = models.CharField(max_length=255, blank=True, default='', verbose_name='Token Push FCM (Android TV)')
+
+    # Control de versiones y estado de sincronización
+    content_version = models.PositiveIntegerField(default=1, verbose_name='Versión de Contenido')
+    last_synced_version = models.PositiveIntegerField(default=0, verbose_name='Última Versión Sincronizada en TV')
+    last_heartbeat_at = models.DateTimeField(null=True, blank=True, verbose_name='Última Conexión / Sync')
+    last_push_requested_at = models.DateTimeField(null=True, blank=True, verbose_name='Último Push Enviado')
+    is_active = models.BooleanField(default=True, verbose_name='Activa')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Pantalla Digital'
+        verbose_name_plural = 'Pantallas Digitales'
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.name} · {self.business.name}"
+
+    def bump_version(self):
+        self.content_version = (self.content_version or 1) + 1
+        self.save(update_fields=['content_version', 'updated_at'])
+
+    def issue_screen_token(self):
+        self.screen_token = f"mcscr_{uuid.uuid4().hex}{uuid.uuid4().hex[:16]}"
+        return self.screen_token
+
+    def unbind_device(self):
+        self.bound_device_id = ''
+        self.bound_device_name = ''
+        self.bound_at = None
+        self.screen_token = ''
+        self.fcm_token = ''
+        self.save(update_fields=['bound_device_id', 'bound_device_name', 'bound_at', 'screen_token', 'fcm_token'])
+
+    @property
+    def is_bound(self):
+        return bool(self.bound_device_id and self.screen_token)
+
+    @property
+    def is_online_recent(self):
+        if not self.last_heartbeat_at:
+            return False
+        return (timezone.now() - self.last_heartbeat_at) <= timedelta(hours=25)
+
+    @property
+    def is_up_to_date(self):
+        return self.last_synced_version >= self.content_version and self.last_synced_version > 0
+
+
+class ScreenPlaylistItem(models.Model):
+    """Diapositiva / elemento dentro de una Pantalla Digital."""
+    ITEM_TYPE_CHOICES = [
+        ('image', 'Imagen / Afiche Promocional'),
+        ('video', 'Video Corto (MP4)'),
+        ('product', 'Producto del Catálogo'),
+        ('promo', 'Oferta / Promoción Activa'),
+        ('notice', 'Aviso / Texto Destacado'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    screen = models.ForeignKey(DigitalScreen, on_delete=models.CASCADE, related_name='playlist_items', verbose_name='Pantalla')
+    item_type = models.CharField(max_length=15, choices=ITEM_TYPE_CHOICES, default='image', verbose_name='Tipo de Contenido')
+    title = models.CharField(max_length=140, blank=True, default='', verbose_name='Título')
+    subtitle = models.CharField(max_length=240, blank=True, default='', verbose_name='Subtítulo / Precio / Mensaje')
+    image = models.ImageField(upload_to='screens/media/', blank=True, null=True, verbose_name='Imagen')
+    video_file = models.FileField(upload_to='screens/videos/', blank=True, null=True, verbose_name='Video MP4')
+    linked_product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True, verbose_name='Producto vinculado')
+    linked_promo = models.ForeignKey(Promotion, on_delete=models.SET_NULL, null=True, blank=True, verbose_name='Promoción vinculada')
+    duration_seconds = models.PositiveSmallIntegerField(default=8, verbose_name='Duración (seg)')
+    order = models.PositiveIntegerField(default=0, verbose_name='Orden')
+    is_active = models.BooleanField(default=True, verbose_name='Activo')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Elemento de Pantalla'
+        verbose_name_plural = 'Elementos de Pantalla'
+        ordering = ['order', 'created_at']
+
+    def __str__(self):
+        return f"{self.get_item_type_display()} · {self.title or self.screen.name}"
+
+    def save(self, *args, **kwargs):
+        if self.image and hasattr(self.image, 'file') and not str(self.image.name).endswith('.webp'):
+            compressed = compress_to_webp(self.image, max_width=1920, quality=85)
+            if compressed:
+                self.image.save(compressed.name, compressed, save=False)
+        super().save(*args, **kwargs)
+
+
+class ScreenPairingSession(models.Model):
+    """Sesión temporal de emparejamiento por QR desde TV hacia celular del Administrador."""
+    STATUS_CHOICES = [
+        ('pending', 'Esperando Escaneo QR'),
+        ('paired', 'Vinculada'),
+        ('expired', 'Expirada'),
+    ]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    device_id = models.CharField(max_length=120, db_index=True)
+    device_name = models.CharField(max_length=120, blank=True, default='Android TV')
+    pairing_token = models.CharField(max_length=64, unique=True, db_index=True)
+    pairing_code = models.CharField(max_length=10, db_index=True)
+    linked_screen = models.ForeignKey(DigitalScreen, on_delete=models.SET_NULL, null=True, blank=True)
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='pending')
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Sesión de Emparejamiento QR'
+        verbose_name_plural = 'Sesiones de Emparejamiento QR'
+        ordering = ['-created_at']
+
+
+class ScreenQuotaRequest(models.Model):
+    """Solicitud de pantallas adicionales por parte de un local para aprobación de SuperAdmin."""
+    STATUS_CHOICES = [
+        ('pending', 'Pendiente'),
+        ('approved', 'Aprobada'),
+        ('rejected', 'Rechazada'),
+    ]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='screen_quota_requests')
+    requested_extra_screens = models.PositiveSmallIntegerField(default=1, verbose_name='Pantallas adicionales solicitadas')
+    notes = models.CharField(max_length=240, blank=True, default='', verbose_name='Notas / Motivo')
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='pending')
+    reviewed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Solicitud de Cupo de Pantallas'
+        verbose_name_plural = 'Solicitudes de Cupos de Pantallas'
+        ordering = ['-created_at']

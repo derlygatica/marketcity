@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Caja POS · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Caja POS · {{ business.name }} · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <style>
     html, body { max-width: 100%; overflow-x: hidden; }
@@ -12,11 +12,17 @@
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-dvh flex flex-col" x-data="cashierPosApp()">
+  {% if is_owner_admin %}
+    <div class="hidden md:block">
+      {% include 'partials/session_bar.html' %}
+    </div>
+    {% include 'partials/pos_admin_nav.html' with active_panel='cashier' %}
+  {% endif %}
   <header class="bg-slate-900 text-white border-b border-slate-800 shadow-md">
     <div class="max-w-6xl mx-auto px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
       <div class="flex items-center gap-2.5 min-w-0">
         {% if platform_settings and platform_settings.logo_url %}
-          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'MarketCity' }}"
                class="h-9 w-auto object-contain rounded-lg bg-white/95 p-0.5 shrink-0">
         {% endif %}
         <div class="min-w-0">
@@ -147,7 +153,14 @@
         </div>
       </div>
 
-      <form method="post" action="{% url 'cashier_quick_sale' business.slug %}" class="space-y-4 pb-24">
+      {% if business.pos_allow_quick_sale or is_owner_admin %}
+        <form method="post" action="{% url 'cashier_quick_sale' business.slug %}" class="space-y-4 pb-24">
+      {% else %}
+        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">
+          La Venta Rápida está restringida para cajeros en la configuración del local (solo Administrador o Encargado).
+        </div>
+        <form method="post" action="{% url 'cashier_quick_sale' business.slug %}" class="hidden">
+      {% endif %}
         {% csrf_token %}
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {% for prod in products %}
@@ -252,12 +265,20 @@
                   · Propina: ${{ po.tip_amount }} · Total: <strong class="text-emerald-700">${{ po.total_amount }}</strong>
                 </p>
               </div>
-              <form method="post" action="{% url 'cashier_void_order' business.slug po.id %}" class="flex items-center gap-1.5"
-                    onsubmit="return confirm('¿Anular esta venta cobrada ({{ po.short_code }})?');">
-                {% csrf_token %}
-                <input type="text" name="void_reason" placeholder="Motivo anulación" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] w-36">
-                <button type="submit" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-black text-[11px]">Anular</button>
-              </form>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <a href="{% url 'pos_print_order_receipt' business.slug po.id %}" target="_blank"
+                   class="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-[11px] inline-flex items-center">
+                  🖨️ Ticket
+                </a>
+                {% if business.pos_allow_void_order or is_owner_admin %}
+                  <form method="post" action="{% url 'cashier_void_order' business.slug po.id %}" class="flex items-center gap-1.5"
+                        onsubmit="return confirm('¿Anular esta venta cobrada ({{ po.short_code }})?');">
+                    {% csrf_token %}
+                    <input type="text" name="void_reason" placeholder="Motivo anulación" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] w-36">
+                    <button type="submit" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-black text-[11px]">Anular</button>
+                  </form>
+                {% endif %}
+              </div>
             </div>
           {% empty %}
             <p class="py-6 text-center text-slate-400">Aún no hay ventas cobradas hoy.</p>

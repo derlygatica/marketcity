@@ -64,7 +64,7 @@
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-[10px] font-black uppercase tracking-wider text-cyan-300">
-                  {% if ad.is_national %}🌎 Destacado Nacional · {{ platform_settings.site_name|default:'Market City App' }}{% else %}📍 Comercio Destacado · {{ platform_settings.site_name|default:'Market City App' }}{% endif %}
+                  {% if ad.is_national %}🌎 Destacado Nacional · {{ platform_settings.site_name|default:'MarketCity' }}{% else %}📍 Comercio Destacado · {{ platform_settings.site_name|default:'MarketCity' }}{% endif %}
                 </span>
                 <span class="text-[10px] text-slate-400 hidden sm:inline">({{ forloop.counter }}/{{ ad_banners|length }})</span>
               </div>

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pre-Registro de Comercio · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Pre-Registro de Comercio · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script defer src="{% static 'js/rut_validator.js' %}"></script>
 </head>
@@ -15,11 +15,11 @@
       <div class="space-y-1">
         <div class="flex items-center gap-2">
           {% if platform_settings and platform_settings.logo_url %}
-            <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+            <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'MarketCity' }}"
                  class="h-7 w-auto object-contain rounded shrink-0">
           {% endif %}
           <h1 class="text-xl font-black text-slate-900">
-            Pre-Registro de Local en {{ platform_settings.site_name|default:'Market City App' }}
+            Pre-Registro de Local en {{ platform_settings.site_name|default:'MarketCity' }}
           </h1>
         </div>
         <p class="text-xs text-slate-500">Validaremos tus datos y la existencia del comercio antes de activar tu vitrina.</p>
@@ -186,6 +186,12 @@
             <option value="service_provider" {% if form_data.entity_type == 'service_provider' %}selected{% endif %}>Persona Natural / Prestador de Servicios (médico, técnico, etc.)</option>
             <option value="advertiser" {% if form_data.entity_type == 'advertiser' %}selected{% endif %}>Anunciante / Agencia de Publicidad</option>
           </select>
+          <label class="mt-2 flex items-start gap-2 p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 cursor-pointer">
+            <input type="checkbox" name="hide_public_profile" class="mt-0.5" {% if form_data.hide_public_profile %}checked{% endif %}>
+            <span>
+              <strong>No publicar perfil en el Explorador público</strong> (solo uso interno / Pantallas Digitales TV y membresía).
+            </span>
+          </label>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

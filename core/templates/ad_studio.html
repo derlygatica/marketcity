@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ad Studio · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Ad Studio · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <style>[x-cloak]{display:none !important;}</style>
@@ -27,7 +27,13 @@
         x-data="adStudioApp({
           defaultCpc: {{ default_cpc|default:50 }},
           walletBalance: {{ wallet.balance_clp|default:0 }},
-          initialSlot: '{{ slot_choices.1.0|default:"directory_bottom"|escapejs }}'
+          initialSlot: '{% if prefill_promo %}flash_deals{% else %}{{ slot_choices.1.0|default:"directory_bottom"|escapejs }}{% endif %}',
+          initialTitle: '{{ prefill_promo.title|default:""|escapejs }}',
+          initialSubtitle: '{% if prefill_promo %}{% if prefill_promo.description %}{{ prefill_promo.description|escapejs }}{% else %}Oferta ${{ prefill_promo.promo_price }} (-{{ prefill_promo.discount_pct }}%){% endif %}{% endif %}',
+          initialCtaType: 'url',
+          initialCtaText: '{% if prefill_promo %}Ver Oferta{% else %}Conocer más{% endif %}',
+          initialBusinessId: '{{ prefill_promo.business_id|default:"" }}',
+          initialImageUrl: '{% if prefill_promo and prefill_promo.image_url %}{{ prefill_promo.image_url|escapejs }}{% endif %}'
         })">
 
     <!-- CABECERA COMPACTA CON GRADIENTE Y BILLETERA -->
@@ -40,7 +46,7 @@
             <span>${{ default_cpc }} CLP/clic</span>
           </div>
           <h1 class="text-lg sm:text-xl font-black tracking-tight leading-tight">
-            Centro de Publicidad Market City
+            Centro de Publicidad {{ platform_settings.site_name|default:'MarketCity' }}
           </h1>
           <p class="text-[11px] sm:text-xs text-sky-200/90 mt-0.5">
             Crea anuncios locales por clic (CPC), recorta tu imagen al formato exacto y controla tu presupuesto.
@@ -93,8 +99,138 @@
       </button>
     </nav>
 
-    <!-- PESTAÑA 1: CREAR ANUNCIO -->
-    <section x-show="tab === 'crear'" x-cloak>
+    <!-- PESTAÑA 1: CREAR ANUNCIO O DESTACAR PROMO EXPRESS -->
+    <section x-show="tab === 'crear'" x-cloak class="space-y-3">
+      {% if prefill_promo %}
+        <!-- MODO EXPRESS: DESTACAR OFERTA YA CREADA (SOLO ALCANCE Y PAGO) -->
+        <div class="bg-white rounded-3xl border border-amber-300 shadow-sm p-4 sm:p-6 max-w-3xl mx-auto space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 font-black text-[10px] uppercase">★ Destacar Oferta Flash</span>
+              <h2 class="text-base font-black text-slate-900 mt-1">{{ prefill_promo.title }}</h2>
+              <p class="text-[11px] text-slate-500">Tu oferta ya está lista. Solo elige el alcance y cuánto presupuesto invertir para mostrarla primero.</p>
+            </div>
+            <a href="{% url 'ad_studio' %}" class="text-[11px] font-bold text-sky-600 hover:underline">
+              Crear otro banner desde cero →
+            </a>
+          </div>
+
+          <!-- VISTA PREVIA REAL 4:3 (800×600 px) DE OFERTA FLASH / TARJETA VITRINA -->
+          <div class="rounded-2xl bg-slate-100 border border-slate-200 p-3 flex justify-center">
+            <article class="w-full max-w-sm h-48 relative overflow-hidden rounded-2xl border border-slate-300 bg-slate-900 text-white shadow-md flex flex-col justify-between p-2.5">
+              {% if prefill_promo.image_url %}
+                <img src="{{ prefill_promo.image_url }}" alt="{{ prefill_promo.title }}" class="absolute inset-0 w-full h-full object-cover">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent"></div>
+              {% endif %}
+              <div class="relative z-10 flex items-center justify-between gap-2">
+                <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase shadow-xs">
+                  ★ Destacada · 4:3 (800×600)
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black shadow-xs">
+                  -{{ prefill_promo.discount_pct }}%
+                </span>
+              </div>
+              <div class="relative z-10 rounded-xl bg-slate-950/65 backdrop-blur-xs border border-white/15 px-2.5 py-2 space-y-0.5">
+                <div class="flex items-baseline justify-between gap-2">
+                  <p class="font-black text-xs text-white truncate">{{ prefill_promo.title }}</p>
+                  <span class="text-xs font-black text-emerald-300 shrink-0">${{ prefill_promo.promo_price }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[10px] text-slate-200">
+                  <span class="truncate">{{ prefill_promo.business.name }} · Hasta {{ prefill_promo.valid_until|date:"d/m H:i" }}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-sky-500 text-slate-950 font-black shrink-0">Agregar</span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <form method="post" class="space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="boost_promo">
+            <input type="hidden" name="promo_id" value="{{ prefill_promo.id }}">
+
+            <div>
+              <label class="block font-extrabold text-slate-800 mb-1.5">Formato de visualización (4:3 · 800×600 px)</label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label class="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 p-2.5 flex items-center gap-2 font-bold text-xs">
+                  <input type="radio" name="slot" value="flash_deals" checked class="accent-amber-500">
+                  <span>Ofertas Flash / Vitrina (4:3 · 800×600)</span>
+                </label>
+                <label class="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 p-2.5 flex items-center gap-2 font-bold text-xs">
+                  <input type="radio" name="slot" value="feed_card" class="accent-amber-500">
+                  <span>Tarjeta Destacada en Vitrina (4:3 · 800×600)</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-extrabold text-slate-800 mb-1">1. Alcance de la prioridad</label>
+                <select name="reach_scope" x-model="reachScope"
+                        class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+                  {% for val, label in reach_choices %}
+                    <option value="{{ val }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div x-show="reachScope === 'km'">
+                <label class="block font-extrabold text-slate-800 mb-1">Radio (km)</label>
+                <input type="number" name="reach_radius_km" value="10" min="1" max="200"
+                       class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 font-bold">
+              </div>
+              <div x-show="reachScope === 'commune'">
+                <label class="block font-extrabold text-slate-800 mb-1">Comuna</label>
+                <input type="text" name="target_commune" value="{{ prefill_promo.business.commune }}"
+                       class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 font-bold">
+              </div>
+              <div x-show="reachScope === 'region'">
+                <label class="block font-extrabold text-slate-800 mb-1">Región</label>
+                <input type="text" name="target_region" value="{{ prefill_promo.business.region }}"
+                       class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 font-bold">
+              </div>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-between">
+                <label class="font-extrabold text-slate-800">2. Presupuesto a invertir desde tu billetera</label>
+                <span class="text-[11px] font-bold text-emerald-700">Saldo: ${{ wallet.balance_clp }} CLP</span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" @click="budgetClp = 2000" class="px-3 py-2 rounded-xl border border-slate-300 font-black text-xs hover:bg-slate-50">$2.000</button>
+                <button type="button" @click="budgetClp = 5000" class="px-3 py-2 rounded-xl border border-slate-300 font-black text-xs hover:bg-slate-50">$5.000</button>
+                <button type="button" @click="budgetClp = 10000" class="px-3 py-2 rounded-xl border border-slate-300 font-black text-xs hover:bg-slate-50">$10.000</button>
+              </div>
+              <div class="flex items-center gap-3">
+                <input type="number" name="budget_clp" x-model.number="budgetClp" min="{{ default_cpc }}" required
+                       class="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 font-black text-sm">
+                <div class="px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs shrink-0">
+                  ~<span x-text="estimatedClicks"></span> clics
+                </div>
+              </div>
+            </div>
+
+            <button type="submit"
+                    class="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm shadow-sm transition">
+              ★ Pagar y Destacar Oferta
+            </button>
+          </form>
+        </div>
+      {% else %}
+      {% if not can_publish_ads %}
+        <div class="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm">
+          <div class="space-y-0.5 min-w-0">
+            <p class="font-black text-amber-950">Cuenta pendiente de verificación para publicar anuncios</p>
+            <p class="text-amber-900">
+              Para proteger a los usuarios, solo cuentas verificadas pueden publicar anuncios.
+              {% if not user_profile or not user_profile.email_verified %}Falta <strong>verificar tu correo electrónico</strong>. {% endif %}
+              {% if not user_profile or user_profile.identity_status != 'approved' %}Falta <strong>aprobación de identidad (RUT / Cédula)</strong>.{% endif %}
+            </p>
+          </div>
+          <a href="{% url 'my_account' %}"
+             class="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black inline-flex items-center shrink-0 transition">
+            Verificar en Mi Cuenta →
+          </a>
+        </div>
+      {% endif %}
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
         <!-- FORMULARIO (IZQUIERDA EN DESKTOP) -->
@@ -102,7 +238,13 @@
               class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-5">
           {% csrf_token %}
           <input type="hidden" name="action" value="create_ad">
+          <input type="hidden" name="promo_id" value="{{ prefill_promo.id|default:'' }}">
           <input type="hidden" name="cropped_image_b64" :value="croppedImageB64">
+          {% if prefill_promo %}
+            <div class="rounded-2xl bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950 font-semibold">
+              Promocionando tu oferta <strong>«{{ prefill_promo.title }}»</strong>. Cuando se apruebe este anuncio, tu oferta tendrá <strong>prioridad destacada</strong> en Ofertas Flash hasta que se agoten tus clics.
+            </div>
+          {% endif %}
 
           <!-- 1. FORMATO / SLOT -->
           <div class="space-y-2">
@@ -111,20 +253,18 @@
               <span class="text-[11px] font-bold text-indigo-600" x-text="slotSpecLabel"></span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {% for val, label in slot_choices %}
+              {% for fmt in active_ad_formats %}
                 <label class="cursor-pointer rounded-2xl border p-3 transition flex items-start gap-2.5 min-h-[44px]"
-                       :class="slot === '{{ val|escapejs }}' ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20' : 'border-slate-200 hover:border-slate-300 bg-white'">
-                  <input type="radio" name="slot" value="{{ val }}" x-model="slot"
+                       :class="slot === '{{ fmt.code|escapejs }}' ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/20' : 'border-slate-200 hover:border-slate-300 bg-white'">
+                  <input type="radio" name="slot" value="{{ fmt.code }}" x-model="slot"
                          @change="onSlotChange()" class="mt-0.5 accent-indigo-600 shrink-0">
                   <div class="min-w-0 flex-1">
-                    <p class="font-extrabold text-slate-900 text-xs leading-snug">{{ label }}</p>
-                    <p class="text-[10px] font-bold mt-0.5 {% if val == 'dual_fixed' %}text-amber-700{% elif val == 'feed_card' %}text-emerald-700{% else %}text-slate-500{% endif %}">
-                      {% if val == 'dual_fixed' %}
-                        Solo Texto · Barra 50%/50%
-                      {% elif val == 'feed_card' %}
-                        Proporción 4:3 · 800×600 px
+                    <p class="font-extrabold text-slate-900 text-xs leading-snug">{{ fmt.name }}</p>
+                    <p class="text-[10px] font-bold mt-0.5 {% if fmt.aspect_ratio == 'text' %}text-amber-700{% elif fmt.aspect_ratio == '4:3' or fmt.aspect_ratio == '16:9' %}text-emerald-700{% else %}text-slate-500{% endif %}">
+                      {% if fmt.aspect_ratio == 'text' %}
+                        Solo Texto · {{ fmt.description|default:"Barra horizontal" }}
                       {% else %}
-                        Proporción 1:1 · 400×400 px
+                        Proporción {{ fmt.aspect_ratio }} · {{ fmt.recommended_width }}×{{ fmt.recommended_height }} px
                       {% endif %}
                     </p>
                   </div>
@@ -238,14 +378,15 @@
                      class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
             </div>
 
-            <!-- RUBROS / CATEGORÍAS -->
+            <!-- RUBRO DEL ANUNCIO (ANTI-COMPETENCIA) -->
             {% if categories %}
               <div class="space-y-1.5">
-                <p class="font-extrabold text-slate-800">Rubros objetivo (opcional, vacío = todos)</p>
+                <p class="font-extrabold text-slate-800">Rubro de tu anuncio (para evitar competencia)</p>
+                <p class="text-[11px] text-slate-500">Elige a qué rubro pertenece tu producto o servicio. No lo mostraremos dentro de locales del mismo rubro (ej. un café no aparecerá en otra cafetería).</p>
                 <div class="flex flex-wrap gap-1.5">
                   {% for cat in categories %}
                     <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 min-h-[36px]">
-                      <input type="checkbox" name="target_categories" value="{{ cat.id }}" class="accent-indigo-600">
+                      <input type="checkbox" name="excluded_categories" value="{{ cat.id }}" class="accent-indigo-600">
                       <span>{{ cat.name }}</span>
                     </label>
                   {% endfor %}
@@ -311,7 +452,7 @@
 
             <div x-show="ctaType === 'url' || ctaType === 'contact_form'" x-cloak class="space-y-1">
               <label for="ad-target-url" class="font-extrabold text-slate-800">Enlace de destino (URL)</label>
-              <input id="ad-target-url" type="url" name="target_url" placeholder="https://..."
+              <input id="ad-target-url" type="url" name="target_url" value="{{ prefill_promo_url|default:'' }}" placeholder="https://..."
                      class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500">
             </div>
           </div>
@@ -411,8 +552,9 @@
           </div>
 
           <button type="submit"
-                  class="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-sm transition">
-            Enviar Anuncio a Revisión
+                  {% if not can_publish_ads %}disabled{% endif %}
+                  class="w-full min-h-[48px] px-5 py-3 rounded-2xl {% if can_publish_ads %}bg-indigo-600 hover:bg-indigo-700{% else %}bg-slate-300 cursor-not-allowed{% endif %} text-white font-black text-sm shadow-sm transition">
+            {% if can_publish_ads %}Enviar Anuncio a Revisión{% else %}Verifica tu cuenta para publicar{% endif %}
           </button>
         </form>
 
@@ -440,44 +582,81 @@
               <div class="w-full transition-all duration-200"
                    :class="previewMode === 'mobile' ? 'max-w-[320px]' : 'max-w-full'">
 
-                <!-- PREVIEW SOLO TEXTO (dual_fixed) -->
+                <!-- 1. PREVIEW BARRA DIVIDIDA 50% / 50% (dual_fixed) -->
                 <template x-if="isTextOnly">
-                  <div class="rounded-2xl bg-gradient-to-r from-slate-900 to-indigo-900 text-white p-3.5 shadow-md flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                      <span class="inline-block text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/15 text-cyan-200 mb-1">Patrocinado</span>
-                      <p class="font-black text-xs sm:text-sm leading-snug truncate" x-text="title || 'Tu título aparecerá aquí'"></p>
-                      <p class="text-[11px] text-sky-200 truncate" x-text="subtitle || 'Subtítulo breve de tu promoción'"></p>
+                  <div class="rounded-2xl bg-slate-950 p-2 border border-slate-800 shadow-md space-y-1.5">
+                    <div class="grid grid-cols-2 divide-x divide-slate-700 rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
+                      <div class="px-2.5 py-2.5 flex items-center justify-between gap-1.5 text-white min-w-0 bg-slate-900">
+                        <div class="min-w-0">
+                          <span class="text-[8px] font-extrabold uppercase text-cyan-400 block">50% Izquierdo · Tu anuncio</span>
+                          <p class="text-[11px] font-extrabold truncate" x-text="title || 'Tu anuncio aquí'"></p>
+                          <p class="text-[9px] text-slate-300 truncate" x-text="subtitle || 'Bajada breve'"></p>
+                        </div>
+                        <span class="px-2 py-1 rounded-lg bg-cyan-400 text-slate-950 text-[10px] font-black shrink-0" x-text="(ctaText || 'Ver') + ' ↗'"></span>
+                      </div>
+                      <div class="px-2.5 py-2.5 flex items-center justify-between gap-1.5 text-slate-400 min-w-0 bg-slate-950/70">
+                        <div class="min-w-0">
+                          <span class="text-[8px] font-extrabold uppercase text-slate-500 block">50% Derecho</span>
+                          <p class="text-[11px] font-bold truncate">Segundo Anunciante</p>
+                        </div>
+                        <span class="px-2 py-1 rounded-lg border border-slate-700 text-[10px] font-bold shrink-0">Ver ↗</span>
+                      </div>
                     </div>
-                    <span class="shrink-0 px-3 py-2 rounded-xl bg-emerald-400 text-slate-950 font-black text-[11px]"
-                          x-text="ctaText || 'Conocer más'"></span>
                   </div>
                 </template>
 
-                <!-- PREVIEW CON IMAGEN (1:1 o 4:3) -->
-                <template x-if="!isTextOnly">
-                  <div class="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-sm">
-                    <div class="bg-slate-200 relative overflow-hidden"
-                         :class="isFourThree ? 'aspect-[4/3]' : 'aspect-square'">
-                      <img x-show="croppedImageB64" :src="croppedImageB64" alt="Vista previa del anuncio"
-                           class="w-full h-full object-cover">
-                      <div x-show="!croppedImageB64" class="w-full h-full flex flex-col items-center justify-center text-slate-500 p-4 text-center">
-                        <span class="font-black text-xs" x-text="slotSpecLabel"></span>
-                        <span class="text-[11px] mt-0.5">Sube una imagen para previsualizar</span>
-                      </div>
-                      <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[9px] font-black uppercase tracking-wider">
-                        Patrocinado
+                <!-- 2. PREVIEW TARJETA OFERTAS FLASH / VITRINA (flash_deals y feed_card 4:3) -->
+                <template x-if="!isTextOnly && isFourThree">
+                  <div class="h-48 relative overflow-hidden rounded-2xl border border-slate-300 bg-slate-900 text-white shadow-sm flex flex-col justify-between p-2.5">
+                    <img x-show="croppedImageB64" :src="croppedImageB64" alt="Vista previa del anuncio"
+                         class="absolute inset-0 w-full h-full object-cover">
+                    <div x-show="croppedImageB64" class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent"></div>
+                    <div x-show="!croppedImageB64" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 p-4 text-center">
+                      <span class="font-black text-xs text-slate-200" x-text="slotSpecLabel"></span>
+                      <span class="text-[11px] mt-0.5">Sube una imagen 4:3 para ver tu tarjeta</span>
+                    </div>
+
+                    <div class="relative z-10 flex items-center justify-between gap-2">
+                      <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase shadow-xs">
+                        ★ Patrocinado
+                      </span>
+                      <span class="px-2 py-0.5 rounded-full bg-slate-950/70 text-cyan-300 text-[9px] font-bold">
+                        Oferta / Vitrina
                       </span>
                     </div>
-                    <div class="p-3.5 space-y-2">
-                      <p class="font-black text-slate-900 text-sm leading-snug break-words"
-                         x-text="title || 'Título atractivo de tu anuncio'"></p>
-                      <p class="text-[11px] text-slate-600 leading-relaxed break-words"
-                         x-text="subtitle || 'Describe tu oferta, horario o beneficio principal para atraer clics.'"></p>
-                      <div class="pt-1">
-                        <span class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-indigo-600 text-white font-black text-xs flex items-center justify-center text-center"
-                              x-text="ctaText || 'Conocer más'"></span>
+
+                    <div class="relative z-10 rounded-xl bg-slate-950/65 backdrop-blur-xs border border-white/15 px-2.5 py-2 flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <p class="font-black text-xs text-white leading-tight truncate" x-text="title || 'Título atractivo de tu anuncio'"></p>
+                        <p class="text-[10px] text-slate-200 truncate" x-text="subtitle || 'Bajada o beneficio principal'"></p>
                       </div>
+                      <span class="px-2.5 py-1.5 rounded-lg bg-cyan-400 text-slate-950 font-black text-[10px] shrink-0"
+                            x-text="(ctaText || 'Conocer más') + ' ↗'"></span>
                     </div>
+                  </div>
+                </template>
+
+                <!-- 3. PREVIEW BARRA HORIZONTAL COMPACTA (directory_bottom, profile_bar, menu_banner, flash_deals) -->
+                <template x-if="!isTextOnly && !isFourThree">
+                  <div class="space-y-2">
+                    <div class="bg-slate-900 border border-slate-700 rounded-2xl px-3.5 py-2.5 shadow-md flex items-center justify-between gap-3 text-white">
+                      <div class="flex items-center gap-3 min-w-0 flex-1">
+                        <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden border border-slate-700 bg-slate-800 shrink-0 flex items-center justify-center">
+                          <img x-show="croppedImageB64" :src="croppedImageB64" alt="Vista previa 1:1" class="w-full h-full object-cover">
+                          <span x-show="!croppedImageB64" class="text-[10px] font-black text-amber-300">1:1</span>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                          <span class="text-[9px] font-extrabold uppercase tracking-wider text-amber-300 block">Patrocinado</span>
+                          <p class="text-xs sm:text-sm font-extrabold text-white truncate" x-text="title || 'Título de tu anuncio'"></p>
+                          <p class="text-[11px] text-slate-300 truncate" x-text="subtitle || 'Bajada breve visible en la barra'"></p>
+                        </div>
+                      </div>
+                      <span class="px-3 py-1.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-[11px] shrink-0"
+                            x-text="(ctaText || 'Conocer más') + ' ↗'"></span>
+                    </div>
+                    <p class="text-[10px] text-slate-500 text-center">
+                      Así se verá como barra horizontal compacta en Explorador, Ficha, Carta y Ofertas Flash.
+                    </p>
                   </div>
                 </template>
 
@@ -487,6 +666,7 @@
         </aside>
 
       </div>
+      {% endif %}
     </section>
 
     <!-- PESTAÑA 2: MIS CAMPAÑAS -->
@@ -495,56 +675,106 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           {% for ad in my_ads %}
             <article class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3">
-              <div class="flex items-start gap-3">
-                {% if ad.image %}
-                  <img src="{{ ad.image.url }}" alt="{{ ad.title }}"
-                       class="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0 bg-slate-100">
-                {% else %}
-                  <div class="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] font-black text-slate-500 shrink-0 text-center p-1">
-                    Texto
-                  </div>
-                {% endif %}
-
-                <div class="min-w-0 flex-1 space-y-1">
+              <div class="space-y-2.5">
+                <!-- CABECERA ESTADO + FORMATO + VENCIMIENTO -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-black
-                      {% if ad.approval_status == 'approved' %}bg-emerald-100 text-emerald-800
+                      {% if ad.approval_status == 'approved' and ad.is_active %}bg-emerald-100 text-emerald-800
+                      {% elif ad.approval_status == 'approved' %}bg-slate-200 text-slate-700
                       {% elif ad.approval_status == 'rejected' %}bg-rose-100 text-rose-800
                       {% else %}bg-amber-100 text-amber-800{% endif %}">
-                      {{ ad.get_approval_status_display }}
+                      {% if ad.approval_status == 'approved' and ad.is_active %}● Anuncio Activo
+                      {% elif ad.approval_status == 'approved' %}⏸ Pausado
+                      {% else %}{{ ad.get_approval_status_display }}{% endif %}
                     </span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                      {{ ad.get_slot_display }}
+                      {{ ad.ad_format.name|default:ad.get_slot_display }}
                     </span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-800">
                       {{ ad.get_reach_scope_display }}
                     </span>
                   </div>
-                  <h3 class="font-black text-slate-900 text-sm leading-snug break-words">{{ ad.title }}</h3>
-                  {% if ad.rejection_reason %}
-                    <p class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
-                      Motivo rechazo: {{ ad.rejection_reason }}
-                    </p>
+                  <span class="text-[10px] font-bold text-slate-500">Vence: {{ ad.valid_until|date:"d/m/Y H:i" }}</span>
+                </div>
+
+                <!-- VISTA REAL DEL ANUNCIO SEGÚN SU FORMATO -->
+                <div class="rounded-2xl bg-slate-100 border border-slate-200 p-2">
+                  {% if ad.slot == 'flash_deals' or ad.slot == 'feed_card' or ad.ad_format and ad.ad_format.aspect_ratio == '4:3' or ad.ad_format and ad.ad_format.aspect_ratio == '16:9' %}
+                    <div class="h-44 relative overflow-hidden rounded-xl border border-slate-300 bg-slate-900 text-white shadow-xs flex flex-col justify-between p-2.5">
+                      {% if ad.image %}
+                        <img src="{{ ad.image.url }}" alt="{{ ad.title }}" class="absolute inset-0 w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent"></div>
+                      {% endif %}
+                      <div class="relative z-10 flex items-center justify-between gap-2">
+                        <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase">★ Patrocinado</span>
+                        <span class="px-2 py-0.5 rounded-full bg-slate-950/70 text-cyan-300 text-[9px] font-bold">4:3</span>
+                      </div>
+                      <div class="relative z-10 rounded-xl bg-slate-950/65 backdrop-blur-xs border border-white/15 px-2.5 py-1.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="font-black text-xs text-white truncate">{{ ad.title }}</p>
+                          {% if ad.subtitle %}<p class="text-[10px] text-slate-200 truncate">{{ ad.subtitle }}</p>{% endif %}
+                        </div>
+                        <span class="px-2 py-1 rounded-lg bg-cyan-400 text-slate-950 font-black text-[10px] shrink-0">{{ ad.cta_text }} ↗</span>
+                      </div>
+                    </div>
+                  {% elif ad.slot == 'dual_fixed' or ad.ad_format and ad.ad_format.aspect_ratio == 'text' %}
+                    <div class="rounded-xl bg-slate-950 p-1.5">
+                      <div class="grid grid-cols-2 divide-x divide-slate-700 rounded-lg overflow-hidden border border-slate-700 bg-slate-900">
+                        <div class="px-2.5 py-2 flex items-center justify-between gap-1.5 text-white min-w-0">
+                          <div class="min-w-0">
+                            <span class="text-[8px] font-extrabold uppercase text-cyan-400 block">50% Izq</span>
+                            <p class="text-[11px] font-extrabold truncate">{{ ad.title }}</p>
+                          </div>
+                          <span class="px-2 py-0.5 rounded bg-cyan-400 text-slate-950 text-[9px] font-black shrink-0">{{ ad.cta_text }} ↗</span>
+                        </div>
+                        <div class="px-2 py-2 flex items-center justify-center text-slate-500 text-[10px] font-bold bg-slate-950/60">
+                          50% Derecho
+                        </div>
+                      </div>
+                    </div>
+                  {% else %}
+                    <div class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5 text-white">
+                      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                        {% if ad.image %}
+                          <img src="{{ ad.image.url }}" alt="{{ ad.title }}" class="w-11 h-11 rounded-xl object-cover border border-slate-700 shrink-0 bg-slate-800">
+                        {% else %}
+                          <div class="w-11 h-11 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center shrink-0">★</div>
+                        {% endif %}
+                        <div class="min-w-0 flex-1">
+                          <span class="text-[8px] font-extrabold uppercase text-amber-300 block">Patrocinado</span>
+                          <p class="text-xs font-extrabold text-white truncate">{{ ad.title }}</p>
+                          {% if ad.subtitle %}<p class="text-[10px] text-slate-300 truncate">{{ ad.subtitle }}</p>{% endif %}
+                        </div>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-lg bg-cyan-400 text-slate-950 font-extrabold text-[10px] shrink-0">{{ ad.cta_text }} ↗</span>
+                    </div>
                   {% endif %}
                 </div>
+
+                {% if ad.rejection_reason %}
+                  <p class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                    Motivo rechazo: {{ ad.rejection_reason }}
+                  </p>
+                {% endif %}
               </div>
 
               <!-- MÉTRICAS -->
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 rounded-2xl p-2.5 border border-slate-100 text-center">
                 <div>
-                  <p class="text-[10px] font-bold text-slate-500">Vistas</p>
+                  <p class="text-[10px] font-bold text-slate-500">Visualizaciones</p>
                   <p class="font-black text-slate-900">{{ ad.views_count }}</p>
                 </div>
                 <div>
-                  <p class="text-[10px] font-bold text-slate-500">Clics</p>
+                  <p class="text-[10px] font-bold text-slate-500">Clics hechos</p>
                   <p class="font-black text-slate-900">{{ ad.clicks_count }}</p>
                 </div>
                 <div>
-                  <p class="text-[10px] font-bold text-slate-500">Gastado</p>
-                  <p class="font-black text-slate-900">${{ ad.spent_clp }}</p>
+                  <p class="text-[10px] font-bold text-slate-500">Clics rest.</p>
+                  <p class="font-black text-indigo-700">~{{ ad.estimated_remaining_clicks }}</p>
                 </div>
                 <div>
-                  <p class="text-[10px] font-bold text-slate-500">Restante</p>
+                  <p class="text-[10px] font-bold text-slate-500">Saldo rest.</p>
                   <p class="font-black text-emerald-700">${{ ad.remaining_budget_clp }}</p>
                 </div>
               </div>
@@ -687,11 +917,11 @@
         defaultCpc: cfg.defaultCpc || 50,
         walletBalance: cfg.walletBalance || 0,
         slot: cfg.initialSlot || 'directory_bottom',
-        title: '',
-        subtitle: '',
-        ctaType: 'url',
-        ctaText: 'Conocer más',
-        businessId: '',
+        title: cfg.initialTitle || '',
+        subtitle: cfg.initialSubtitle || '',
+        ctaType: cfg.initialCtaType || 'url',
+        ctaText: cfg.initialCtaText || 'Conocer más',
+        businessId: cfg.initialBusinessId || '',
         reachScope: 'commune',
         budgetClp: 5000,
 
@@ -705,13 +935,13 @@
         dragging: false,
         dragStartX: 0,
         dragStartY: 0,
-        croppedImageB64: '',
+        croppedImageB64: cfg.initialImageUrl || '',
 
         get isTextOnly() {
           return this.slot === 'dual_fixed';
         },
         get isFourThree() {
-          return this.slot === 'feed_card';
+          return this.slot === 'feed_card' || this.slot === 'flash_deals';
         },
         get slotSpecLabel() {
           if (this.isTextOnly) return 'Solo Texto · 50% / 50%';
@@ -754,13 +984,16 @@
         onFileSelected(event) {
           const file = event.target.files && event.target.files[0];
           if (!file) return;
+          this.croppedImageB64 = URL.createObjectURL(file);
+          this.hasImage = true;
           const reader = new FileReader();
           reader.onload = (e) => {
             const img = new Image();
             img.onload = () => {
               this.imgObj = img;
-              this.hasImage = true;
-              this.$nextTick(() => this.fitAndDraw());
+              this.$nextTick(() => {
+                requestAnimationFrame(() => this.fitAndDraw());
+              });
             };
             img.src = e.target.result;
           };

@@ -4,11 +4,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pantalla de Pedidos · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Pantalla de Pedidos · {{ business.name }} · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <meta http-equiv="refresh" content="8">
+  <meta http-equiv="refresh" content="{{ business.display_refresh_seconds|default:8 }}">
 </head>
 <body class="bg-slate-950 text-white min-h-dvh flex flex-col">
+  {% if is_owner_admin %}
+    {% include 'partials/pos_admin_nav.html' with active_panel='display' %}
+  {% endif %}
   <header class="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
     <div class="flex items-center gap-3 min-w-0">
       {% if business.logo_url_or_default %}
@@ -19,7 +22,7 @@
         <p class="text-xs font-bold text-cyan-400">Estado de Pedidos en Vivo</p>
       </div>
     </div>
-    <span class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-mono text-slate-300 shrink-0 whitespace-nowrap">En vivo · 8s</span>
+    <span class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-mono text-slate-300 shrink-0 whitespace-nowrap">En vivo · {{ business.display_refresh_seconds|default:8 }}s</span>
   </header>
 
   <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -30,7 +33,13 @@
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {% for tk in preparing_tickets %}
           <div class="p-4 rounded-2xl bg-slate-800 border border-amber-500/40 text-center space-y-1">
-            <p class="text-xl font-black text-white">Mesa {{ tk.order.table_number|default:"-" }}</p>
+            <p class="text-xl font-black text-white">
+              {% if business.display_show_customer_name %}
+                {% if tk.order.table_number %}Mesa {{ tk.order.table_number }}{% else %}{{ tk.order.customer_name|default:"Retiro" }}{% endif %}
+              {% else %}
+                {{ tk.order.short_code }}
+              {% endif %}
+            </p>
             <p class="text-xs font-mono font-bold text-amber-300">{{ tk.order.short_code }} · #{{ tk.ticket_number }}</p>
           </div>
         {% empty %}
@@ -46,7 +55,13 @@
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {% for tk in ready_tickets %}
           <div class="p-4 rounded-2xl bg-emerald-600 text-white text-center space-y-1 shadow-lg">
-            <p class="text-xl font-black">Mesa {{ tk.order.table_number|default:"-" }}</p>
+            <p class="text-xl font-black">
+              {% if business.display_show_customer_name %}
+                {% if tk.order.table_number %}Mesa {{ tk.order.table_number }}{% else %}{{ tk.order.customer_name|default:"Retiro" }}{% endif %}
+              {% else %}
+                {{ tk.order.short_code }}
+              {% endif %}
+            </p>
             <p class="text-xs font-mono font-bold text-emerald-100">{{ tk.order.short_code }} · #{{ tk.ticket_number }}</p>
           </div>
         {% empty %}

@@ -5,13 +5,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Explorar Locales y Ofertas{% if selected_commune %} en {{ selected_commune }}{% endif %} | {{ platform_settings.site_name|default:'Market City App' }}</title>
-    <meta name="description" content="Descubre comercios locales abiertos ahora, cartas digitales, precios, ubicación exacta y ofertas flash{% if selected_commune %} en {{ selected_commune }}{% elif selected_region %} en {{ selected_region }}{% endif %} en {{ platform_settings.site_name|default:'Market City App' }}.">
+    <title>Explorar Locales y Ofertas{% if selected_commune %} en {{ selected_commune }}{% endif %} | {{ platform_settings.site_name|default:'MarketCity' }}</title>
+    <meta name="description" content="Descubre comercios locales abiertos ahora, cartas digitales, precios, ubicación exacta y ofertas flash{% if selected_commune %} en {{ selected_commune }}{% elif selected_region %} en {{ selected_region }}{% endif %} en {{ platform_settings.site_name|default:'MarketCity' }}.">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% url 'explore_directory' %}">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="es_CL">
-    <meta property="og:title" content="Explorar Locales y Ofertas | {{ platform_settings.site_name|default:'Market City App' }}">
+    <meta property="og:title" content="Explorar Locales y Ofertas | {{ platform_settings.site_name|default:'MarketCity' }}">
     <meta property="og:description" content="{{ platform_settings.footer_description|default:'Directorio hiperlocal en vivo de comercios, cartas digitales y ofertas flash.' }}">
     <meta property="og:url" content="{{ request.build_absolute_uri }}">
     <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
@@ -19,12 +19,12 @@
     {
       "@context": "https://schema.org",
       "@type": "CollectionPage",
-      "name": "Directorio de Comercios y Ofertas | {{ platform_settings.site_name|default:'Market City App'|escapejs }}",
+      "name": "Directorio de Comercios y Ofertas | {{ platform_settings.site_name|default:'MarketCity'|escapejs }}",
       "description": "{{ platform_settings.footer_description|default:'Directorio hiperlocal de comercios locales, cartas digitales y ofertas en vivo.'|escapejs }}",
       "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'explore_directory' %}",
       "isPartOf": {
         "@type": "WebSite",
-        "name": "{{ platform_settings.site_name|default:'Market City App'|escapejs }}",
+        "name": "{{ platform_settings.site_name|default:'MarketCity'|escapejs }}",
         "url": "{{ request.scheme }}://{{ request.get_host }}/",
         "potentialAction": {
           "@type": "SearchAction",

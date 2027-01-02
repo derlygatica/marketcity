@@ -4,14 +4,16 @@
       {% include 'partials/site_brand.html' %}
     </div>
 
-    <nav aria-label="Navegación principal" class="flex items-center gap-2 sm:gap-3 shrink-0">
+    <nav aria-label="Navegación principal" class="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
       <a href="{% url 'explore_directory' %}"
-         class="text-[11px] sm:text-xs font-bold {% if active_nav == 'explorar' %}text-cyan-400{% else %}text-slate-300 hover:text-white{% endif %} transition">
-        Explorar
+         class="inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold {% if active_nav == 'explorar' %}text-cyan-400{% else %}text-slate-300 hover:text-white{% endif %} transition">
+        {% include 'partials/icon.html' with name='compass' class='w-3.5 h-3.5 text-cyan-400 shrink-0' %}
+        <span>Explorar</span>
       </a>
       <a href="{% url 'flash_deals_list' %}"
-         class="text-[11px] sm:text-xs font-bold {% if active_nav == 'ofertas' %}text-amber-300{% else %}text-slate-300 hover:text-white{% endif %} transition">
-        Ofertas
+         class="inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold {% if active_nav == 'ofertas' %}text-amber-300{% else %}text-slate-300 hover:text-white{% endif %} transition">
+        {% include 'partials/icon.html' with name='zap' class='w-3.5 h-3.5 text-amber-400 shrink-0' %}
+        <span>Ofertas</span>
       </a>
 
       {% if not request.user.is_authenticated and client_auth_enabled %}

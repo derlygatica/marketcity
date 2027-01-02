@@ -3,6 +3,7 @@ from django.contrib import admin
 from .models import (
     AdBanner,
     AdClickEvent,
+    AdFormat,
     AdRechargeRequest,
     AdWallet,
     AdWalletTransaction,
@@ -18,6 +19,7 @@ from .models import (
     CustomerCoupon,
     CustomerMissionProgress,
     CustomerProfile,
+    DigitalScreen,
     KitchenTicket,
     MembershipPlan,
     OperatingLog,
@@ -30,6 +32,10 @@ from .models import (
     ProductComponent,
     Promotion,
     PromotionItem,
+    ScreenPairingSession,
+    ScreenPlan,
+    ScreenPlaylistItem,
+    ScreenQuotaRequest,
     SpecialClosure,
     SystemModuleVersion,
     TerritoryCommune,
@@ -176,6 +182,14 @@ class KitchenTicketAdmin(admin.ModelAdmin):
     search_fields = ('order__short_code', 'order__table_number', 'business__name')
 
 
+@admin.register(AdFormat)
+class AdFormatAdmin(admin.ModelAdmin):
+    list_display = ('name', 'code', 'aspect_ratio', 'recommended_width', 'recommended_height', 'cpc_clp', 'cpv_clp', 'is_active', 'order')
+    list_filter = ('aspect_ratio', 'is_active')
+    list_editable = ('cpc_clp', 'cpv_clp', 'is_active', 'order')
+    search_fields = ('name', 'code')
+
+
 @admin.register(AdBanner)
 class AdBannerAdmin(admin.ModelAdmin):
     list_display = (
@@ -280,3 +294,38 @@ class AdClickEventAdmin(admin.ModelAdmin):
     list_display = ('ad_banner', 'user', 'charged_clp', 'created_at')
     list_filter = ('created_at',)
     readonly_fields = ('ad_banner', 'user', 'session_key', 'ip_hash', 'charged_clp', 'created_at')
+
+
+@admin.register(ScreenPlan)
+class ScreenPlanAdmin(admin.ModelAdmin):
+    list_display = ('name', 'code', 'free_screens_included', 'extra_screen_price_clp', 'allow_video', 'is_active')
+    list_filter = ('is_active', 'allow_video')
+    search_fields = ('name', 'code')
+
+
+@admin.register(DigitalScreen)
+class DigitalScreenAdmin(admin.ModelAdmin):
+    list_display = ('name', 'business', 'orientation', 'bound_device_name', 'content_version', 'last_synced_version', 'last_heartbeat_at', 'approval_status', 'is_active')
+    list_filter = ('orientation', 'approval_status', 'is_active', 'is_free_slot')
+    search_fields = ('name', 'business__name', 'bound_device_id', 'bound_device_name')
+
+
+@admin.register(ScreenPlaylistItem)
+class ScreenPlaylistItemAdmin(admin.ModelAdmin):
+    list_display = ('screen', 'item_type', 'title', 'duration_seconds', 'order', 'is_active')
+    list_filter = ('item_type', 'is_active')
+    search_fields = ('title', 'subtitle', 'screen__name')
+
+
+@admin.register(ScreenPairingSession)
+class ScreenPairingSessionAdmin(admin.ModelAdmin):
+    list_display = ('pairing_code', 'device_id', 'device_name', 'linked_screen', 'status', 'expires_at')
+    list_filter = ('status',)
+    search_fields = ('pairing_code', 'device_id', 'device_name')
+
+
+@admin.register(ScreenQuotaRequest)
+class ScreenQuotaRequestAdmin(admin.ModelAdmin):
+    list_display = ('business', 'requested_extra_screens', 'status', 'created_at')
+    list_filter = ('status',)
+    search_fields = ('business__name',)

@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ business.name }}{% if business.commune %} en {{ business.commune }}{% endif %} | {{ platform_settings.site_name|default:'Market City App' }}</title>
-  <meta name="description" content="{% if business.description %}{{ business.description|truncatechars:155 }}{% else %}{{ business.name }}{% if business.category %} ({{ business.category.name }}){% endif %} en {{ business.commune|default:'Chile' }}. Consulta horarios, ubicación, carta digital y pedidos en {{ platform_settings.site_name|default:'Market City App' }}.{% endif %}">
+  <title>{{ business.name }}{% if business.commune %} en {{ business.commune }}{% endif %} | {{ platform_settings.site_name|default:'MarketCity' }}</title>
+  <meta name="description" content="{% if business.description %}{{ business.description|truncatechars:155 }}{% else %}{{ business.name }}{% if business.category %} ({{ business.category.name }}){% endif %} en {{ business.commune|default:'Chile' }}. Consulta horarios, ubicación, carta digital y pedidos en {{ platform_settings.site_name|default:'MarketCity' }}.{% endif %}">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' business.slug %}">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="es_CL">
-  <meta property="og:title" content="{{ business.name }}{% if business.commune %} · {{ business.commune }}{% endif %} | {{ platform_settings.site_name|default:'Market City App' }}">
-  <meta property="og:description" content="{% if business.description %}{{ business.description|truncatechars:160 }}{% else %}Visita {{ business.name }} en {{ platform_settings.site_name|default:'Market City App' }}: horarios, dirección, promociones y carta digital.{% endif %}">
+  <meta property="og:title" content="{{ business.name }}{% if business.commune %} · {{ business.commune }}{% endif %} | {{ platform_settings.site_name|default:'MarketCity' }}">
+  <meta property="og:description" content="{% if business.description %}{{ business.description|truncatechars:160 }}{% else %}Visita {{ business.name }} en {{ platform_settings.site_name|default:'MarketCity' }}: horarios, dirección, promociones y carta digital.{% endif %}">
   <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' business.slug %}">
   <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ business.cover_url_or_default }}">
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
@@ -155,7 +155,7 @@
             </a>
           {% endif %}
           {% if business.phone_whatsapp %}
-            <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }}%2C%20te%20encontr%C3%A9%20en%20{{ platform_settings.site_name|default:'Market City App'|urlencode }}"
+            <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }}%2C%20te%20encontr%C3%A9%20en%20{{ platform_settings.site_name|default:'MarketCity'|urlencode }}"
                target="_blank" rel="noopener"
                onclick="sendMcTelemetry('click_whatsapp')"
                class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition">

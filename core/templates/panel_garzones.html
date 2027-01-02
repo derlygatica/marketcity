@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Panel de Garzones · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Panel de Garzones · {{ business.name }} · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
   <style>
     html, body { max-width: 100%; overflow-x: hidden; }
@@ -18,12 +18,13 @@
     <div class="hidden md:block">
       {% include 'partials/session_bar.html' %}
     </div>
+    {% include 'partials/pos_admin_nav.html' with active_panel='waiter' %}
   {% endif %}
   <header class="relative sm:sticky sm:top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
     <div class="max-w-5xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
         {% if platform_settings and platform_settings.logo_url %}
-          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'MarketCity' }}"
                class="h-9 w-auto object-contain rounded-lg bg-white/95 p-0.5 shrink-0">
         {% else %}
           <span class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-black uppercase shrink-0">Garzón</span>
@@ -865,7 +866,7 @@
             <div class="flex justify-between font-black text-sm text-slate-900 pt-1 border-t border-slate-200"><span>Total general:</span><span>$<span x-text="grandTotal.toLocaleString('es-CL')"></span></span></div>
           </div>
 
-          {% if business.is_cashier_enabled and not is_owner_admin %}
+          {% if not business.can_waiter_checkout and not is_owner_admin %}
             <div class="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-900 font-bold">
               Cobro centralizado en Caja: el cliente o garzón debe pasar por Caja para pagar y cerrar esta cuenta.
             </div>

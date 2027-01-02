@@ -1,7 +1,7 @@
 from django.urls import path
 from django.http import HttpResponse
 from django.shortcuts import redirect
-from . import views
+from . import views, views_screens
 from .models import PlatformSettings
 
 
@@ -73,6 +73,9 @@ urlpatterns = [
     path('panel/save-category/', views.save_category, name='save_category'),
     path('panel/delete-category/<int:cat_id>/', views.delete_category, name='delete_category'),
     path('panel/save-promotion/', views.save_promotion, name='save_promotion'),
+    path('panel/mantenimiento-pos/', views.owner_pos_kitchen_maintenance, name='owner_pos_kitchen_maintenance'),
+    path('panel/pos-config/save/', views.owner_save_pos_settings, name='owner_save_pos_settings'),
+    path('panel/pos-config/terminal-token/', views.owner_regenerate_terminal_token, name='owner_regenerate_terminal_token'),
     path('panel/toggle-promotion/<int:promo_id>/', views.toggle_promotion, name='toggle_promotion'),
     path('panel/delete-promotion/<int:promo_id>/', views.delete_promotion, name='delete_promotion'),
     path('panel/update-settings/', views.update_profile_settings, name='update_profile_settings'),
@@ -84,6 +87,7 @@ urlpatterns = [
 
     # Gestión de Personal / Garzones desde Panel del Locatario
     path('panel/staff/save/', views.save_business_staff, name='save_business_staff'),
+    path('panel/staff/<int:staff_id>/update/', views.update_business_staff, name='update_business_staff'),
     path('panel/staff/toggle-email-token/', views.toggle_business_staff_email_token, name='toggle_business_staff_email_token'),
     path('panel/staff/<int:staff_id>/toggle-email-token/', views.toggle_business_staff_user_email_token, name='toggle_business_staff_user_email_token'),
     path('panel/staff/<int:staff_id>/toggle/', views.toggle_business_staff, name='toggle_business_staff'),
@@ -119,6 +123,8 @@ urlpatterns = [
     path('t/<slug:slug>/caja/pedido/<uuid:order_id>/cobrar/', views.cashier_checkout_order, name='cashier_checkout_order'),
     path('t/<slug:slug>/caja/pedido/<uuid:order_id>/agregar/', views.cashier_add_items, name='cashier_add_items'),
     path('t/<slug:slug>/caja/pedido/<uuid:order_id>/anular/', views.cashier_void_order, name='cashier_void_order'),
+    path('t/<slug:slug>/ticket/<uuid:ticket_id>/imprimir/', views.pos_print_ticket, name='pos_print_ticket'),
+    path('t/<slug:slug>/pedido/<uuid:order_id>/imprimir/', views.pos_print_order_receipt, name='pos_print_order_receipt'),
     path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/cobrar/', views.waiter_checkout_order, name='waiter_checkout_order'),
     path('t/<slug:slug>/garzones/pedido/<uuid:order_id>/admin-accion/', views.waiter_admin_table_action, name='waiter_admin_table_action'),
     path('t/<slug:slug>/garzones/reporte/', views.waiter_shift_report, name='waiter_shift_report'),
@@ -132,6 +138,8 @@ urlpatterns = [
     path('superadmin/comercio/<uuid:business_id>/accion/', views.superadmin_business_action, name='superadmin_business_action'),
     path('superadmin/promo/<int:promo_id>/accion/', views.superadmin_promo_action, name='superadmin_promo_action'),
     path('superadmin/banner/<int:banner_id>/accion/', views.superadmin_banner_action, name='superadmin_banner_action'),
+    path('superadmin/ads/costos/', views.superadmin_ad_settings_action, name='superadmin_ad_settings_action'),
+    path('superadmin/ads/formato/<int:fmt_id>/accion/', views.superadmin_ad_format_action, name='superadmin_ad_format_action'),
     path('superadmin/ads/recarga/<int:req_id>/accion/', views.superadmin_ad_recharge_action, name='superadmin_ad_recharge_action'),
     path('superadmin/ads/revision/<int:ad_id>/accion/', views.superadmin_ad_review_action, name='superadmin_ad_review_action'),
     path('superadmin/catalogo/accion/', views.superadmin_catalog_action, name='superadmin_catalog_action'),
@@ -143,6 +151,23 @@ urlpatterns = [
 
     # APIs JSON, Geocodificación & Telemetría Silenciosa
     path('api/geocode/suggest/', views.api_geocode_suggest, name='api_geocode_suggest'),
+
+    # Módulo Pantallas Digitales / Cartelería TV (QR Pairing + Sync + Web Player + Gestión)
+    path('api/pantallas/pairing/start/', views_screens.screen_pairing_start, name='screen_pairing_start'),
+    path('api/pantallas/pairing/status/<str:pairing_token>/', views_screens.screen_pairing_status, name='screen_pairing_status'),
+    path('api/pantallas/fcm/register/', views_screens.screen_api_register_fcm, name='screen_api_register_fcm'),
+    path('api/pantallas/sync/', views_screens.screen_api_sync, name='screen_api_sync'),
+    path('pantallas/vincular/<str:pairing_token>/', views_screens.screen_pairing_confirm_view, name='screen_pairing_confirm'),
+    path('pantallas/player/', views_screens.screen_web_player, name='screen_web_player'),
+    path('panel/pantallas/save/', views_screens.owner_screen_save, name='owner_screen_save'),
+    path('panel/pantallas/<uuid:screen_id>/accion/', views_screens.owner_screen_action, name='owner_screen_action'),
+    path('panel/pantallas/<uuid:screen_id>/item/save/', views_screens.owner_screen_item_save, name='owner_screen_item_save'),
+    path('panel/pantallas/item/<uuid:item_id>/delete/', views_screens.owner_screen_item_delete, name='owner_screen_item_delete'),
+    path('panel/pantallas/cupos/solicitar/', views_screens.owner_screen_quota_request, name='owner_screen_quota_request'),
+    path('superadmin/pantallas/planes/save/', views_screens.superadmin_screen_plan_save, name='superadmin_screen_plan_save'),
+    path('superadmin/pantallas/planes/<int:plan_id>/delete/', views_screens.superadmin_screen_plan_delete, name='superadmin_screen_plan_delete'),
+    path('superadmin/pantallas/cupos/<int:req_id>/accion/', views_screens.superadmin_screen_quota_action, name='superadmin_screen_quota_action'),
+    path('superadmin/pantallas/admin-accion/', views_screens.superadmin_screen_admin_action, name='superadmin_screen_admin_action'),
     path('api/geocode/reverse/', views.api_geocode_reverse, name='api_geocode_reverse'),
     path('api/status/<uuid:business_id>/', views.api_check_status, name='api_check_status'),
     path('api/telemetry/<uuid:business_id>/', views.api_telemetry, name='api_telemetry'),

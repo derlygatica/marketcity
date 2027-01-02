@@ -39,6 +39,7 @@ from django.views.decorators.http import require_POST
 
 from .models import (
     AdBanner,
+    AdFormat,
     AdRechargeRequest,
     AdWallet,
     AdWalletTransaction,
@@ -53,6 +54,7 @@ from .models import (
     CustomerCoupon,
     CustomerMissionProgress,
     CustomerProfile,
+    DigitalScreen,
     KitchenTicket,
     MembershipPlan,
     OperatingLog,
@@ -62,6 +64,8 @@ from .models import (
     PlatformSettings,
     Product,
     ProductCategory,
+    ScreenPlan,
+    ScreenQuotaRequest,
     Promotion,
     PromotionItem,
     SpecialClosure,
@@ -116,6 +120,7 @@ PLATFORM_MODULE_CATALOG = {
     'mod_loyalty': 'Fidelización: Seguidores, Misiones y Cupones',
     'mod_stories': 'Historias / Estados de Comercios',
     'mod_ads_studio': 'Publicidad Autogestionada (Créditos, CPC y Alcance)',
+    'mod_digital_screens': 'Pantallas Digitales / Cartelería TV (Web y Android TV)',
 }
 
 CONNECTED_MODULE_CODES = {
@@ -141,6 +146,7 @@ CONNECTED_MODULE_CODES = {
     'mod_cashier',
     'mod_loyalty',
     'mod_ads_studio',
+    'mod_digital_screens',
 }
 
 
@@ -361,7 +367,7 @@ def _issue_turn_login_token(request, user: User = None, ttl_hours: int = 16, sta
             subject = f"Código y enlace de acceso a tu turno · {staff.business.name}"
             body = (
                 f"Hola {staff.first_name or staff.username},\n\n"
-                f"Para iniciar tu turno en {staff.business.name} (Market City App) puedes ingresar este código:\n"
+                f"Para iniciar tu turno en {staff.business.name} (MarketCity) puedes ingresar este código:\n"
                 f"Código: {token_obj.code}\n\n"
                 f"O abrir directamente tu sesión desde este enlace (útil si ingresas desde otro dispositivo):\n"
                 f"{magic_url}\n\n"
@@ -395,10 +401,10 @@ def _issue_turn_login_token(request, user: User = None, ttl_hours: int = 16, sta
         reverse('verify_turn_login_link', args=[token_obj.link_token])
     )
     if user and user.email:
-        subject = "Código y enlace de acceso a tu turno · Market City App"
+        subject = "Código y enlace de acceso a tu turno · MarketCity"
         body = (
             f"Hola {user.first_name or user.username},\n\n"
-            f"Para iniciar tu turno en Market City App puedes ingresar este código:\n"
+            f"Para iniciar tu turno en MarketCity puedes ingresar este código:\n"
             f"Código: {token_obj.code}\n\n"
             f"O abrir directamente tu sesión desde este enlace (útil si ingresas desde otro dispositivo):\n"
             f"{magic_url}\n\n"
@@ -717,7 +723,7 @@ def ad_click_redirect_view(request, ad_id):
 
 
 def get_active_regions_and_communes():
-    """REQ-16: Obtiene Regiones y Comunas habilitadas en Market City App."""
+    """REQ-16: Obtiene Regiones y Comunas habilitadas en MarketCity."""
     active_qs = Business.objects.filter(is_active=True, is_approved=True)
     region_map = {}
     for row in active_qs.values('region', 'commune').distinct():
@@ -862,7 +868,8 @@ def explore_directory(request):
 
     businesses_qs = Business.objects.filter(
         is_active=True,
-        is_approved=True
+        is_approved=True,
+        is_public_profile=True,
     ).select_related('category', 'operation_type', 'membership_plan')
 
     if selected_region:
@@ -1156,7 +1163,7 @@ def business_profile(request, slug):
     is_owner_or_admin = request.user.is_authenticated and (
         request.user.is_superuser or business.owner_id == request.user.id
     )
-    if (not business.is_active or not business.is_approved) and not is_owner_or_admin:
+    if (not business.is_active or not business.is_approved or not business.is_public_profile) and not is_owner_or_admin:
         messages.info(request, "Este comercio no se encuentra disponible públicamente en este momento.")
         return redirect('explore_directory')
     now = timezone.now()
@@ -1224,7 +1231,7 @@ def public_menu(request, slug):
     is_owner_or_admin = request.user.is_authenticated and (
         request.user.is_superuser or business.owner_id == request.user.id
     )
-    if (not business.is_active or not business.is_approved) and not is_owner_or_admin:
+    if (not business.is_active or not business.is_approved or not business.is_public_profile) and not is_owner_or_admin:
         messages.info(request, "Este comercio no se encuentra disponible públicamente en este momento.")
         return redirect('explore_directory')
     if not business.has_active_catalog:
@@ -1508,9 +1515,11 @@ def _process_application_submission(request, existing_owner=None):
     creds = generate_turn_login_credentials(ttl_hours=48)
     email_req = _is_email_verification_enabled() if existing_owner is None else False
 
+    is_public_profile = request.POST.get('hide_public_profile') != 'on'
     app_obj = BusinessApplication.objects.create(
         existing_owner=existing_owner,
         entity_type=entity_type,
+        is_public_profile=is_public_profile,
         owner_full_name=owner_full_name,
         owner_rut=normalized_rut,
         phone=normalized_phone,
@@ -1565,13 +1574,13 @@ def _process_application_submission(request, existing_owner=None):
         )
         try:
             send_mail(
-                subject="Confirma tu correo en Market City App",
+                subject="Confirma tu correo en MarketCity",
                 message=(
                     f"Hola {owner_full_name or business_name},\n\n"
                     f"Recibimos tu pre-registro para '{business_name}'.\n"
                     f"Confirma tu correo haciendo clic aquí:\n{verify_url}\n\n"
                     f"Código de confirmación: {app_obj.email_verification_code}\n\n"
-                    f"Luego nuestro equipo revisará tu solicitud antes del alta definitiva en Market City App."
+                    f"Luego nuestro equipo revisará tu solicitud antes del alta definitiva en MarketCity."
                 ),
                 from_email=None,
                 recipient_list=[normalized_email],
@@ -1645,6 +1654,19 @@ def client_login_view(request):
     if request.user.is_authenticated:
         return redirect(next_url or 'explore_directory')
 
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        prefill_promo = (
+            Promotion.objects.filter(pk=int(promo_id_param), business__owner=request.user)
+            .select_related('business', 'business__category', 'product')
+            .first()
+        )
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
+    )
+
     if request.method == 'POST':
         if _rate_limit_exceeded(request, 'client_login', limit=12, window=60):
             messages.error(request, "Demasiados intentos de inicio de sesión. Espera un minuto antes de reintentar.")
@@ -1685,6 +1707,19 @@ def client_register_view(request):
         return redirect(next_url or 'explore_directory')
 
     reg_data = {}
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        prefill_promo = (
+            Promotion.objects.filter(pk=int(promo_id_param), business__owner=request.user)
+            .select_related('business', 'business__category', 'product')
+            .first()
+        )
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
+    )
+
     if request.method == 'POST':
         full_name = request.POST.get('full_name', '').strip()
         email_raw = request.POST.get('email', '').strip()
@@ -1737,10 +1772,10 @@ def client_register_view(request):
                 activate_url = request.build_absolute_uri(reverse('client_activate_email', args=[token]))
                 try:
                     send_mail(
-                        subject="Activa tu cuenta de cliente · Market City App",
+                        subject="Activa tu cuenta de cliente · MarketCity",
                         message=(
                             f"Hola {full_name},\n\n"
-                            f"Gracias por registrarte en Market City App.\n"
+                            f"Gracias por registrarte en MarketCity.\n"
                             f"Para activar tu cuenta y validar tu correo electrónico, abre el siguiente enlace:\n\n"
                             f"{activate_url}\n\n"
                             f"Este enlace es válido por 48 horas."
@@ -1798,6 +1833,19 @@ def client_activate_email_view(request, token):
 def client_password_reset_view(request):
     if not _is_client_auth_enabled():
         return redirect('explore_directory')
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        prefill_promo = (
+            Promotion.objects.filter(pk=int(promo_id_param), business__owner=request.user)
+            .select_related('business', 'business__category', 'product')
+            .first()
+        )
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
+    )
+
     if request.method == 'POST':
         email = normalize_email(request.POST.get('email', ''))
         user = User.objects.filter(email__iexact=email).first() if email else None
@@ -1806,10 +1854,10 @@ def client_password_reset_view(request):
             reset_url = request.build_absolute_uri(reverse('client_password_reset_confirm', args=[token]))
             try:
                 send_mail(
-                    subject="Recuperar contraseña · Market City App",
+                    subject="Recuperar contraseña · MarketCity",
                     message=(
                         f"Hola {user.first_name or user.username},\n\n"
-                        f"Recibimos una solicitud para restablecer tu contraseña en Market City App.\n"
+                        f"Recibimos una solicitud para restablecer tu contraseña en MarketCity.\n"
                         f"Abre este enlace (válido por 1 hora) para crear una nueva clave:\n\n"
                         f"{reset_url}\n\n"
                         f"Si no solicitaste este cambio, ignora este mensaje."
@@ -1840,6 +1888,19 @@ def client_password_reset_confirm_view(request, token):
         messages.error(request, "Este enlace ya fue utilizado o expiró.")
         return redirect('client_password_reset')
 
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        prefill_promo = (
+            Promotion.objects.filter(pk=int(promo_id_param), business__owner=request.user)
+            .select_related('business', 'business__category', 'product')
+            .first()
+        )
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
+    )
+
     if request.method == 'POST':
         p1 = request.POST.get('new_password', '')
         p2 = request.POST.get('confirm_password', '')
@@ -1856,6 +1917,24 @@ def client_password_reset_confirm_view(request, token):
     return render(request, 'cliente_reset_password.html', {'reset_mode': 'confirm'})
 
 
+def _get_missing_ad_verification_requirements(user, profile):
+    """Retorna la lista de requisitos faltantes para poder publicar anuncios."""
+    if getattr(user, 'is_superuser', False):
+        return []
+    missing = []
+    if not (getattr(user, 'first_name', '') or '').strip():
+        missing.append('Nombre completo')
+    if not profile or not (profile.phone or '').strip():
+        missing.append('Teléfono / WhatsApp')
+    if not profile or not (profile.rut or '').strip():
+        missing.append('RUT personal')
+    if not profile or not profile.email_verified:
+        missing.append('Verificación de correo electrónico')
+    if not profile or profile.identity_status != 'approved':
+        missing.append('Aprobación de identidad (Cédula)')
+    return missing
+
+
 @login_required
 def my_account_view(request):
     default_role = 'admin' if (request.user.is_superuser or request.user.is_staff) else 'cliente'
@@ -1864,8 +1943,103 @@ def my_account_view(request):
         profile.role = 'admin'
         profile.save(update_fields=['role'])
 
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        prefill_promo = (
+            Promotion.objects.filter(pk=int(promo_id_param), business__owner=request.user)
+            .select_related('business', 'business__category', 'product')
+            .first()
+        )
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
+    )
+
     if request.method == 'POST':
         action = request.POST.get('action', '').strip()
+
+        if action == 'boost_promo':
+            if not prefill_promo:
+                messages.error(request, "No se encontró la promoción seleccionada.")
+                return redirect('ad_studio')
+            slot = request.POST.get('slot', 'flash_deals').strip()
+            if slot not in ('flash_deals', 'feed_card'):
+                slot = 'flash_deals'
+            fmt_flash = AdFormat.objects.filter(code=slot).first()
+            ad_cpc_val = fmt_flash.cpc_clp if (fmt_flash and fmt_flash.cpc_clp is not None) else default_cpc
+            ad_cpv_val = fmt_flash.cpv_clp if (fmt_flash and fmt_flash.cpv_clp is not None) else default_cpv
+            reach_scope = request.POST.get('reach_scope', 'commune').strip()
+            if reach_scope not in dict(AdBanner.REACH_SCOPE_CHOICES):
+                reach_scope = 'commune'
+            try:
+                reach_radius_km = max(1, min(200, int(request.POST.get('reach_radius_km', 10) or 10)))
+            except ValueError:
+                reach_radius_km = 10
+            target_region = request.POST.get('target_region', '').strip()[:80] or (prefill_promo.business.region or '')[:80]
+            target_commune = request.POST.get('target_commune', '').strip()[:80] or (prefill_promo.business.commune or '')[:80]
+            try:
+                budget_clp = max(0, int(request.POST.get('budget_clp', 0) or 0))
+            except ValueError:
+                budget_clp = 0
+            if budget_clp < ad_cpc_val:
+                messages.error(request, f"El presupuesto mínimo debe cubrir al menos 1 clic (${ad_cpc_val} CLP).")
+                return redirect(f"{reverse('ad_studio')}?promo_id={prefill_promo.id}")
+
+            with transaction.atomic():
+                locked_wallet = AdWallet.objects.select_for_update().get(pk=wallet.pk)
+                if locked_wallet.balance_clp < budget_clp:
+                    messages.error(request, f"Saldo insuficiente en tu billetera (${locked_wallet.balance_clp} CLP disponibles).")
+                    return redirect(f"{reverse('ad_studio')}?promo_id={prefill_promo.id}")
+                locked_wallet.balance_clp = F('balance_clp') - budget_clp
+                locked_wallet.total_spent_clp = F('total_spent_clp') + budget_clp
+                locked_wallet.save(update_fields=['balance_clp', 'total_spent_clp', 'updated_at'])
+                locked_wallet.refresh_from_db()
+
+                subtitle_auto = (prefill_promo.description or f"Oferta ${prefill_promo.promo_price} (-{prefill_promo.discount_pct}%)")[:200]
+                ad = AdBanner(
+                    owner=request.user,
+                    business=prefill_promo.business,
+                    product=prefill_promo.product,
+                    promotion=prefill_promo,
+                    title=prefill_promo.title[:120],
+                    subtitle=subtitle_auto,
+                    slot=slot,
+                    ad_format=fmt_flash,
+                    cta_type='product',
+                    cta_text='Ver Oferta',
+                    target_url=prefill_promo_url,
+                    reach_scope=reach_scope,
+                    reach_radius_km=reach_radius_km,
+                    center_lat=prefill_promo.business.latitude,
+                    center_lng=prefill_promo.business.longitude,
+                    is_national=(reach_scope == 'country'),
+                    target_region=target_region if reach_scope in ('region', 'commune') else '',
+                    target_commune=target_commune if reach_scope == 'commune' else '',
+                    image=prefill_promo.image if prefill_promo.image else None,
+                    approval_status='pending_review',
+                    is_cpc_enabled=True,
+                    budget_clp=budget_clp,
+                    spent_clp=0,
+                    cpc_clp=ad_cpc_val,
+                    cpv_clp=ad_cpv_val,
+                    valid_until=prefill_promo.valid_until,
+                    is_active=True,
+                )
+                ad.save()
+                if prefill_promo.business and prefill_promo.business.category_id:
+                    ad.excluded_categories.set([prefill_promo.business.category])
+                AdWalletTransaction.objects.create(
+                    wallet=locked_wallet,
+                    tx_type='reserve',
+                    amount_clp=-budget_clp,
+                    balance_after_clp=locked_wallet.balance_clp,
+                    ad_banner=ad,
+                    note=f'Destaque Oferta Flash #{prefill_promo.pk} ({prefill_promo.title[:40]})',
+                    created_by=request.user,
+                )
+            messages.success(request, f"✓ Presupuesto asignado para destacar «{prefill_promo.title}». Quedó en revisión para activarse con prioridad.")
+            return redirect('ad_studio')
 
         if action == 'update_profile':
             first_name = request.POST.get('first_name', '').strip()
@@ -1920,10 +2094,10 @@ def my_account_view(request):
             confirm_url = request.build_absolute_uri(reverse('confirm_email_change', args=[token]))
             try:
                 send_mail(
-                    subject="Confirma tu nuevo correo · Market City App",
+                    subject="Confirma tu nuevo correo · MarketCity",
                     message=(
                         f"Hola {request.user.first_name or request.user.username},\n\n"
-                        f"Solicitaste cambiar tu correo en Market City App a: {clean_new_email}\n"
+                        f"Solicitaste cambiar tu correo en MarketCity a: {clean_new_email}\n"
                         f"Abre este enlace (válido por 24 horas) para confirmar y aplicar el cambio:\n\n"
                         f"{confirm_url}\n\n"
                         f"Si no solicitaste este cambio, ignora este mensaje."
@@ -1970,6 +2144,21 @@ def my_account_view(request):
         Order.objects.filter(customer_user=request.user).select_related('business').prefetch_related('items').order_by('-created_at')[:25]
     )
     followed_ids = {fb.business_id for fb in followed_businesses}
+    followed_communes = {(fb.business.commune or '').strip().lower() for fb in followed_businesses if fb.business.commune}
+    user_lat = request.GET.get('lat', '').strip()
+    user_lng = request.GET.get('lng', '').strip()
+    radius_param = request.GET.get('radius', '10').strip()
+    try:
+        u_lat = float(user_lat) if user_lat else None
+        u_lng = float(user_lng) if user_lng else None
+    except ValueError:
+        u_lat, u_lng = None, None
+    has_gps = u_lat is not None and u_lng is not None
+    try:
+        max_radius_km = max(1.0, min(50.0, float(radius_param)))
+    except ValueError:
+        max_radius_km = 10.0
+
     raw_account_promos = list(
         Promotion.objects.filter(
             is_active=True,
@@ -1981,7 +2170,7 @@ def my_account_view(request):
         )
         .exclude(channel='local_only')
         .select_related('business', 'product')
-        .order_by('valid_until')[:32]
+        .order_by('valid_until')
     )
     followed_promos = []
     other_promos = []
@@ -1989,15 +2178,34 @@ def my_account_view(request):
         if not promo.is_currently_valid:
             continue
         promo.is_from_followed = promo.business_id in followed_ids
+        promo.distance_label = ''
+        promo._sort_dist = 999999.0
+        if has_gps:
+            if promo.business.latitude is None or promo.business.longitude is None:
+                continue
+            travel = format_travel_times(haversine_km(u_lat, u_lng, promo.business.latitude, promo.business.longitude))
+            if travel['km'] > max_radius_km:
+                continue
+            promo.distance_label = travel['distance_label']
+            promo._sort_dist = travel['km']
+        else:
+            biz_commune = (promo.business.commune or '').strip().lower()
+            if not promo.is_from_followed and (not followed_communes or biz_commune not in followed_communes):
+                continue
+
         if promo.is_from_followed:
             followed_promos.append(promo)
         else:
             other_promos.append(promo)
+
+    followed_promos.sort(key=lambda p: (p._sort_dist, p.valid_until))
+    other_promos.sort(key=lambda p: (p._sort_dist, p.valid_until))
     account_flash_offers = (
         interleave_sponsored_promotions(followed_promos, paid_batch=1, free_batch=2)
         + interleave_sponsored_promotions(other_promos, paid_batch=1, free_batch=2)
     )[:8]
     ad_banners = get_contextual_ad_banners(slot='explore', limit=5)
+    missing_ad_requirements = _get_missing_ad_verification_requirements(request.user, profile)
 
     return render(request, 'mi_cuenta.html', {
         'profile': profile,
@@ -2007,6 +2215,12 @@ def my_account_view(request):
         'purchase_history': purchase_history,
         'account_flash_offers': account_flash_offers,
         'ad_banners': ad_banners,
+        'has_gps': has_gps,
+        'account_radius_km': int(round(max_radius_km)),
+        'user_lat': user_lat,
+        'user_lng': user_lng,
+        'missing_ad_requirements': missing_ad_requirements,
+        'can_publish_ads': len(missing_ad_requirements) == 0,
     })
 
 
@@ -2019,15 +2233,130 @@ def ad_studio_view(request):
 
     cfg = PlatformSettings.get_solo()
     default_cpc = max(1, int(getattr(cfg, 'default_ad_cpc_clp', 50) or 50))
+    default_cpv = max(0, int(getattr(cfg, 'default_ad_cpv_clp', 0) or 0))
+    AdFormat.ensure_defaults()
+    active_ad_formats = list(AdFormat.objects.filter(is_active=True))
+    profile = getattr(request.user, 'profile', None)
+    missing_reqs = _get_missing_ad_verification_requirements(request.user, profile)
+    if missing_reqs:
+        messages.error(
+            request,
+            f"Para ingresar a Publicar Anuncios debes completar y verificar: {', '.join(missing_reqs)}."
+        )
+        return redirect('my_account')
+    can_publish_ads = True
     wallet = AdWallet.get_or_create_for(request.user)
-    user_businesses = list(
-        Business.objects.filter(owner=request.user, is_active=True)
-        .prefetch_related('products')
-        .order_by('name')
+    if request.user.is_superuser:
+        user_businesses = list(
+            Business.objects.filter(is_active=True)
+            .prefetch_related('products')
+            .order_by('name')[:30]
+        )
+    else:
+        user_businesses = list(
+            Business.objects.filter(owner=request.user, is_active=True)
+            .prefetch_related('products')
+            .order_by('name')
+        )
+    if not user_businesses:
+        active_ad_formats = [f for f in active_ad_formats if f.code != 'flash_deals']
+
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        promo_qs = Promotion.objects.filter(pk=int(promo_id_param))
+        if not request.user.is_superuser:
+            promo_qs = promo_qs.filter(business__owner=request.user)
+        prefill_promo = promo_qs.select_related('business', 'business__category', 'product').first()
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
     )
 
     if request.method == 'POST':
         action = request.POST.get('action', '').strip()
+
+        if action == 'boost_promo':
+            if not prefill_promo:
+                messages.error(request, "No se encontró la promoción seleccionada.")
+                return redirect('ad_studio')
+            slot = request.POST.get('slot', 'flash_deals').strip()
+            if slot not in ('flash_deals', 'feed_card'):
+                slot = 'flash_deals'
+            fmt_flash = AdFormat.objects.filter(code=slot).first()
+            ad_cpc_val = fmt_flash.cpc_clp if (fmt_flash and fmt_flash.cpc_clp is not None) else default_cpc
+            ad_cpv_val = fmt_flash.cpv_clp if (fmt_flash and fmt_flash.cpv_clp is not None) else default_cpv
+            reach_scope = request.POST.get('reach_scope', 'commune').strip()
+            if reach_scope not in dict(AdBanner.REACH_SCOPE_CHOICES):
+                reach_scope = 'commune'
+            try:
+                reach_radius_km = max(1, min(200, int(request.POST.get('reach_radius_km', 10) or 10)))
+            except ValueError:
+                reach_radius_km = 10
+            target_region = request.POST.get('target_region', '').strip()[:80] or (prefill_promo.business.region or '')[:80]
+            target_commune = request.POST.get('target_commune', '').strip()[:80] or (prefill_promo.business.commune or '')[:80]
+            try:
+                budget_clp = max(0, int(request.POST.get('budget_clp', 0) or 0))
+            except ValueError:
+                budget_clp = 0
+            if budget_clp < ad_cpc_val:
+                messages.error(request, f"El presupuesto mínimo debe cubrir al menos 1 clic (${ad_cpc_val} CLP).")
+                return redirect(f"{reverse('ad_studio')}?promo_id={prefill_promo.id}")
+
+            with transaction.atomic():
+                locked_wallet = AdWallet.objects.select_for_update().get(pk=wallet.pk)
+                if locked_wallet.balance_clp < budget_clp:
+                    messages.error(request, f"Saldo insuficiente en tu billetera (${locked_wallet.balance_clp} CLP disponibles).")
+                    return redirect(f"{reverse('ad_studio')}?promo_id={prefill_promo.id}")
+                locked_wallet.balance_clp = F('balance_clp') - budget_clp
+                locked_wallet.total_spent_clp = F('total_spent_clp') + budget_clp
+                locked_wallet.save(update_fields=['balance_clp', 'total_spent_clp', 'updated_at'])
+                locked_wallet.refresh_from_db()
+
+                subtitle_auto = (prefill_promo.description or f"Oferta ${prefill_promo.promo_price} (-{prefill_promo.discount_pct}%)")[:200]
+                ad = AdBanner(
+                    owner=request.user,
+                    business=prefill_promo.business,
+                    product=prefill_promo.product,
+                    promotion=prefill_promo,
+                    title=prefill_promo.title[:120],
+                    subtitle=subtitle_auto,
+                    slot=slot,
+                    ad_format=fmt_flash,
+                    cta_type='product',
+                    cta_text='Ver Oferta',
+                    target_url=prefill_promo_url,
+                    reach_scope=reach_scope,
+                    reach_radius_km=reach_radius_km,
+                    center_lat=prefill_promo.business.latitude,
+                    center_lng=prefill_promo.business.longitude,
+                    is_national=(reach_scope == 'country'),
+                    target_region=target_region if reach_scope in ('region', 'commune') else '',
+                    target_commune=target_commune if reach_scope == 'commune' else '',
+                    image=prefill_promo.image if prefill_promo.image else None,
+                    approval_status='pending_review',
+                    is_cpc_enabled=True,
+                    budget_clp=budget_clp,
+                    spent_clp=0,
+                    cpc_clp=ad_cpc_val,
+                    cpv_clp=ad_cpv_val,
+                    valid_until=prefill_promo.valid_until,
+                    is_active=True,
+                )
+                ad.save()
+                if prefill_promo.business and prefill_promo.business.category_id:
+                    ad.excluded_categories.set([prefill_promo.business.category])
+                AdWalletTransaction.objects.create(
+                    wallet=locked_wallet,
+                    tx_type='reserve',
+                    amount_clp=-budget_clp,
+                    balance_after_clp=locked_wallet.balance_clp,
+                    ad_banner=ad,
+                    note=f'Destaque Oferta Flash #{prefill_promo.pk} ({prefill_promo.title[:40]})',
+                    created_by=request.user,
+                )
+            messages.success(request, f"✓ Presupuesto asignado para destacar «{prefill_promo.title}». Quedó en revisión para activarse con prioridad.")
+            return redirect('ad_studio')
 
         if action == 'request_recharge':
             try:
@@ -2053,11 +2382,27 @@ def ad_studio_view(request):
             return redirect('ad_studio')
 
         if action == 'create_ad':
+            if not can_publish_ads:
+                messages.error(
+                    request,
+                    "Tu cuenta aún no está verificada. Debes validar tu correo y tener tu identidad aprobada en Mi Cuenta para publicar anuncios."
+                )
+                return redirect('ad_studio')
             title = request.POST.get('title', '').strip()[:120]
             subtitle = request.POST.get('subtitle', '').strip()[:200]
             keywords = request.POST.get('keywords', '').strip()[:255]
             slot = request.POST.get('slot', 'directory_bottom').strip()
-            if slot not in dict(AdBanner.SLOT_CHOICES):
+            if slot == 'flash_deals' and not user_businesses:
+                messages.error(request, "El formato Ofertas Flash es exclusivo para comercios registrados.")
+                return redirect('ad_studio')
+            fmt_obj = AdFormat.objects.filter(code=slot, is_active=True).first()
+            if not fmt_obj:
+                fmt_obj = active_ad_formats[0] if active_ad_formats else None
+                if fmt_obj:
+                    slot = fmt_obj.code
+            ad_cpc_val = fmt_obj.cpc_clp if (fmt_obj and fmt_obj.cpc_clp is not None) else default_cpc
+            ad_cpv_val = fmt_obj.cpv_clp if (fmt_obj and fmt_obj.cpv_clp is not None) else default_cpv
+            if slot not in dict(AdBanner.SLOT_CHOICES) and not fmt_obj:
                 slot = 'directory_bottom'
             cta_type = request.POST.get('cta_type', 'url').strip()
             if cta_type not in dict(AdBanner.CTA_TYPE_CHOICES):
@@ -2134,6 +2479,9 @@ def ad_studio_view(request):
                     except Exception:
                         image_file = None
 
+            if not image_file and prefill_promo and prefill_promo.image:
+                image_file = prefill_promo.image
+
             with transaction.atomic():
                 locked_wallet = AdWallet.objects.select_for_update().get(pk=wallet.pk)
                 if locked_wallet.balance_clp < budget_clp:
@@ -2148,6 +2496,7 @@ def ad_studio_view(request):
                     owner=request.user,
                     business=biz_obj,
                     product=prod_obj,
+                    promotion=prefill_promo,
                     title=title,
                     subtitle=subtitle,
                     keywords=keywords,
@@ -2168,16 +2517,22 @@ def ad_studio_view(request):
                     is_cpc_enabled=True,
                     budget_clp=budget_clp,
                     spent_clp=0,
-                    cpc_clp=default_cpc,
+                    cpc_clp=ad_cpc_val,
+                    cpv_clp=ad_cpv_val,
+                    ad_format=fmt_obj,
                     max_clicks=max_clicks,
                     max_views=max_views,
                     valid_until=timezone.now() + timedelta(days=days_valid),
                     is_active=True,
                 )
                 ad.save()
-                cat_ids = [int(cid) for cid in request.POST.getlist('target_categories') if str(cid).isdigit()]
-                if cat_ids:
-                    ad.target_categories.set(BusinessCategory.objects.filter(pk__in=cat_ids))
+                excl_ids = {int(cid) for cid in request.POST.getlist('excluded_categories') if str(cid).isdigit()}
+                if biz_obj and biz_obj.category_id:
+                    excl_ids.add(biz_obj.category_id)
+                if prefill_promo and prefill_promo.business and prefill_promo.business.category_id:
+                    excl_ids.add(prefill_promo.business.category_id)
+                if excl_ids:
+                    ad.excluded_categories.set(BusinessCategory.objects.filter(pk__in=excl_ids))
 
                 AdWalletTransaction.objects.create(
                     wallet=locked_wallet,
@@ -2218,6 +2573,8 @@ def ad_studio_view(request):
                         ad.budget_clp = ad.spent_clp
                         ad.is_active = False
                         ad.save(update_fields=['budget_clp', 'is_active'])
+                        if ad.promotion_id:
+                            Promotion.objects.filter(pk=ad.promotion_id).update(is_sponsored=False)
                         AdWalletTransaction.objects.create(
                             wallet=locked_wallet,
                             tx_type='refund',
@@ -2232,18 +2589,24 @@ def ad_studio_view(request):
 
     regions_list, _communes_by_region, all_communes = get_active_regions_and_communes()
     return render(request, 'ad_studio.html', {
+        'can_publish_ads': can_publish_ads,
+        'user_profile': profile,
         'wallet': wallet,
         'transactions': wallet.transactions.all()[:20],
         'recharges': AdRechargeRequest.objects.filter(user=request.user)[:15],
-        'my_ads': AdBanner.objects.filter(owner=request.user).order_by('-id')[:30],
+        'my_ads': AdBanner.objects.filter(owner=request.user).select_related('ad_format', 'business', 'promotion').order_by('-id')[:30],
         'user_businesses': user_businesses,
         'categories': BusinessCategory.objects.all().order_by('name'),
         'regions_list': regions_list,
         'all_communes': all_communes,
         'default_cpc': default_cpc,
+        'default_cpv': default_cpv,
+        'active_ad_formats': active_ad_formats,
         'slot_choices': AdBanner.SLOT_CHOICES,
         'cta_choices': AdBanner.CTA_TYPE_CHOICES,
         'reach_choices': AdBanner.REACH_SCOPE_CHOICES,
+        'prefill_promo': prefill_promo,
+        'prefill_promo_url': prefill_promo_url,
     })
 
 
@@ -2429,6 +2792,19 @@ def register_business(request):
         'phone': owner_profile.phone if owner_profile else '',
         'email': existing_owner.email if existing_owner else '',
     }
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        prefill_promo = (
+            Promotion.objects.filter(pk=int(promo_id_param), business__owner=request.user)
+            .select_related('business', 'business__category', 'product')
+            .first()
+        )
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
+    )
+
     if request.method == 'POST':
         app_obj, errors, form_data = _process_application_submission(request, existing_owner=existing_owner)
         if errors:
@@ -2579,6 +2955,19 @@ def panel_login_view(request):
                 'masked_email': _mask_email(pending_user.email),
             })
 
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        prefill_promo = (
+            Promotion.objects.filter(pk=int(promo_id_param), business__owner=request.user)
+            .select_related('business', 'business__category', 'product')
+            .first()
+        )
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
+    )
+
     if request.method == 'POST':
         identifier = request.POST.get('username', '').strip()
         password = request.POST.get('password', '').strip()
@@ -2595,7 +2984,7 @@ def panel_login_view(request):
             return render(request, 'login.html')
 
         if not user.is_active:
-            messages.error(request, "Tu cuenta aún está pendiente de aprobación o inactiva en Market City App.")
+            messages.error(request, "Tu cuenta aún está pendiente de aprobación o inactiva en MarketCity.")
             return render(request, 'login.html')
 
         if _is_client_only_user(user):
@@ -2700,7 +3089,7 @@ def owner_dashboard(request):
         waiter_biz = _get_waiter_business(request.user)
         if waiter_biz:
             return redirect('waiter_dashboard', slug=waiter_biz.slug)
-        return HttpResponseForbidden("No tienes permisos de locatario asignados en Market City App.")
+        return HttpResponseForbidden("No tienes permisos de locatario asignados en MarketCity.")
 
     business, user_businesses = _get_owner_business(request)
     now_local = timezone.localtime(timezone.now())
@@ -2753,6 +3142,17 @@ def owner_dashboard(request):
             },
             'my_applications': my_applications,
             'all_categories': BusinessCategory.objects.filter(is_active=True),
+        'active_kitchen_tickets_count': KitchenTicket.objects.filter(
+            business=business, status__in=['pending', 'preparing', 'ready']
+        ).count(),
+        'stale_kitchen_tickets_count': KitchenTicket.objects.filter(
+            business=business,
+            status__in=['pending', 'preparing', 'ready'],
+            created_at__lt=timezone.now() - timedelta(hours=24),
+        ).count(),
+        'open_cashier_orders_count': business.orders.filter(
+            is_paid=False, table_closed=False
+        ).exclude(status__in=['cancelled', 'awaiting_waiter']).count(),
             'all_operation_types': OperationType.objects.filter(is_active=True),
             'owner_rut_locked': owner_rut_locked,
             'owner_has_identity_doc': owner_has_identity_doc,
@@ -2876,7 +3276,25 @@ def owner_dashboard(request):
         my_app_filter |= Q(email__iexact=request.user.email)
     my_applications = BusinessApplication.objects.filter(my_app_filter).order_by('-created_at')[:10]
 
+    active_kitchen_tickets_count = KitchenTicket.objects.filter(
+        business=business, status__in=['pending', 'preparing', 'ready']
+    ).count()
+    stale_kitchen_tickets_count = KitchenTicket.objects.filter(
+        business=business,
+        status__in=['pending', 'preparing', 'ready'],
+        created_at__lt=timezone.now() - timedelta(hours=24),
+    ).count()
+    open_cashier_orders_count = business.orders.filter(
+        is_paid=False, table_closed=False
+    ).exclude(status__in=['cancelled', 'awaiting_waiter']).count()
+
     return render(request, 'panel_locatario.html', {
+        'active_kitchen_tickets_count': active_kitchen_tickets_count,
+        'stale_kitchen_tickets_count': stale_kitchen_tickets_count,
+        'open_cashier_orders_count': open_cashier_orders_count,
+        'pos_terminal_token': business.ensure_pos_terminal_token(),
+        'digital_screens': list(business.digital_screens.prefetch_related('playlist_items__linked_product', 'playlist_items__linked_promo').order_by('created_at')),
+        'screen_quota_requests': list(business.screen_quota_requests.order_by('-created_at')[:5]),
         'business': business,
         'user_businesses': user_businesses,
         'business_cards': business_cards,
@@ -2917,6 +3335,17 @@ def owner_dashboard(request):
         'isolated_staff_auth_enabled': isolated_staff_auth_active,
         'my_applications': my_applications,
         'all_categories': BusinessCategory.objects.filter(is_active=True),
+        'active_kitchen_tickets_count': KitchenTicket.objects.filter(
+            business=business, status__in=['pending', 'preparing', 'ready']
+        ).count(),
+        'stale_kitchen_tickets_count': KitchenTicket.objects.filter(
+            business=business,
+            status__in=['pending', 'preparing', 'ready'],
+            created_at__lt=timezone.now() - timedelta(hours=24),
+        ).count(),
+        'open_cashier_orders_count': business.orders.filter(
+            is_paid=False, table_closed=False
+        ).exclude(status__in=['cancelled', 'awaiting_waiter']).count(),
         'all_operation_types': OperationType.objects.filter(is_active=True),
         'owner_rut_locked': owner_rut_locked,
         'owner_has_identity_doc': owner_has_identity_doc,
@@ -3263,6 +3692,103 @@ def delete_product(request, product_id):
 
 @login_required
 @require_POST
+def owner_pos_kitchen_maintenance(request):
+    business, _ = _get_owner_business(request)
+    if not business:
+        return redirect('owner_dashboard')
+    action = request.POST.get('action', '').strip()
+    if action == 'clear_stale_tickets':
+        cutoff = timezone.now() - timedelta(hours=24)
+        updated = KitchenTicket.objects.filter(
+            business=business,
+            status__in=['pending', 'preparing', 'ready'],
+            created_at__lt=cutoff,
+        ).update(status='delivered', ready_at=timezone.now())
+        messages.success(request, f"✓ Mantenimiento de cocina: {updated} ticket(s) antiguos (+24h) cerrados.")
+    return redirect('/panel/?tab=pedidos')
+
+
+@login_required
+@require_POST
+def owner_save_pos_settings(request):
+    """Guarda parámetros operativos y vistas de Garzones, Caja POS, Cocina, Barra, Pantalla e Impresión."""
+    business, _ = _get_owner_business(request)
+    if not business:
+        return redirect('owner_dashboard')
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '/panel/?tab=pedidos')
+
+    business.allow_waiter_checkout = request.POST.get('allow_waiter_checkout') == 'on'
+
+    def _clamp_int(key, default, lo, hi):
+        raw = request.POST.get(key, '').strip()
+        if raw.isdigit():
+            return max(lo, min(hi, int(raw)))
+        return default
+
+    business.pos_default_tip_pct = _clamp_int('pos_default_tip_pct', business.pos_default_tip_pct or 10, 0, 30)
+    business.pos_allow_quick_sale = request.POST.get('pos_allow_quick_sale') == 'on'
+    business.pos_allow_void_order = request.POST.get('pos_allow_void_order') == 'on'
+
+    business.kds_warning_minutes = _clamp_int('kds_warning_minutes', business.kds_warning_minutes or 10, 1, 120)
+    business.kds_danger_minutes = _clamp_int('kds_danger_minutes', business.kds_danger_minutes or 20, 2, 180)
+    if business.kds_danger_minutes <= business.kds_warning_minutes:
+        business.kds_danger_minutes = business.kds_warning_minutes + 5
+    business.kds_ready_limit = _clamp_int('kds_ready_limit', business.kds_ready_limit or 12, 4, 50)
+
+    business.display_refresh_seconds = _clamp_int('display_refresh_seconds', business.display_refresh_seconds or 8, 3, 60)
+    business.display_show_customer_name = request.POST.get('display_show_customer_name') == 'on'
+    business.display_sound_enabled = request.POST.get('display_sound_enabled') == 'on'
+
+    paper = request.POST.get('printer_paper_width', '80mm').strip()
+    if paper in ('80mm', '58mm'):
+        business.printer_paper_width = paper
+    business.printer_auto_print_kitchen = request.POST.get('printer_auto_print_kitchen') == 'on'
+    business.printer_auto_print_bar = request.POST.get('printer_auto_print_bar') == 'on'
+    business.printer_header_note = request.POST.get('printer_header_note', '').strip()[:120]
+
+    business.qr_expiration_minutes = _clamp_int('qr_expiration_minutes', business.qr_expiration_minutes or 20, 1, 120)
+
+    bar_mode = request.POST.get('bar_mode', '').strip()
+    if bar_mode in ('station', 'expediter', 'both'):
+        business.bar_mode = bar_mode
+
+    business.save(update_fields=[
+        'allow_waiter_checkout',
+        'pos_default_tip_pct',
+        'pos_allow_quick_sale',
+        'pos_allow_void_order',
+        'kds_warning_minutes',
+        'kds_danger_minutes',
+        'kds_ready_limit',
+        'display_refresh_seconds',
+        'display_show_customer_name',
+        'display_sound_enabled',
+        'printer_paper_width',
+        'printer_auto_print_kitchen',
+        'printer_auto_print_bar',
+        'printer_header_note',
+        'qr_expiration_minutes',
+        'bar_mode',
+    ])
+    messages.success(request, "✓ Parámetros operativos de POS, Cocina, Barra, Pantalla e Impresión guardados.")
+    return redirect(next_url)
+
+
+@login_required
+@require_POST
+def owner_regenerate_terminal_token(request):
+    """Regenera el enlace de Terminal Compartido (revoca pantallas abiertas con el enlace anterior)."""
+    business, _ = _get_owner_business(request)
+    if not business:
+        return redirect('owner_dashboard')
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '/panel/?tab=pedidos')
+    business.ensure_pos_terminal_token(force=True)
+    messages.success(request, "✓ Enlace de Terminal Compartido regenerado. Los accesos anteriores fueron revocados.")
+    return redirect(next_url)
+
+
+@login_required
+@require_POST
 def save_promotion(request):
     business, _ = _get_owner_business(request)
     if not business:
@@ -3341,6 +3867,13 @@ def save_promotion(request):
     promo.valid_from = dt_from or now_local
     promo.valid_until = dt_until or (now_local + timedelta(hours=3))
     promo.is_active = True
+    promo_img = request.FILES.get('image')
+    if promo_img:
+        f_err = _validate_uploaded_file(promo_img, _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, max_mb=5, label='imagen de la promoción')
+        if f_err:
+            messages.error(request, f_err)
+            return redirect('/panel/?tab=promos')
+        promo.image = promo_img
     promo.save()
 
     promo.items.all().delete()
@@ -3350,6 +3883,8 @@ def save_promotion(request):
             PromotionItem.objects.create(promotion=promo, product=prod_obj, quantity=1)
 
     messages.success(request, f"⚡ Promoción '{promo.title}' activada.")
+    if request.POST.get('promote_to_ads') == 'on':
+        return redirect(f"{reverse('ad_studio')}?promo_id={promo.id}")
     return redirect('/panel/?tab=promos')
 
 
@@ -3499,6 +4034,7 @@ def update_profile_settings(request):
     business.enable_cashier_module = request.POST.get('enable_cashier_module') == 'on'
     business.enable_loyalty_module = request.POST.get('enable_loyalty_module') == 'on'
     business.enable_stories_module = request.POST.get('enable_stories_module') == 'on'
+    business.enable_digital_screens_module = request.POST.get('enable_digital_screens_module') == 'on'
     business.accepts_dine_in = request.POST.get('accepts_dine_in') == 'on'
     business.accepts_pickup = request.POST.get('accepts_pickup') == 'on'
     business.accepts_delivery = request.POST.get('accepts_delivery') == 'on'
@@ -4015,8 +4551,8 @@ def save_business_staff(request):
         messages.error(request, "El módulo de personal y garzones aislados está pausado para este comercio.")
         return redirect(next_url)
 
-    if not business.can_use_waiter_panel:
-        messages.error(request, "El módulo de personal y garzones no está habilitado para este comercio.")
+    if not business.can_manage_pos_staff:
+        messages.error(request, "Ningún módulo operativo POS (Garzones, Cocina, Barra o Caja) está habilitado para este comercio.")
         return redirect(next_url)
 
     username_raw = request.POST.get('username', '').strip()
@@ -4088,7 +4624,7 @@ def save_business_staff(request):
         login_url = request.build_absolute_uri(reverse('staff_login', args=[business.slug]))
         try:
             send_mail(
-                subject=f"Acceso de personal en '{business.name}' · Market City App",
+                subject=f"Acceso de personal en '{business.name}' · MarketCity",
                 message=(
                     f"Hola {first_name},\n\n"
                     f"Fuiste registrado/a en el equipo de '{business.name}' con el rol: {staff_obj.roles_labels_display}.\n\n"
@@ -4120,6 +4656,55 @@ def save_business_staff(request):
         existing_staff.save()
         messages.success(request, f"👤 Datos de personal '{existing_staff.first_name}' ({existing_staff.username}) actualizados.")
 
+    return redirect(next_url)
+
+
+@login_required
+@require_POST
+def update_business_staff(request, staff_id):
+    """Actualiza nombre, correo, clave opcional y múltiples roles de un integrante existente."""
+    user_businesses = _get_user_businesses(request.user)
+    biz_id = request.POST.get('business_id', '').strip()
+    business = user_businesses.filter(pk=biz_id).first() if biz_id else None
+    if not business:
+        business, _ = _get_owner_business(request)
+    next_url = _safe_redirect_url(request, request.POST.get('next'), '/panel/?tab=mas')
+    if not business:
+        return redirect('owner_dashboard')
+
+    staff_obj = get_object_or_404(BusinessStaff, pk=staff_id, business=business)
+    first_name = request.POST.get('first_name', '').strip()
+    email_raw = request.POST.get('email', '').strip()
+    password = request.POST.get('password', '').strip()
+    selected_roles = [
+        r.strip() for r in request.POST.getlist('staff_roles')
+        if r.strip() in dict(BusinessStaff.STAFF_ROLE_CHOICES)
+    ]
+    if not selected_roles:
+        messages.error(request, "Debes seleccionar al menos un rol para el integrante.")
+        return redirect(next_url)
+
+    if not first_name:
+        messages.error(request, "Debes ingresar el nombre completo del integrante.")
+        return redirect(next_url)
+
+    try:
+        normalized_email = validate_valid_email(email_raw)
+    except ValidationError as exc:
+        messages.error(request, exc.message)
+        return redirect(next_url)
+
+    staff_obj.first_name = first_name
+    staff_obj.email = normalized_email
+    staff_obj.staff_role = selected_roles[0]
+    staff_obj.extra_roles = ','.join(selected_roles[1:])
+    if password:
+        if not (len(password) >= 8 and any(c.isalpha() for c in password) and any(c.isdigit() for c in password)):
+            messages.error(request, "Si cambias la contraseña, debe tener al menos 8 caracteres con letras y números.")
+            return redirect(next_url)
+        staff_obj.password_hash = make_password(password)
+    staff_obj.save()
+    messages.success(request, f"✓ Personal '{staff_obj.first_name}' actualizado ({staff_obj.roles_labels_display}).")
     return redirect(next_url)
 
 
@@ -4268,19 +4853,33 @@ def _clear_staff_session(request, business, staff=None):
     request.session.modified = True
 
 
+TERMINAL_CAPABLE_VIEWS = {
+    'kitchen_dashboard', 'kitchen_live_poll', 'kitchen_ticket_advance',
+    'bar_dashboard', 'bar_live_poll', 'bar_ticket_advance',
+    'order_display_screen', 'pos_print_ticket',
+}
+
+
 def staff_or_owner_required(view_func):
     """
-    Decorador propio para vistas aisladas de garzones (/t/<slug>/garzones/...).
-    Valida sesión independiente de BusinessStaff para ese comercio, o permite al
-    dueño del comercio / superuser entrar para pruebas, sin pisar request.user.
+    Decorador propio para vistas operativas POS (/t/<slug>/garzones|cocina|barra|caja|pantalla/...).
+    Valida sesión independiente de BusinessStaff para ese comercio, permite al dueño/superuser
+    entrar con su cuenta (o ?modo=admin), y habilita enlace de Terminal Compartido para KDS/Barra/Pantalla.
     """
     @wraps(view_func)
     def _wrapped(request, slug, *args, **kwargs):
         business = get_object_or_404(Business, slug=slug, is_active=True)
-        if not _is_isolated_staff_auth_enabled(business=business):
-            messages.info(request, "El acceso al panel de garzones está pausado para este comercio.")
+        terminal_param = (request.GET.get('terminal') or request.POST.get('terminal') or '').strip()
+        is_shared_terminal = bool(
+            terminal_param
+            and business.pos_terminal_token
+            and view_func.__name__ in TERMINAL_CAPABLE_VIEWS
+            and terminal_param == business.pos_terminal_token
+        )
+        if not is_shared_terminal and not _is_isolated_staff_auth_enabled(business=business):
+            messages.info(request, "El acceso operativo está pausado para este comercio.")
             return redirect('business_profile', slug=business.slug)
-        staff = _get_active_staff_for_business(request, business)
+        staff = None if is_shared_terminal else _get_active_staff_for_business(request, business)
         is_owner_or_admin = (
             request.user.is_authenticated
             and (request.user.is_superuser or business.owner_id == request.user.id)
@@ -4290,20 +4889,21 @@ def staff_or_owner_required(view_func):
                 _clear_staff_session(request, business, staff=None)
                 staff = None
 
-        if not staff and not is_owner_or_admin:
+        if not is_shared_terminal and not staff and not is_owner_or_admin:
             return redirect('staff_login', slug=business.slug)
-
-        if not business.has_active_waiter_panel and not (request.user.is_authenticated and request.user.is_superuser):
-            return HttpResponseForbidden("El módulo de garzones no está activo para este local.")
 
         request.staff_business = business
         request.active_staff = staff
+        request.is_shared_terminal = is_shared_terminal
+        request.terminal_token = terminal_param if is_shared_terminal else ''
         return view_func(request, slug, *args, **kwargs)
     return _wrapped
 
 
 def _require_staff_roles(request, *allowed_roles):
-    """Restringe acceso por rol específico dentro del personal del local (dueño/admin siempre permitido)."""
+    """Restringe acceso por rol específico dentro del personal del local (dueño/admin o terminal compartida permitido)."""
+    if getattr(request, 'is_shared_terminal', False):
+        return None
     staff = getattr(request, 'active_staff', None)
     if staff is None:
         return None
@@ -4341,6 +4941,19 @@ def staff_login_view(request, slug):
                 'pending_verification': True,
                 'masked_email': _mask_email(pending_staff.email),
             })
+
+    promo_id_param = (request.GET.get('promo_id') or request.POST.get('promo_id') or '').strip()
+    prefill_promo = None
+    if promo_id_param.isdigit():
+        prefill_promo = (
+            Promotion.objects.filter(pk=int(promo_id_param), business__owner=request.user)
+            .select_related('business', 'business__category', 'product')
+            .first()
+        )
+    prefill_promo_url = (
+        request.build_absolute_uri(f"{reverse('public_menu', args=[prefill_promo.business.slug])}?src=web&add_promo={prefill_promo.id}")
+        if prefill_promo else ''
+    )
 
     if request.method == 'POST':
         if _rate_limit_exceeded(request, f'staff_login:{slug}', limit=12, window=60):
@@ -4568,6 +5181,8 @@ def waiter_dashboard(request, slug):
     is_owner_admin = bool(
         staff is None and request.user.is_authenticated and (request.user.is_superuser or business.owner_id == request.user.id)
     )
+    if not business.has_active_waiter_panel and not is_owner_admin:
+        return HttpResponseForbidden("El módulo de garzones no está activo para este local.")
 
     now_local = timezone.localtime(timezone.now())
     categories = business.product_categories.prefetch_related('products', 'subcategories__products').all()
@@ -5144,23 +5759,28 @@ def kitchen_dashboard(request, slug):
         created_at__date=now_local.date(),
     ).select_related('order').prefetch_related('items').order_by('created_at')
 
+    ready_limit = max(4, min(50, int(getattr(business, 'kds_ready_limit', 12) or 12)))
     pending_tickets = list(base_qs.filter(status='pending'))
     preparing_tickets = list(base_qs.filter(status='preparing'))
-    ready_tickets = list(base_qs.filter(status__in=['ready', 'bar_pending', 'bar_ready']).order_by('-ready_at', '-created_at')[:12])
+    ready_tickets = list(base_qs.filter(status__in=['ready', 'bar_pending', 'bar_ready']).order_by('-ready_at', '-created_at')[:ready_limit])
+    term_tok = getattr(request, 'terminal_token', '')
+    term_qs = f"?terminal={term_tok}" if term_tok else ""
 
     return render(request, 'panel_cocina.html', {
         'business': business,
         'panel_mode': 'kitchen',
         'module_enabled': business.is_kitchen_enabled,
-        'staff_display_name': _get_waiter_display_name(request, staff),
-        'is_owner_admin': _is_waiter_owner_admin(request, business),
+        'staff_display_name': 'Terminal Cocina (Compartida)' if getattr(request, 'is_shared_terminal', False) else _get_waiter_display_name(request, staff),
+        'is_owner_admin': False if getattr(request, 'is_shared_terminal', False) else _is_waiter_owner_admin(request, business),
+        'is_shared_terminal': getattr(request, 'is_shared_terminal', False),
+        'terminal_token': term_tok,
         'pending_tickets': pending_tickets,
         'preparing_tickets': preparing_tickets,
         'ready_tickets': ready_tickets,
         'known_pending_ids_json': json.dumps([str(t.id) for t in pending_tickets]),
         'total_active_count': len(pending_tickets) + len(preparing_tickets) + len(ready_tickets),
         'advance_url_prefix': f"/t/{business.slug}/cocina/ticket/",
-        'poll_url': reverse('kitchen_live_poll', kwargs={'slug': business.slug}),
+        'poll_url': f"{reverse('kitchen_live_poll', kwargs={'slug': business.slug})}{term_qs}",
     })
 
 
@@ -5202,7 +5822,7 @@ def kitchen_ticket_advance(request, slug, ticket_id):
             ticket.order.status = 'ready'
             ticket.order.save(update_fields=['status'])
 
-    return redirect('kitchen_dashboard', slug=business.slug)
+    return redirect(f"{reverse('kitchen_dashboard', kwargs={'slug': business.slug})}?terminal={request.terminal_token}" if getattr(request, 'terminal_token', '') else reverse('kitchen_dashboard', kwargs={'slug': business.slug}))
 
 
 @staff_or_owner_required
@@ -5241,23 +5861,28 @@ def bar_dashboard(request, slug):
         created_at__date=now_local.date(),
     ).select_related('order').prefetch_related('items').order_by('created_at')
 
+    ready_limit = max(4, min(50, int(getattr(business, 'kds_ready_limit', 12) or 12)))
     pending_tickets = list(base_qs.filter(Q(station='bar', status='pending') | Q(status='bar_pending')))
     preparing_tickets = list(base_qs.filter(station='bar', status='preparing'))
-    ready_tickets = list(base_qs.filter(Q(station='bar', status='ready') | Q(status='bar_ready')).order_by('-ready_at', '-created_at')[:12])
+    ready_tickets = list(base_qs.filter(Q(station='bar', status='ready') | Q(status='bar_ready')).order_by('-ready_at', '-created_at')[:ready_limit])
+    term_tok = getattr(request, 'terminal_token', '')
+    term_qs = f"?terminal={term_tok}" if term_tok else ""
 
     return render(request, 'panel_cocina.html', {
         'business': business,
         'panel_mode': 'bar',
         'module_enabled': business.is_bar_enabled,
-        'staff_display_name': _get_waiter_display_name(request, staff),
-        'is_owner_admin': _is_waiter_owner_admin(request, business),
+        'staff_display_name': 'Terminal Barra (Compartida)' if getattr(request, 'is_shared_terminal', False) else _get_waiter_display_name(request, staff),
+        'is_owner_admin': False if getattr(request, 'is_shared_terminal', False) else _is_waiter_owner_admin(request, business),
+        'is_shared_terminal': getattr(request, 'is_shared_terminal', False),
+        'terminal_token': term_tok,
         'pending_tickets': pending_tickets,
         'preparing_tickets': preparing_tickets,
         'ready_tickets': ready_tickets,
         'known_pending_ids_json': json.dumps([str(t.id) for t in pending_tickets]),
         'total_active_count': len(pending_tickets) + len(preparing_tickets) + len(ready_tickets),
         'advance_url_prefix': f"/t/{business.slug}/barra/ticket/",
-        'poll_url': reverse('bar_live_poll', kwargs={'slug': business.slug}),
+        'poll_url': f"{reverse('bar_live_poll', kwargs={'slug': business.slug})}{term_qs}",
     })
 
 
@@ -5296,7 +5921,7 @@ def bar_ticket_advance(request, slug, ticket_id):
             ticket.handled_by_staff = staff
         ticket.save(update_fields=['status', 'ready_at', 'handled_by_staff'])
 
-    return redirect('bar_dashboard', slug=business.slug)
+    return redirect(f"{reverse('bar_dashboard', kwargs={'slug': business.slug})}?terminal={request.terminal_token}" if getattr(request, 'terminal_token', '') else reverse('bar_dashboard', kwargs={'slug': business.slug}))
 
 
 @staff_or_owner_required
@@ -5329,13 +5954,16 @@ def order_display_screen(request, slug):
         created_at__date=now_local.date(),
     ).select_related('order').order_by('created_at')
 
+    ready_limit = max(4, min(50, int(getattr(business, 'kds_ready_limit', 15) or 15)))
     preparing_tickets = list(base_qs.filter(status__in=['pending', 'preparing', 'bar_pending']))
-    ready_tickets = list(base_qs.filter(status__in=['ready', 'bar_ready']).order_by('-ready_at', '-created_at')[:15])
+    ready_tickets = list(base_qs.filter(status__in=['ready', 'bar_ready']).order_by('-ready_at', '-created_at')[:ready_limit])
 
     return render(request, 'pantalla_pedidos.html', {
         'business': business,
         'preparing_tickets': preparing_tickets,
         'ready_tickets': ready_tickets,
+        'is_owner_admin': False if getattr(request, 'is_shared_terminal', False) else _is_waiter_owner_admin(request, business),
+        'is_shared_terminal': getattr(request, 'is_shared_terminal', False),
     })
 
 
@@ -5603,8 +6231,8 @@ def waiter_checkout_order(request, slug, order_id):
         return denied
     business = request.staff_business
     staff = getattr(request, 'active_staff', None)
-    if business.is_cashier_enabled and staff is not None:
-        messages.error(request, "Este local tiene habilitado el Módulo de Caja. El cobro se realiza exclusivamente en Caja.")
+    if not business.can_waiter_checkout and staff is not None:
+        messages.error(request, "Este local restringió el cobro en Garzones. El cobro se realiza exclusivamente en Caja POS.")
         return redirect('waiter_dashboard', slug=business.slug)
 
     order = get_object_or_404(Order, pk=order_id, business=business)
@@ -5674,10 +6302,11 @@ def cashier_dashboard(request, slug):
 
     table_orders = []
     other_orders = []
+    tip_pct = max(0, min(30, int(getattr(business, 'pos_default_tip_pct', 10) or 10)))
     for ord_obj in unpaid_qs:
         sub = sum(i.subtotal for i in ord_obj.items.all())
         ord_obj.items_subtotal = sub
-        ord_obj.tip_10_suggested = round_half_up_int(sub * 10, 100)
+        ord_obj.tip_10_suggested = round_half_up_int(sub * tip_pct, 100)
         if ord_obj.delivery_type == 'dine_in':
             table_orders.append(ord_obj)
         else:
@@ -5779,7 +6408,9 @@ def cashier_quick_sale(request, slug):
     if not business.is_cashier_enabled:
         return HttpResponseForbidden("El módulo de Caja está desactivado en este local.")
     staff = getattr(request, 'active_staff', None)
-
+    if staff is not None and not business.pos_allow_quick_sale and 'supervisor' not in staff.roles_list:
+        messages.error(request, "La Venta Rápida está restringida para cajeros en este local.")
+        return redirect('cashier_dashboard', slug=business.slug)
     customer_name = request.POST.get('customer_name', '').strip()[:120] or 'Venta Rápida en Caja'
     notes = request.POST.get('notes', '').strip()
     order = Order.objects.create(
@@ -5841,6 +6472,9 @@ def cashier_void_order(request, slug, order_id):
     if not business.is_cashier_enabled:
         return HttpResponseForbidden("El módulo de Caja está desactivado en este local.")
     staff = getattr(request, 'active_staff', None)
+    if staff is not None and not business.pos_allow_void_order and 'supervisor' not in staff.roles_list:
+        messages.error(request, "La anulación de ventas está restringida al Administrador o Encargado.")
+        return redirect('cashier_dashboard', slug=business.slug)
     order = get_object_or_404(Order, pk=order_id, business=business)
 
     reason = request.POST.get('void_reason', '').strip()[:180] or 'Anulado en Caja'
@@ -5859,6 +6493,45 @@ def cashier_void_order(request, slug, order_id):
     order.kitchen_tickets.exclude(status__in=['delivered', 'cancelled']).update(status='cancelled')
     messages.info(request, f"Venta/Pedido {order.short_code} anulado correctamente.")
     return redirect('cashier_dashboard', slug=business.slug)
+
+
+@staff_or_owner_required
+def pos_print_ticket(request, slug, ticket_id):
+    """Vista térmica (80mm / 58mm) imprimible para comanda física de Cocina o Barra."""
+    denied = _require_staff_roles(request, 'kitchen', 'bar', 'waiter', 'cashier', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
+    ticket = get_object_or_404(KitchenTicket, pk=ticket_id, business=business)
+    return render(request, 'pos_print_ticket.html', {
+        'business': business,
+        'ticket': ticket,
+        'order': ticket.order,
+        'items': list(ticket.items.all()),
+        'print_mode': 'ticket',
+        'auto_print': request.GET.get('auto') == '1',
+    })
+
+
+@staff_or_owner_required
+def pos_print_order_receipt(request, slug, order_id):
+    """Vista térmica (80mm / 58mm) imprimible para comprobante / comanda completa de un pedido."""
+    denied = _require_staff_roles(request, 'waiter', 'cashier', 'supervisor')
+    if denied:
+        return denied
+    business = request.staff_business
+    order = get_object_or_404(Order, pk=order_id, business=business)
+    items = list(order.items.all())
+    subtotal = sum(i.subtotal for i in items)
+    return render(request, 'pos_print_ticket.html', {
+        'business': business,
+        'ticket': None,
+        'order': order,
+        'items': items,
+        'subtotal': subtotal,
+        'print_mode': 'order',
+        'auto_print': request.GET.get('auto') == '1',
+    })
 
 
 @staff_or_owner_required
@@ -6121,7 +6794,72 @@ def superadmin_dashboard(request):
     except Exception:
         territory_items = []
 
+    AdFormat.ensure_defaults()
+    scr_q = (request.GET.get('scr_q') or '').strip()
+    scr_cat = (request.GET.get('scr_cat') or '').strip()
+    scr_status = (request.GET.get('scr_status') or 'all').strip()
+
+    all_screens_base = list(
+        DigitalScreen.objects.select_related('business', 'business__category', 'business__screen_plan').order_by('-created_at')
+    )
+    scr_online_count = sum(1 for s in all_screens_base if s.is_active and s.is_online_recent)
+    scr_updated_count = sum(1 for s in all_screens_base if s.is_active and s.is_up_to_date)
+    scr_outdated_count = sum(1 for s in all_screens_base if s.is_active and s.is_bound and not s.is_up_to_date)
+    scr_offline_count = sum(1 for s in all_screens_base if s.is_active and s.is_bound and not s.is_online_recent)
+    scr_unbound_count = sum(1 for s in all_screens_base if not s.is_bound)
+
+    filtered_screens = []
+    for s in all_screens_base:
+        if scr_q:
+            haystack = f"{s.name} {s.business.name} {s.business.rut} {s.bound_device_id} {s.bound_device_name}".lower()
+            if scr_q.lower() not in haystack:
+                continue
+        if scr_cat and str(s.business.category_id or '') != scr_cat:
+            continue
+        if scr_status == 'online' and not (s.is_active and s.is_online_recent):
+            continue
+        elif scr_status == 'updated' and not (s.is_active and s.is_up_to_date):
+            continue
+        elif scr_status == 'outdated' and not (s.is_active and s.is_bound and not s.is_up_to_date):
+            continue
+        elif scr_status == 'offline' and not (s.is_active and s.is_bound and not s.is_online_recent):
+            continue
+        elif scr_status == 'paused' and s.is_active:
+            continue
+        elif scr_status == 'unbound' and s.is_bound:
+            continue
+        filtered_screens.append(s)
+
+    cat_counts = {}
+    for s in all_screens_base:
+        cname = s.business.category.name if s.business.category else 'Sin rubro'
+        cat_counts[cname] = cat_counts.get(cname, 0) + 1
+    total_scr_for_pct = max(1, len(all_screens_base))
+    screen_cat_chart = [
+        {'name': k, 'count': v, 'pct': round((v / total_scr_for_pct) * 100)}
+        for k, v in sorted(cat_counts.items(), key=lambda x: -x[1])[:6]
+    ]
+    pending_screen_quotas = list(
+        ScreenQuotaRequest.objects.filter(status='pending').select_related('business').order_by('-created_at')[:30]
+    )
+
     return render(request, 'panel_superadmin.html', {
+        'screen_plans': ScreenPlan.objects.all().order_by('order', 'free_screens_included'),
+        'digital_screens_list': filtered_screens[:100],
+        'pending_screen_quotas': pending_screen_quotas,
+        'scr_q': scr_q,
+        'scr_cat': scr_cat,
+        'scr_status': scr_status,
+        'screen_kpis': {
+            'total': len(all_screens_base),
+            'online': scr_online_count,
+            'updated': scr_updated_count,
+            'outdated': scr_outdated_count,
+            'offline': scr_offline_count,
+            'unbound': scr_unbound_count,
+            'pending_quotas': len(pending_screen_quotas),
+        },
+        'screen_cat_chart': screen_cat_chart,
         'period': period,
         'q': q,
         'kpis': kpis,
@@ -6144,9 +6882,11 @@ def superadmin_dashboard(request):
         'orders': Order.objects.select_related('business').all()[:50],
         'order_statuses': Order.STATUS_CHOICES,
         'promotions': Promotion.objects.select_related('business').all()[:50],
-        'banners': AdBanner.objects.prefetch_related('target_categories', 'excluded_categories').all(),
+        'banners': AdBanner.objects.select_related('owner', 'ad_format').prefetch_related('target_categories', 'excluded_categories').all(),
+        'ad_formats': AdFormat.objects.all(),
+        'ad_wallets': AdWallet.objects.select_related('user').order_by('-balance_clp')[:30],
         'pending_ad_recharges': AdRechargeRequest.objects.filter(status='pending').select_related('user')[:30],
-        'pending_ad_banners': AdBanner.objects.filter(approval_status='pending_review').select_related('owner', 'business')[:30],
+        'pending_ad_banners': AdBanner.objects.filter(approval_status='pending_review').select_related('owner', 'business', 'ad_format').prefetch_related('excluded_categories')[:30],
         'banner_slots': AdBanner.SLOT_CHOICES,
         'system_modules': system_modules_list,
         'available_module_choices': available_module_choices,
@@ -6268,10 +7008,10 @@ def superadmin_application_action(request, app_id):
         if app_obj.email:
             try:
                 send_mail(
-                    subject=f"Información solicitada sobre tu postulación '{app_obj.business_name}' · Market City App",
+                    subject=f"Información solicitada sobre tu postulación '{app_obj.business_name}' · MarketCity",
                     message=(
                         f"Hola {app_obj.owner_full_name or app_obj.business_name},\n\n"
-                        f"Revisamos tu solicitud de registro para '{app_obj.business_name}' en Market City App.\n"
+                        f"Revisamos tu solicitud de registro para '{app_obj.business_name}' en MarketCity.\n"
                         f"Para continuar con el alta, necesitamos que revises lo siguiente:\n\n"
                         f"Motivo / Detalle:\n{admin_notes}\n\n"
                         f"Acciones a seguir:\n"
@@ -6307,7 +7047,7 @@ def superadmin_application_action(request, app_id):
             register_url = request.build_absolute_uri(reverse('register_business'))
             try:
                 send_mail(
-                    subject=f"Resultado de tu postulación '{app_obj.business_name}' · Market City App",
+                    subject=f"Resultado de tu postulación '{app_obj.business_name}' · MarketCity",
                     message=(
                         f"Hola {app_obj.owner_full_name or app_obj.business_name},\n\n"
                         f"Lamentablemente tu postulación para '{app_obj.business_name}' no fue aprobada en esta revisión.\n\n"
@@ -6371,6 +7111,12 @@ def superadmin_application_action(request, app_id):
                 biz = Business.objects.create(
                     owner=owner_user,
                     entity_type=app_obj.entity_type,
+                    is_public_profile=app_obj.is_public_profile,
+                    enable_digital_screens_module=(not app_obj.is_public_profile),
+                    show_catalog=app_obj.is_public_profile,
+                    show_prices=app_obj.is_public_profile,
+                    show_promos=app_obj.is_public_profile,
+                    show_orders=app_obj.is_public_profile,
                     name=app_obj.business_name,
                     rut=normalize_rut(app_obj.business_rut),
                     legal_name=app_obj.legal_name,
@@ -6400,10 +7146,10 @@ def superadmin_application_action(request, app_id):
             notes_line = f"\nNotas de administración:\n{admin_notes}\n" if admin_notes else ""
             try:
                 send_mail(
-                    subject=f"¡Tu local '{app_obj.business_name}' fue aprobado! · Market City App",
+                    subject=f"¡Tu local '{app_obj.business_name}' fue aprobado! · MarketCity",
                     message=(
                         f"Hola {app_obj.owner_full_name or app_obj.business_name},\n\n"
-                        f"¡Buenas noticias! Tu comercio '{app_obj.business_name}' ya fue dado de alta en Market City App.\n"
+                        f"¡Buenas noticias! Tu comercio '{app_obj.business_name}' ya fue dado de alta en MarketCity.\n"
                         f"{notes_line}\n"
                         f"Acciones a seguir:\n"
                         f"1. Ingresa a tu Panel de Locatario en: {login_url}\n"
@@ -6613,7 +7359,7 @@ def superadmin_business_action(request, business_id):
             panel_url = request.build_absolute_uri(reverse('owner_dashboard'))
             try:
                 send_mail(
-                    subject=f"Notificación sobre tu comercio '{biz.name}' · Market City App",
+                    subject=f"Notificación sobre tu comercio '{biz.name}' · MarketCity",
                     message=(
                         f"Hola {biz.owner.first_name or biz.owner.username},\n\n"
                         f"Te informamos que tu comercio '{biz.name}' fue dado de baja / pausado en revisión.\n\n"
@@ -6722,6 +7468,79 @@ def superadmin_promo_action(request, promo_id):
 
 @user_passes_test(_is_superadmin, login_url='panel_login')
 @require_POST
+def superadmin_ad_settings_action(request):
+    cfg = PlatformSettings.get_solo()
+    try:
+        cfg.default_ad_cpc_clp = max(1, int(request.POST.get('default_ad_cpc_clp', cfg.default_ad_cpc_clp) or 50))
+    except ValueError:
+        pass
+    try:
+        cfg.default_ad_cpv_clp = max(0, int(request.POST.get('default_ad_cpv_clp', cfg.default_ad_cpv_clp) or 0))
+    except ValueError:
+        pass
+    cfg.save(update_fields=['default_ad_cpc_clp', 'default_ad_cpv_clp', 'updated_at'])
+    messages.success(request, f"✓ Costos globales actualizados: ${cfg.default_ad_cpc_clp} CPC / ${cfg.default_ad_cpv_clp} CPV.")
+    return redirect('/superadmin/?tab=banners')
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
+def superadmin_ad_format_action(request, fmt_id):
+    if fmt_id == 0:
+        name = request.POST.get('name', '').strip()[:100]
+        code = slugify(request.POST.get('code', '').strip() or name).replace('-', '_')[:40]
+        aspect = request.POST.get('aspect_ratio', '1:1').strip()
+        if aspect not in dict(AdFormat.ASPECT_CHOICES):
+            aspect = '1:1'
+        try:
+            w = max(0, int(request.POST.get('recommended_width', 400) or 400))
+            h = max(0, int(request.POST.get('recommended_height', 400) or 400))
+        except ValueError:
+            w, h = 400, 400
+        cpc_raw = request.POST.get('cpc_clp', '').strip()
+        cpv_raw = request.POST.get('cpv_clp', '').strip()
+        if not name or not code:
+            messages.error(request, "Ingresa un nombre y código válido para el formato.")
+            return redirect('/superadmin/?tab=banners')
+        if AdFormat.objects.filter(code=code).exists():
+            messages.error(request, f"Ya existe un formato con código '{code}'.")
+            return redirect('/superadmin/?tab=banners')
+        AdFormat.objects.create(
+            code=code,
+            name=name,
+            description=request.POST.get('description', '').strip()[:200],
+            aspect_ratio=aspect,
+            recommended_width=w,
+            recommended_height=h,
+            cpc_clp=int(cpc_raw) if cpc_raw.isdigit() else None,
+            cpv_clp=int(cpv_raw) if cpv_raw.isdigit() else None,
+            is_active=True,
+        )
+        messages.success(request, f"✓ Nuevo formato de anuncio «{name}» creado.")
+        return redirect('/superadmin/?tab=banners')
+
+    fmt = get_object_or_404(AdFormat, pk=fmt_id)
+    action = request.POST.get('action', 'toggle').strip()
+    if action == 'toggle':
+        fmt.is_active = not fmt.is_active
+        fmt.save(update_fields=['is_active'])
+        messages.success(request, f"✓ Formato «{fmt.name}» {'habilitado' if fmt.is_active else 'deshabilitado'}.")
+    elif action == 'update':
+        new_name = request.POST.get('name', '').strip()[:100]
+        if new_name:
+            fmt.name = new_name
+        fmt.description = request.POST.get('description', '').strip()[:200]
+        cpc_raw = request.POST.get('cpc_clp', '').strip()
+        cpv_raw = request.POST.get('cpv_clp', '').strip()
+        fmt.cpc_clp = int(cpc_raw) if cpc_raw.isdigit() else None
+        fmt.cpv_clp = int(cpv_raw) if cpv_raw.isdigit() else None
+        fmt.save(update_fields=['name', 'description', 'cpc_clp', 'cpv_clp'])
+        messages.success(request, f"✓ Formato «{fmt.name}» y sus tarifas actualizadas.")
+    return redirect('/superadmin/?tab=banners')
+
+
+@user_passes_test(_is_superadmin, login_url='panel_login')
+@require_POST
 def superadmin_ad_recharge_action(request, req_id):
     req = get_object_or_404(AdRechargeRequest, pk=req_id)
     action = request.POST.get('action', '').strip()
@@ -6754,6 +7573,8 @@ def superadmin_ad_review_action(request, ad_id):
             ad.reviewed_at = timezone.now()
             ad.is_active = True
             ad.save(update_fields=['approval_status', 'rejection_reason', 'reviewed_by', 'reviewed_at', 'is_active'])
+            if ad.promotion_id:
+                Promotion.objects.filter(pk=ad.promotion_id).update(is_sponsored=True, sponsored_until=ad.valid_until)
             messages.success(request, f"✓ Anuncio «{ad.title}» aprobado y publicado.")
         elif action == 'reject':
             reason = (request.POST.get('rejection_reason', '').strip() or 'No cumple con las políticas de contenido.')[:240]
@@ -6779,6 +7600,8 @@ def superadmin_ad_review_action(request, ad_id):
                     created_by=request.user,
                 )
             ad.save(update_fields=['approval_status', 'rejection_reason', 'reviewed_by', 'reviewed_at', 'is_active', 'budget_clp'])
+            if ad.promotion_id:
+                Promotion.objects.filter(pk=ad.promotion_id).update(is_sponsored=False)
             messages.success(request, f"Anuncio «{ad.title}» rechazado y saldo devuelto.")
     return redirect('/superadmin/?tab=banners')
 
@@ -6790,9 +7613,10 @@ def superadmin_banner_action(request, banner_id):
         title = request.POST.get('title', '').strip()
         target_url = request.POST.get('target_url', '').strip()
         slot = request.POST.get('slot', 'any').strip()
-        if slot not in dict(AdBanner.SLOT_CHOICES):
+        fmt_obj = AdFormat.objects.filter(code=slot).first()
+        if not fmt_obj and slot not in dict(AdBanner.SLOT_CHOICES):
             slot = 'any'
-        is_dual_split = (request.POST.get('is_dual_split') == 'on') or (slot == 'dual_fixed')
+        is_dual_split = (request.POST.get('is_dual_split') == 'on') or (slot == 'dual_fixed') or (fmt_obj and fmt_obj.aspect_ratio == 'text')
         is_national = request.POST.get('is_national') == 'on'
         target_region = request.POST.get('target_region', '').strip()
         valid_until_str = request.POST.get('valid_until', '').strip()
@@ -6800,6 +7624,9 @@ def superadmin_banner_action(request, banner_id):
         if dt_until and timezone.is_naive(dt_until):
             dt_until = timezone.make_aware(dt_until, timezone.get_current_timezone())
         if title and target_url:
+            if not (target_url.startswith('http://') or target_url.startswith('https://')):
+                messages.error(request, "La URL de destino debe comenzar con https:// o http://")
+                return redirect('/superadmin/?tab=banners')
             banner_img = request.FILES.get('image')
             f_err = _validate_uploaded_file(banner_img, _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, max_mb=5, label='imagen del banner')
             if f_err:
@@ -6808,15 +7635,22 @@ def superadmin_banner_action(request, banner_id):
             banner = AdBanner.objects.create(
                 title=title,
                 subtitle=request.POST.get('subtitle', '').strip(),
+                keywords=request.POST.get('keywords', '').strip()[:255],
                 target_url=target_url,
                 cta_text=request.POST.get('cta_text', 'Conocer más').strip() or 'Conocer más',
                 slot=slot,
+                ad_format=fmt_obj,
                 is_dual_split=is_dual_split,
                 is_national=is_national,
+                reach_scope='country' if is_national else 'commune',
                 target_region=target_region,
                 target_commune=request.POST.get('target_commune', '').strip(),
                 valid_until=dt_until,
                 image=banner_img,
+                approval_status='approved',
+                reviewed_by=request.user,
+                reviewed_at=timezone.now(),
+                is_cpc_enabled=False,
                 is_active=True
             )
             t_cats = request.POST.getlist('target_categories')
@@ -6833,6 +7667,48 @@ def superadmin_banner_action(request, banner_id):
     if action == 'delete':
         banner.delete()
         return _json_or_redirect(request, {'ok': True, 'deleted': True, 'message': 'Anuncio eliminado.'}, '/superadmin/?tab=banners')
+    if action == 'edit':
+        title = request.POST.get('title', '').strip()[:120]
+        target_url = request.POST.get('target_url', '').strip()
+        if title:
+            banner.title = title
+        if target_url:
+            if not (target_url.startswith('http://') or target_url.startswith('https://')):
+                messages.error(request, "La URL de destino debe comenzar con https:// o http://")
+                return redirect('/superadmin/?tab=banners')
+            banner.target_url = target_url
+        banner.subtitle = request.POST.get('subtitle', '').strip()[:200]
+        banner.cta_text = (request.POST.get('cta_text', '').strip() or 'Conocer más')[:40]
+        banner.keywords = request.POST.get('keywords', '').strip()[:255]
+        banner.target_commune = request.POST.get('target_commune', '').strip()[:80]
+        banner.target_region = request.POST.get('target_region', '').strip()[:80]
+        banner.is_national = request.POST.get('is_national') == 'on'
+        banner.is_dual_split = request.POST.get('is_dual_split') == 'on'
+        try:
+            banner.cpc_clp = max(1, int(request.POST.get('cpc_clp', banner.cpc_clp) or banner.cpc_clp))
+        except ValueError:
+            pass
+        try:
+            banner.cpv_clp = max(0, int(request.POST.get('cpv_clp', banner.cpv_clp) or 0))
+        except ValueError:
+            pass
+        valid_until_str = request.POST.get('valid_until', '').strip()
+        if valid_until_str:
+            dt_until = parse_datetime(valid_until_str)
+            if dt_until:
+                if timezone.is_naive(dt_until):
+                    dt_until = timezone.make_aware(dt_until, timezone.get_current_timezone())
+                banner.valid_until = dt_until
+        new_img = request.FILES.get('image')
+        if new_img:
+            f_err = _validate_uploaded_file(new_img, _ALLOWED_IMAGE_EXTS, _ALLOWED_IMAGE_MIMES, max_mb=5, label='imagen del banner')
+            if f_err:
+                messages.error(request, f_err)
+                return redirect('/superadmin/?tab=banners')
+            banner.image = new_img
+        banner.save()
+        messages.success(request, f"✓ Anuncio «{banner.title}» actualizado.")
+        return redirect('/superadmin/?tab=banners')
     banner.is_active = not banner.is_active
     banner.save(update_fields=['is_active'])
     return _json_or_redirect(request, {
@@ -7026,7 +7902,7 @@ def _serialize_user_for_superadmin(u):
     if (u.is_superuser or u.is_staff) and effective_role == 'cliente':
         effective_role = 'admin'
     effective_role_label = (
-        'Administrador Market City App'
+        'Administrador MarketCity'
         if effective_role == 'admin'
         else (prof.get_role_display() if prof else 'Sin perfil')
     )
@@ -7775,7 +8651,7 @@ def api_create_order(request, business_id):
         payment_label += " (Quedo atento a confirmación de stock para transferir)"
 
     wa_lines = [
-        f"Hola *{business.name}*, hice este pedido desde *Market City App*:",
+        f"Hola *{business.name}*, hice este pedido desde *MarketCity*:",
         f"*Ref:* {order.short_code}",
     ]
     if customer_name:
@@ -7927,6 +8803,8 @@ def waiter_shift_report(request, slug):
     is_owner_admin = bool(
         staff is None and request.user.is_authenticated and (request.user.is_superuser or business.owner_id == request.user.id)
     )
+    if not business.has_active_waiter_panel and not is_owner_admin:
+        return HttpResponseForbidden("El módulo de garzones no está activo para este local.")
     report_type = request.GET.get('tipo', 'turno_local' if is_owner_admin else 'mi_turno').strip()
     if report_type not in ('mi_turno', 'turno_local', 'productos', 'por_persona'):
         report_type = 'turno_local' if is_owner_admin else 'mi_turno'
@@ -7987,7 +8865,7 @@ def waiter_close_shift_with_report(request, slug):
 @require_POST
 def superadmin_platform_settings(request):
     cfg = PlatformSettings.get_solo()
-    cfg.site_name = request.POST.get('site_name', cfg.site_name).strip() or 'Market City App'
+    cfg.site_name = request.POST.get('site_name', cfg.site_name).strip() or 'MarketCity'
     cfg.site_tagline = request.POST.get('site_tagline', '').strip()
     cfg.footer_description = request.POST.get('footer_description', '').strip()
     cfg.support_email = request.POST.get('support_email', '').strip()

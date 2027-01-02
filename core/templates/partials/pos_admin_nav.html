@@ -1,0 +1,42 @@
+{% if is_owner_admin %}
+  <div class="bg-slate-950/95 border-b border-slate-800 px-3 sm:px-4 py-1.5 text-[11px] text-slate-200">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-black uppercase tracking-wider text-[10px]">Modo Admin</span>
+        {% if business.has_active_waiter_panel %}
+          <a href="{% url 'waiter_dashboard' business.slug %}?modo=admin"
+             class="px-2.5 py-1 rounded-lg font-bold transition {% if active_panel == 'waiter' %}bg-amber-500 text-slate-950{% else %}bg-slate-800 hover:bg-slate-700 text-amber-300{% endif %}">
+            Garzones
+          </a>
+        {% endif %}
+        {% if business.is_kitchen_enabled %}
+          <a href="{% url 'kitchen_dashboard' business.slug %}?modo=admin"
+             class="px-2.5 py-1 rounded-lg font-bold transition {% if active_panel == 'kitchen' %}bg-orange-500 text-white{% else %}bg-slate-800 hover:bg-slate-700 text-orange-300{% endif %}">
+            Cocina
+          </a>
+        {% endif %}
+        {% if business.is_bar_enabled %}
+          <a href="{% url 'bar_dashboard' business.slug %}?modo=admin"
+             class="px-2.5 py-1 rounded-lg font-bold transition {% if active_panel == 'bar' %}bg-purple-600 text-white{% else %}bg-slate-800 hover:bg-slate-700 text-purple-300{% endif %}">
+            Barra
+          </a>
+        {% endif %}
+        {% if business.is_cashier_enabled %}
+          <a href="{% url 'cashier_dashboard' business.slug %}?modo=admin"
+             class="px-2.5 py-1 rounded-lg font-bold transition {% if active_panel == 'cashier' %}bg-emerald-600 text-white{% else %}bg-slate-800 hover:bg-slate-700 text-emerald-300{% endif %}">
+            Caja POS
+          </a>
+        {% endif %}
+        {% if business.is_kitchen_enabled or business.is_bar_enabled %}
+          <a href="{% url 'order_display_screen' business.slug %}?modo=admin" target="_blank"
+             class="px-2.5 py-1 rounded-lg font-bold transition {% if active_panel == 'display' %}bg-indigo-600 text-white{% else %}bg-slate-800 hover:bg-slate-700 text-indigo-300{% endif %}">
+            Pantalla TV ↗
+          </a>
+        {% endif %}
+      </div>
+      <a href="{% url 'owner_dashboard' %}?tab=pedidos" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-extrabold">
+        ← Mantenedores / Panel Local
+      </a>
+    </div>
+  </div>
+{% endif %}

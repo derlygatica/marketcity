@@ -4,7 +4,7 @@
       <div class="flex items-center gap-3">
         {% if platform_settings and platform_settings.logo_url %}
           <img src="{{ platform_settings.logo_url }}"
-               alt="{{ platform_settings.site_name|default:'Market City App' }}"
+               alt="{{ platform_settings.site_name|default:'MarketCity' }}"
                width="36" height="36"
                class="h-8 w-8 sm:h-9 sm:w-9 object-contain rounded-lg bg-white p-0.5 shrink-0">
         {% else %}
@@ -14,7 +14,7 @@
         {% endif %}
         <div>
           <p class="text-xs font-bold text-white">
-            {{ platform_settings.site_name|default:"Market City App" }}
+            {{ platform_settings.site_name|default:"MarketCity" }}
           </p>
           <p class="text-xs text-slate-400">
             {{ platform_settings.footer_description|default:"Conectamos comercios locales, cartas digitales y ofertas en tiempo real con vecinos de tu comuna." }}
@@ -39,7 +39,7 @@
       </div>
     </div>
     <div class="mt-4 pt-3 border-t border-slate-800 text-[11px] text-slate-500">
-      {{ platform_settings.copyright_text|default:"© 2026 Market City App · Todos los derechos reservados." }}
+      {% if platform_settings.copyright_text %}{{ platform_settings.copyright_text }}{% else %}© 2026 {{ platform_settings.site_name|default:'MarketCity' }} · Todos los derechos reservados.{% endif %}
     </div>
   </div>
 </footer>

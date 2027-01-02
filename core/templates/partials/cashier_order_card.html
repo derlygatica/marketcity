@@ -63,7 +63,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
       <label class="min-h-[44px] inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-emerald-200 font-extrabold text-emerald-950 cursor-pointer">
         <input type="checkbox" name="use_suggested_tip" x-model="useSuggested" @change="if (useSuggested) customTip = ''" class="w-4 h-4">
-        <span>Propina 10% (${{ order.tip_10_suggested }})</span>
+        <span>Propina {{ business.pos_default_tip_pct|default:10 }}% (${{ order.tip_10_suggested }})</span>
       </label>
       <input type="number" min="0" name="custom_tip_amount" x-model="customTip" @input="if (customTip) useSuggested = false"
              placeholder="Otra propina ($)" class="w-full sm:w-36 min-h-[44px] px-3 py-2 rounded-xl border border-emerald-300 bg-white font-bold">
