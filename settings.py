@@ -4,15 +4,19 @@ Compatible con SQLite local, Open Cloud / VPS y PostgreSQL en producción.
 """
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent
 
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-marketcity-2026-cambiar-clave-en-produccion'
-)
+_DEFAULT_INSECURE_SECRET_KEY = 'django-insecure-marketcity-2026-cambiar-clave-en-produccion'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', _DEFAULT_INSECURE_SECRET_KEY)
 
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() == 'true'
+
+if not DEBUG and (not SECRET_KEY or SECRET_KEY == _DEFAULT_INSECURE_SECRET_KEY):
+    raise ImproperlyConfigured(
+        'En producción (DJANGO_DEBUG=False) debes definir DJANGO_SECRET_KEY en las variables de entorno.'
+    )
 
 ALLOWED_HOSTS = [
     h.strip()
@@ -133,3 +137,21 @@ GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get('GOOGLE_OAUTH_CLIENT_SECRET', '').st
 GOOGLE_OAUTH_REDIRECT_URI = os.environ.get('GOOGLE_OAUTH_REDIRECT_URI', '').strip()
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Límites globales de carga de archivos/formularios y cabeceras básicas
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # 10 MB
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024   # 5 MB
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SECURE_SSL_REDIRECT', 'True').lower() == 'true'
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True

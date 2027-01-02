@@ -4,21 +4,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pre-Registro de Comercio · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Pre-Registro de Comercio · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="{% static 'js/rut_validator.js' %}"></script>
 </head>
-<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-4 gap-5">
+<body class="bg-slate-900 text-white min-h-screen flex flex-col">
+  <main class="flex-1 w-full flex flex-col items-center justify-center p-4 gap-5">
   <div class="w-full max-w-xl bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-5">
     <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
       <div class="space-y-1">
         <div class="flex items-center gap-2">
           {% if platform_settings and platform_settings.logo_url %}
-            <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+            <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'MarketCity' }}"
                  class="h-7 w-auto object-contain rounded shrink-0">
           {% endif %}
           <h1 class="text-xl font-black text-slate-900">
-            Pre-Registro de Local en {{ platform_settings.site_name|default:'Market City App' }}
+            Pre-Registro de Local en {{ platform_settings.site_name|default:'MarketCity' }}
           </h1>
         </div>
         <p class="text-xs text-slate-500">Validaremos tus datos y la existencia del comercio antes de activar tu vitrina.</p>
@@ -38,7 +39,7 @@
 
     {% if my_applications %}
       <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2 text-xs">
-        <h2 class="text-[11px] font-black uppercase tracking-wider text-slate-700">📋 Estado de tus Postulaciones</h2>
+        <h2 class="text-[11px] font-black uppercase tracking-wider text-slate-700 inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='clipboard' class='w-3.5 h-3.5 text-slate-600' %} Estado de tus Postulaciones</h2>
         <div class="divide-y divide-slate-200/80">
           {% for app in my_applications %}
             <div class="py-2 space-y-1">
@@ -60,8 +61,8 @@
                 </p>
               {% endif %}
               {% if app.supporting_document %}
-                <p class="text-[11px] text-emerald-800">
-                  📎 Archivo adjunto actual: <a href="{{ app.supporting_document.url }}" target="_blank" rel="noopener" class="font-extrabold underline">{{ app.supporting_document.name }} ↗</a>
+                <p class="text-[11px] text-emerald-800 inline-flex items-center gap-1">
+                  {% include 'partials/icon.html' with name='paperclip' class='w-3.5 h-3.5' %} Archivo adjunto actual: <a href="{{ app.supporting_document.url }}" target="_blank" rel="noopener" class="font-extrabold underline">{{ app.supporting_document.name }} ↗</a>
                 </p>
               {% endif %}
               {% if app.status == 'appealed' and app.appeal_message %}
@@ -86,127 +87,314 @@
       </div>
     {% endif %}
 
-    <form method="post" action="{% url 'register_business' %}" enctype="multipart/form-data" class="space-y-3 text-xs">
+    <form method="post" action="{% url 'register_business' %}" enctype="multipart/form-data" class="space-y-3 text-xs" id="reg-wizard-form">
       {% csrf_token %}
       <input type="hidden" name="latitude" id="reg-lat" value="{{ form_data.latitude|default:'' }}">
       <input type="hidden" name="longitude" id="reg-lng" value="{{ form_data.longitude|default:'' }}">
       <input type="hidden" name="address_validated" id="reg-addr-validated" value="{{ form_data.address_validated|default:'0' }}">
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Nombre Completo del Propietario *</label>
-          <input type="text" name="owner_full_name" value="{{ form_data.owner_full_name|default:'' }}" required placeholder="Ej: Juan Pérez González"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">RUT del Propietario * (Módulo 11)</label>
-          <input type="text" name="owner_rut" value="{{ form_data.owner_rut|default:'' }}" required placeholder="Ej: 12.345.678-5"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        </div>
+      <!-- Indicador de 2 Pasos -->
+      <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 text-[11px] font-extrabold">
+        <button type="button" id="reg-tab-1" onclick="setRegStep(1)"
+                class="py-2 px-3 rounded-xl bg-slate-900 text-white transition">
+          1. Propietario e Identidad
+        </button>
+        <button type="button" id="reg-tab-2" onclick="goToRegStep2()"
+                class="py-2 px-3 rounded-xl text-slate-600 transition">
+          2. Datos del Local
+        </button>
       </div>
 
-      {% if request.user.is_authenticated %}
-      <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2">
-        <span>✓ Postulando con tu cuenta verificada: <strong>{{ request.user.email|default:request.user.username }}</strong></span>
-      </div>
-      {% endif %}
+      <!-- PASO 1: PROPIETARIO E IDENTIDAD -->
+      <div id="reg-step-1" class="space-y-3">
+        {% if request.user.is_authenticated %}
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2">
+            <span>✓ Postulando con tu cuenta verificada: <strong>{{ request.user.email|default:request.user.username }}</strong></span>
+          </div>
+        {% endif %}
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp *</label>
-          <input type="tel" name="phone" value="{{ form_data.phone|default:'' }}" required placeholder="Ej: +56912345678"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nombre Completo Real del Propietario *</label>
+            <input type="text" name="owner_full_name" id="reg-owner-name" value="{{ form_data.owner_full_name|default:'' }}" required placeholder="Ej: Juan Pérez González"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">
+              RUT del Propietario * {% if owner_rut_locked %}<span class="text-emerald-700 inline-flex items-center gap-1">({% include 'partials/icon.html' with name='lock' class='w-3 h-3' %} Fijo en cuenta)</span>{% endif %}
+            </label>
+            <input type="text" name="owner_rut" id="reg-owner-rut" value="{{ form_data.owner_rut|default:'' }}" required placeholder="Ej: 12.345.678-5"
+                   {% if owner_rut_locked %}readonly{% else %}data-rut-validate{% endif %}
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 {% if owner_rut_locked %}bg-slate-200 text-slate-700 cursor-not-allowed{% else %}bg-slate-50{% endif %} font-semibold">
+          </div>
         </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Teléfono del Propietario * (+56 9 ...)</label>
+            <input type="tel" name="phone" id="reg-owner-phone" value="{{ form_data.phone|default:'' }}" required placeholder="Ej: +56 9 1234 5678"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
+          {% if not request.user.is_authenticated %}
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Correo Electrónico * (Único)</label>
+            <input type="email" name="email" id="reg-owner-email" value="{{ form_data.email|default:'' }}" required placeholder="contacto@tunegocio.cl"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
+          {% endif %}
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Cédula de Identidad / Certificado (para validar RUT y nombre)</label>
+          {% if owner_has_identity_doc %}
+            <p class="text-[11px] text-emerald-700 font-bold mb-1">✓ Ya tienes un documento de identidad cargado en tu cuenta (puedes subir otro solo si deseas actualizarlo).</p>
+          {% endif %}
+          <input type="file" name="owner_identity_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
+                 class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+        </div>
+
         {% if not request.user.is_authenticated %}
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Correo Electrónico * (Único)</label>
-          <input type="email" name="email" value="{{ form_data.email|default:'' }}" required placeholder="contacto@tunegocio.cl"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Usuario de Acceso * (Único)</label>
+            <input type="text" name="username" id="reg-username" value="{{ form_data.username|default:'' }}" required placeholder="Ej: cafepuerto"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Contraseña * (Mín. 8 caracteres)</label>
+            <input type="password" name="password" id="reg-password" required minlength="8" placeholder="Mínimo 8 caracteres"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
         </div>
         {% endif %}
+
+        <p id="reg-step1-err" class="hidden text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2"></p>
+
+        <button type="button" onclick="goToRegStep2()"
+                class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm shadow-sm transition">
+          Siguiente: Datos del Local →
+        </button>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <!-- PASO 2: DATOS DE LA EMPRESA / LOCAL Y UBICACIÓN -->
+      <div id="reg-step-2" class="hidden space-y-3">
         <div>
-          <label class="block font-bold text-slate-700 mb-1">Nombre del Comercio *</label>
-          <input type="text" name="business_name" value="{{ form_data.business_name|default:'' }}" required placeholder="Ej: Café del Puerto"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Comuna *</label>
-          <input type="text" name="commune" id="reg-commune" value="{{ form_data.commune|default:'Hualpén' }}" required
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        </div>
-      </div>
-
-      <div class="space-y-1.5">
-        <label class="block font-bold text-slate-700">Dirección Física del Local * (Validada en Mapa)</label>
-        <input type="text" name="address" id="reg-address" value="{{ form_data.address|default:'' }}" required autocomplete="off"
-               oninput="buscarDireccionRegistro(this.value)"
-               placeholder="Escribe calle y número (ej: Av. Colón 9000, Hualpén) y selecciona la sugerencia"
-               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
-        <p id="reg-addr-status" class="text-[11px] font-bold {% if form_data.address_validated == '1' %}text-emerald-700{% else %}text-amber-700{% endif %}">
-          {% if form_data.address_validated == '1' %}✓ Dirección verificada en mapa{% else %}Selecciona una dirección de la lista sugerida para validarla en el mapa.{% endif %}
-        </p>
-        <div id="reg-addr-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-44 overflow-y-auto bg-white shadow-sm"></div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Rubro</label>
-          <select name="category_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-            <option value="">-- Seleccionar --</option>
-            {% for cat in categories %}
-              <option value="{{ cat.id }}" {% if form_data.category_id == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.icon }} {{ cat.name }}</option>
-            {% endfor %}
+          <label class="block font-bold text-slate-700 mb-1">¿Qué tipo de perfil deseas registrar? *</label>
+          <select name="entity_type" id="reg-entity-type" onchange="onRegEntityTypeChange(this.value)"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900">
+            <option value="business" {% if form_data.entity_type == 'business' or not form_data.entity_type %}selected{% endif %}>Local Comercial / Empresa</option>
+            <option value="service_provider" {% if form_data.entity_type == 'service_provider' %}selected{% endif %}>Persona Natural / Prestador de Servicios (médico, técnico, etc.)</option>
+            <option value="advertiser" {% if form_data.entity_type == 'advertiser' %}selected{% endif %}>Anunciante / Agencia de Publicidad</option>
           </select>
+          <label class="mt-2 flex items-start gap-2 p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 cursor-pointer">
+            <input type="checkbox" name="hide_public_profile" class="mt-0.5" {% if form_data.hide_public_profile %}checked{% endif %}>
+            <span>
+              <strong>No publicar perfil en el Explorador público</strong> (solo uso interno / Pantallas Digitales TV y membresía).
+            </span>
+          </label>
         </div>
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Modalidad Operativa</label>
-          <select name="operation_type_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-            <option value="">-- Seleccionar --</option>
-            {% for op in operation_types %}
-              <option value="{{ op.id }}" {% if form_data.operation_type_id == op.id|stringformat:'s' %}selected{% endif %}>{{ op.name }}</option>
-            {% endfor %}
-          </select>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1" id="reg-biz-name-label">Nombre del Comercio *</label>
+            <input type="text" name="business_name" value="{{ form_data.business_name|default:'' }}" required placeholder="Ej: Café del Puerto"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
+          <div id="reg-biz-rut-wrap">
+            <label class="block font-bold text-slate-700 mb-1">RUT Empresa (opcional)</label>
+            <input type="text" name="business_rut" id="reg-biz-rut" value="{{ form_data.business_rut|default:'' }}" data-rut-validate placeholder="Ej: 76.123.456-7"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
         </div>
-      </div>
 
-      <div>
-        <label class="block font-bold text-slate-700 mb-1">Documento de Respaldo del Local (Patente, Inicio de Actividades o Fachada, opcional)</label>
-        <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
-               class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
-      </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Correo del Local (opcional)</label>
+            <input type="email" name="contact_email" value="{{ form_data.contact_email|default:'' }}" placeholder="local@empresa.cl"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Teléfono del Local (opcional)</label>
+            <input type="tel" name="contact_phone" value="{{ form_data.contact_phone|default:'' }}" placeholder="+56 9 ..."
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">WhatsApp Pedidos (opcional)</label>
+            <input type="tel" name="whatsapp_orders_phone" value="{{ form_data.whatsapp_orders_phone|default:'' }}" placeholder="+56 9 ..."
+                   class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          </div>
+        </div>
 
-      {% if not request.user.is_authenticated %}
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">Usuario de Acceso * (Único)</label>
-          <input type="text" name="username" value="{{ form_data.username|default:'' }}" required placeholder="Ej: cafepuerto"
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Región *</label>
+            <select name="region" id="reg-region" required onchange="onRegRegionChange(this.value)"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="">-- Seleccionar Región --</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Comuna / Ciudad *</label>
+            <select name="commune" id="reg-commune" required
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="">-- Seleccionar Comuna --</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block font-bold text-slate-700">Dirección Física del Local * (Validada en Mapa)</label>
+          <input type="text" name="address" id="reg-address" value="{{ form_data.address|default:'' }}" required autocomplete="off"
+                 oninput="buscarDireccionRegistro(this.value)"
+                 placeholder="Escribe calle y número (si no elegiste región/comuna se auto-detectarán)"
                  class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          <p id="reg-addr-status" class="text-[11px] font-bold {% if form_data.address_validated == '1' %}text-emerald-700{% else %}text-amber-700{% endif %}">
+            {% if form_data.address_validated == '1' %}✓ Dirección verificada en mapa{% else %}Selecciona una dirección de la lista sugerida para validarla en el mapa.{% endif %}
+          </p>
+          <div id="reg-addr-suggestions" class="hidden border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-44 overflow-y-auto bg-white shadow-sm"></div>
         </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Rubro</label>
+            <select name="category_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="">-- Seleccionar --</option>
+              {% for cat in categories %}
+                <option value="{{ cat.id }}" {% if form_data.category_id == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.icon }} {{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Modalidad Operativa</label>
+            <select name="operation_type_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="">-- Seleccionar --</option>
+              {% for op in operation_types %}
+                <option value="{{ op.id }}" {% if form_data.operation_type_id == op.id|stringformat:'s' %}selected{% endif %}>{{ op.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
         <div>
-          <label class="block font-bold text-slate-700 mb-1">Contraseña * (Mín. 8 caracteres)</label>
-          <input type="password" name="password" required minlength="8" placeholder="Mínimo 8 caracteres"
-                 class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          <label class="block font-bold text-slate-700 mb-1">Inicio de Actividades / Documento de Respaldo del Local</label>
+          <input type="file" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png,.webp"
+                 class="w-full text-xs text-slate-600 bg-white border border-slate-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer">
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="setRegStep(1)"
+                  class="px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-700 font-extrabold text-xs">
+            ← Volver
+          </button>
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm shadow-sm transition">
+            Enviar Pre-Registro para Validación
+          </button>
         </div>
       </div>
-      {% endif %}
-
-      <button type="submit" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm shadow-sm transition mt-2">
-        Enviar Pre-Registro para Validación
-      </button>
     </form>
 
     <div class="pt-3 border-t border-slate-100 text-center text-xs text-slate-600">
       ¿Ya tienes cuenta aprobada?
       <a href="{% url 'panel_login' %}" class="font-extrabold text-sky-700 hover:underline">Inicia sesión aquí</a>
     </div>
-
-    {% include 'partials/site_footer.html' %}
   </div>
+  </main>
+  {% include 'partials/site_footer.html' %}
 
   <script>
+    const REG_TERRITORIES_REGIONS = {{ territories_regions_json|default:'[]'|safe }};
+    const REG_TERRITORIES_MAP = {{ territories_map_json|default:'{}'|safe }};
+
+    function initRegTerritories() {
+      const regSel = document.getElementById('reg-region');
+      const initialReg = "{{ form_data.region|default:''|escapejs }}";
+      const initialCom = "{{ form_data.commune|default:''|escapejs }}";
+      REG_TERRITORIES_REGIONS.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r;
+        opt.textContent = r;
+        if (r === initialReg) opt.selected = true;
+        regSel.appendChild(opt);
+      });
+      onRegRegionChange(initialReg, initialCom);
+    }
+
+    function onRegEntityTypeChange(val) {
+      const lbl = document.getElementById('reg-biz-name-label');
+      const rutWrap = document.getElementById('reg-biz-rut-wrap');
+      if (val === 'service_provider') {
+        if (lbl) lbl.textContent = 'Nombre de tu Servicio o Consulta *';
+        if (rutWrap) rutWrap.classList.add('hidden');
+      } else if (val === 'advertiser') {
+        if (lbl) lbl.textContent = 'Nombre de Marca o Agencia *';
+        if (rutWrap) rutWrap.classList.remove('hidden');
+      } else {
+        if (lbl) lbl.textContent = 'Nombre del Comercio *';
+        if (rutWrap) rutWrap.classList.remove('hidden');
+      }
+    }
+
+    function onRegRegionChange(regionVal, preselectCommune = '') {
+      const comSel = document.getElementById('reg-commune');
+      comSel.innerHTML = '<option value="">-- Seleccionar Comuna --</option>';
+      const list = REG_TERRITORIES_MAP[regionVal] || [];
+      list.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        if (c.toLowerCase() === (preselectCommune || '').toLowerCase()) opt.selected = true;
+        comSel.appendChild(opt);
+      });
+    }
+
+    function setRegStep(step) {
+      const s1 = document.getElementById('reg-step-1');
+      const s2 = document.getElementById('reg-step-2');
+      const t1 = document.getElementById('reg-tab-1');
+      const t2 = document.getElementById('reg-tab-2');
+      if (step === 1) {
+        s1.classList.remove('hidden');
+        s2.classList.add('hidden');
+        t1.className = 'py-2 px-3 rounded-xl bg-slate-900 text-white transition';
+        t2.className = 'py-2 px-3 rounded-xl text-slate-600 transition';
+      } else {
+        s1.classList.add('hidden');
+        s2.classList.remove('hidden');
+        t2.className = 'py-2 px-3 rounded-xl bg-slate-900 text-white transition';
+        t1.className = 'py-2 px-3 rounded-xl text-slate-600 transition';
+      }
+    }
+
+    function goToRegStep2() {
+      const errEl = document.getElementById('reg-step1-err');
+      const nameVal = (document.getElementById('reg-owner-name').value || '').trim();
+      const rutVal = (document.getElementById('reg-owner-rut').value || '').trim();
+      const phoneVal = (document.getElementById('reg-owner-phone').value || '').trim();
+      const emailEl = document.getElementById('reg-owner-email');
+      const userEl = document.getElementById('reg-username');
+      const passEl = document.getElementById('reg-password');
+
+      if (!nameVal || !rutVal || !phoneVal) {
+        errEl.textContent = 'Completa nombre real, RUT y teléfono del propietario para continuar.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (emailEl && !emailEl.value.trim()) {
+        errEl.textContent = 'Ingresa tu correo electrónico para continuar.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (userEl && passEl && (!userEl.value.trim() || passEl.value.length < 8)) {
+        errEl.textContent = 'Ingresa usuario y contraseña de al menos 8 caracteres para continuar.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      setRegStep(2);
+    }
+
+    document.addEventListener('DOMContentLoaded', initRegTerritories);
+
     let regGeoTimer = null;
     function buscarDireccionRegistro(rawVal) {
       document.getElementById('reg-addr-validated').value = '0';
@@ -228,9 +416,10 @@
 
       regGeoTimer = setTimeout(async () => {
         try {
+          const region = document.getElementById('reg-region').value.trim();
           const commune = document.getElementById('reg-commune').value.trim();
-          const query = commune && !q.toLowerCase().includes(commune.toLowerCase()) ? `${q}, ${commune}` : q;
-          const res = await fetch(`{% url 'api_geocode_suggest' %}?q=${encodeURIComponent(query)}`);
+          const url = `{% url 'api_geocode_suggest' %}?q=${encodeURIComponent(q)}&region=${encodeURIComponent(region)}&commune=${encodeURIComponent(commune)}`;
+          const res = await fetch(url);
           const data = await res.json();
           box.innerHTML = '';
 
@@ -244,12 +433,17 @@
             btn.type = 'button';
             btn.className = 'w-full text-left px-3 py-2 hover:bg-sky-50 block';
             btn.innerHTML = `
-              <p class="text-xs font-extrabold text-slate-900">${item.address}${item.commune ? ', ' + item.commune : ''}</p>
+              <p class="text-xs font-extrabold text-slate-900">${item.address}${item.commune ? ', ' + item.commune : ''}${item.region ? ' (' + item.region + ')' : ''}</p>
               <p class="text-[10px] text-slate-500 truncate">${item.display_name}</p>
             `;
             btn.onclick = () => {
               document.getElementById('reg-address').value = item.address;
-              if (item.commune) document.getElementById('reg-commune').value = item.commune;
+              if (item.region) {
+                document.getElementById('reg-region').value = item.region;
+                onRegRegionChange(item.region, item.commune || '');
+              } else if (item.commune) {
+                document.getElementById('reg-commune').value = item.commune;
+              }
               document.getElementById('reg-lat').value = item.latitude;
               document.getElementById('reg-lng').value = item.longitude;
               document.getElementById('reg-addr-validated').value = '1';
@@ -265,5 +459,6 @@
       }, 350);
     }
   </script>
+  <script src="{% static 'js/file_preview.js' %}"></script>
 </body>
 </html>

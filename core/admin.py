@@ -2,14 +2,25 @@ from django import forms
 from django.contrib import admin
 from .models import (
     AdBanner,
+    AdClickEvent,
+    AdFormat,
+    AdRechargeRequest,
+    AdWallet,
+    AdWalletTransaction,
     AnalyticsEvent,
     Business,
     BusinessApplication,
     BusinessCategory,
+    BusinessFollower,
     BusinessLink,
+    BusinessMission,
     BusinessSchedule,
     BusinessStaff,
+    CustomerCoupon,
+    CustomerMissionProgress,
     CustomerProfile,
+    DigitalScreen,
+    KitchenTicket,
     MembershipPlan,
     OperatingLog,
     OperationType,
@@ -21,6 +32,10 @@ from .models import (
     ProductComponent,
     Promotion,
     PromotionItem,
+    ScreenPairingSession,
+    ScreenPlan,
+    ScreenPlaylistItem,
+    ScreenQuotaRequest,
     SpecialClosure,
     SystemModuleVersion,
     TerritoryCommune,
@@ -45,8 +60,8 @@ class TurnLoginTokenAdmin(admin.ModelAdmin):
 
 @admin.register(BusinessApplication)
 class BusinessApplicationAdmin(admin.ModelAdmin):
-    list_display = ('business_name', 'owner_rut', 'email', 'phone', 'commune', 'status', 'email_verified', 'created_at')
-    list_filter = ('status', 'email_verified', 'region', 'commune')
+    list_display = ('business_name', 'entity_type', 'owner_rut', 'email', 'phone', 'commune', 'status', 'email_verified', 'created_at')
+    list_filter = ('entity_type', 'status', 'email_verified', 'region', 'commune')
     search_fields = ('business_name', 'owner_rut', 'email', 'phone', 'username')
 
 
@@ -107,11 +122,11 @@ class ProductInline(admin.TabularInline):
 @admin.register(Business)
 class BusinessAdmin(admin.ModelAdmin):
     list_display = (
-        'name', 'owner', 'category', 'operation_type', 'membership_plan',
+        'name', 'entity_type', 'owner', 'category', 'operation_type', 'membership_plan',
         'region', 'commune', 'current_status', 'is_approved', 'is_featured', 'is_active'
     )
     list_filter = (
-        'is_approved', 'is_featured', 'is_active', 'category',
+        'entity_type', 'is_approved', 'is_featured', 'is_active', 'category',
         'operation_type', 'membership_plan', 'region', 'commune'
     )
     search_fields = ('name', 'slug', 'owner__username', 'commune', 'search_tags')
@@ -134,9 +149,11 @@ class BusinessStaffAdmin(admin.ModelAdmin):
 class PromotionAdmin(admin.ModelAdmin):
     list_display = (
         'title', 'business', 'promo_type', 'channel', 'original_price',
-        'discount_pct', 'promo_price', 'valid_from', 'valid_until', 'is_active'
+        'discount_pct', 'promo_price', 'is_sponsored', 'priority_weight',
+        'sponsored_until', 'valid_from', 'valid_until', 'is_active'
     )
-    list_filter = ('promo_type', 'channel', 'is_active')
+    list_filter = ('promo_type', 'channel', 'is_sponsored', 'is_active')
+    list_editable = ('is_sponsored', 'priority_weight', 'is_active')
     search_fields = ('title', 'business__name')
 
 
@@ -158,10 +175,30 @@ class OrderAdmin(admin.ModelAdmin):
     inlines = [OrderItemInline]
 
 
+@admin.register(KitchenTicket)
+class KitchenTicketAdmin(admin.ModelAdmin):
+    list_display = ('order', 'business', 'ticket_number', 'station', 'is_addon', 'status', 'created_at', 'ready_at')
+    list_filter = ('station', 'status', 'is_addon', 'created_at')
+    search_fields = ('order__short_code', 'order__table_number', 'business__name')
+
+
+@admin.register(AdFormat)
+class AdFormatAdmin(admin.ModelAdmin):
+    list_display = ('name', 'code', 'aspect_ratio', 'recommended_width', 'recommended_height', 'cpc_clp', 'cpv_clp', 'is_active', 'order')
+    list_filter = ('aspect_ratio', 'is_active')
+    list_editable = ('cpc_clp', 'cpv_clp', 'is_active', 'order')
+    search_fields = ('name', 'code')
+
+
 @admin.register(AdBanner)
 class AdBannerAdmin(admin.ModelAdmin):
-    list_display = ('title', 'slot', 'is_dual_split', 'is_national', 'target_region', 'target_commune', 'valid_until', 'is_active')
-    list_filter = ('slot', 'is_dual_split', 'is_national', 'is_active', 'target_region', 'target_commune')
+    list_display = (
+        'title', 'owner', 'slot', 'reach_scope', 'approval_status',
+        'is_cpc_enabled', 'budget_clp', 'spent_clp', 'clicks_count', 'is_active', 'valid_until'
+    )
+    list_filter = ('slot', 'approval_status', 'reach_scope', 'is_cpc_enabled', 'is_dual_split', 'is_national', 'is_active', 'target_region', 'target_commune')
+    list_editable = ('approval_status', 'is_active')
+    search_fields = ('title', 'subtitle', 'keywords', 'owner__username', 'business__name')
     filter_horizontal = ('target_categories', 'excluded_categories')
 
 
@@ -187,6 +224,7 @@ class PlatformSettingsAdminForm(forms.ModelForm):
         fields = '__all__'
         widgets = {
             'google_oauth_client_secret': forms.PasswordInput(render_value=True),
+            'google_places_api_key': forms.PasswordInput(render_value=True),
         }
 
 
@@ -210,3 +248,84 @@ admin.site.register(BusinessLink)
 admin.site.register(ProductComponent)
 admin.site.register(PromotionItem)
 admin.site.register(CustomerProfile)
+admin.site.register(BusinessFollower)
+@admin.register(BusinessMission)
+class BusinessMissionAdmin(admin.ModelAdmin):
+    list_display = ('title', 'business', 'condition_type', 'reward_type', 'max_completions_per_user', 'non_stackable', 'expires_at', 'is_active')
+    list_filter = ('is_active', 'non_stackable', 'condition_type', 'reward_type')
+    search_fields = ('title', 'business__name')
+
+
+admin.site.register(CustomerMissionProgress)
+
+
+@admin.register(CustomerCoupon)
+class CustomerCouponAdmin(admin.ModelAdmin):
+    list_display = ('code', 'user', 'business', 'discount_type', 'discount_value', 'non_stackable', 'expires_at', 'is_used')
+    list_filter = ('is_used', 'non_stackable', 'discount_type', 'redeem_channel')
+    search_fields = ('code', 'user__username', 'business__name')
+
+
+@admin.register(AdWallet)
+class AdWalletAdmin(admin.ModelAdmin):
+    list_display = ('user', 'balance_clp', 'total_recharged_clp', 'total_spent_clp', 'updated_at')
+    search_fields = ('user__username', 'user__email')
+    readonly_fields = ('updated_at',)
+
+
+@admin.register(AdRechargeRequest)
+class AdRechargeRequestAdmin(admin.ModelAdmin):
+    list_display = ('id', 'user', 'amount_clp', 'transfer_code', 'status', 'reviewed_by', 'created_at')
+    list_filter = ('status', 'created_at')
+    search_fields = ('user__username', 'transfer_code')
+    readonly_fields = ('created_at', 'reviewed_at')
+
+
+@admin.register(AdWalletTransaction)
+class AdWalletTransactionAdmin(admin.ModelAdmin):
+    list_display = ('wallet', 'tx_type', 'amount_clp', 'balance_after_clp', 'ad_banner', 'created_at')
+    list_filter = ('tx_type', 'created_at')
+    search_fields = ('wallet__user__username', 'note')
+    readonly_fields = ('wallet', 'tx_type', 'amount_clp', 'balance_after_clp', 'ad_banner', 'note', 'created_by', 'created_at')
+
+
+@admin.register(AdClickEvent)
+class AdClickEventAdmin(admin.ModelAdmin):
+    list_display = ('ad_banner', 'user', 'charged_clp', 'created_at')
+    list_filter = ('created_at',)
+    readonly_fields = ('ad_banner', 'user', 'session_key', 'ip_hash', 'charged_clp', 'created_at')
+
+
+@admin.register(ScreenPlan)
+class ScreenPlanAdmin(admin.ModelAdmin):
+    list_display = ('name', 'code', 'free_screens_included', 'extra_screen_price_clp', 'allow_video', 'is_active')
+    list_filter = ('is_active', 'allow_video')
+    search_fields = ('name', 'code')
+
+
+@admin.register(DigitalScreen)
+class DigitalScreenAdmin(admin.ModelAdmin):
+    list_display = ('name', 'business', 'orientation', 'bound_device_name', 'content_version', 'last_synced_version', 'last_heartbeat_at', 'approval_status', 'is_active')
+    list_filter = ('orientation', 'approval_status', 'is_active', 'is_free_slot')
+    search_fields = ('name', 'business__name', 'bound_device_id', 'bound_device_name')
+
+
+@admin.register(ScreenPlaylistItem)
+class ScreenPlaylistItemAdmin(admin.ModelAdmin):
+    list_display = ('screen', 'item_type', 'title', 'duration_seconds', 'order', 'is_active')
+    list_filter = ('item_type', 'is_active')
+    search_fields = ('title', 'subtitle', 'screen__name')
+
+
+@admin.register(ScreenPairingSession)
+class ScreenPairingSessionAdmin(admin.ModelAdmin):
+    list_display = ('pairing_code', 'device_id', 'device_name', 'linked_screen', 'status', 'expires_at')
+    list_filter = ('status',)
+    search_fields = ('pairing_code', 'device_id', 'device_name')
+
+
+@admin.register(ScreenQuotaRequest)
+class ScreenQuotaRequestAdmin(admin.ModelAdmin):
+    list_display = ('business', 'requested_extra_screens', 'status', 'created_at')
+    list_filter = ('status',)
+    search_fields = ('business__name',)

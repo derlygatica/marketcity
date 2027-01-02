@@ -1,33 +1,89 @@
 {% if request.user.is_authenticated %}
-<div class="bg-slate-950/90 border-b border-slate-800 text-[11px] text-slate-300">
-    <div class="{{ bar_max_width|default:'max-w-5xl' }} mx-auto px-4 py-1.5 flex items-center justify-between gap-2">
+<div class="w-full bg-slate-950 border-b border-slate-800 text-[11px] text-slate-300" style="position:relative;z-index:9999;background-color:#020617;color:#cbd5e1;">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 min-w-0">
             <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
             <span class="truncate">
                 Sesión: <strong class="text-white">{{ request.user.get_full_name|default:request.user.username }}</strong>
             </span>
             {% if request.user.is_superuser or request.user.is_staff %}
-            <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-black uppercase shrink-0">Admin</span>
+              <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-black uppercase shrink-0">Admin</span>
             {% endif %}
         </div>
 
-        <div class="flex items-center gap-3 shrink-0">
-            {% if user_can_access_panel %}
-            <a href="{% url 'owner_dashboard' %}" class="text-cyan-400 hover:text-cyan-300 font-bold">Mi Panel</a>
-            {% else %}
-            <a href="{% url 'register_business' %}" class="text-amber-300 hover:text-amber-200 font-bold">Registrar mi local</a>
-            {% endif %}
-            {% if request.user.is_superuser or request.user.is_staff %}
-            <a href="{% url 'superadmin_dashboard' %}" class="text-amber-300 hover:text-amber-200 font-bold">SuperAdmin</a>
-            <a href="/admin/" class="text-slate-400 hover:text-slate-200 font-semibold">Admin BD</a>
-            {% endif %}
-            <form method="POST" action="{% url 'user_logout' %}" class="shrink-0">
-                {% csrf_token %}
-                <button type="submit" class="text-rose-400 hover:text-rose-300 font-extrabold">
-                    Salir ⎋
-                </button>
-            </form>
+        <div class="flex items-center gap-2 shrink-0">
+            <div class="relative" id="mc-session-menu-wrap">
+              <button type="button" id="mc-session-menu-btn" aria-expanded="false" aria-controls="mc-session-menu-panel"
+                      onclick="(function(){var p=document.getElementById('mc-session-menu-panel');var b=document.getElementById('mc-session-menu-btn');var open=p.classList.contains('hidden');p.classList.toggle('hidden',!open);b.setAttribute('aria-expanded',open?'true':'false');})()"
+                      class="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold inline-flex items-center gap-1.5 transition">
+                {% include 'partials/icon.html' with name='user' class='w-3.5 h-3.5 text-emerald-400' %}
+                <span>Menú</span>
+                <span class="text-[9px] text-slate-400">▾</span>
+              </button>
+
+              <div id="mc-session-menu-panel" style="z-index:10000;"
+                   class="hidden absolute right-0 mt-1.5 w-56 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-1.5 space-y-0.5 text-xs">
+                <a href="{% url 'my_account' %}"
+                   class="w-full min-h-[38px] px-3 py-2 rounded-xl hover:bg-slate-800 text-slate-100 font-bold flex items-center gap-2 transition">
+                  {% include 'partials/icon.html' with name='user' class='w-4 h-4 text-sky-400 shrink-0' %}
+                  <span>Mi Cuenta</span>
+                </a>
+                <a href="{% url 'ad_studio' %}"
+                   class="w-full min-h-[38px] px-3 py-2 rounded-xl hover:bg-slate-800 text-amber-300 font-bold flex items-center gap-2 transition">
+                  {% include 'partials/icon.html' with name='zap' class='w-4 h-4 text-amber-400 shrink-0' %}
+                  <span>Publicidad (Ads)</span>
+                </a>
+                {% if user_can_access_panel %}
+                  <a href="{% url 'owner_dashboard' %}?vista=locales"
+                     class="w-full min-h-[38px] px-3 py-2 rounded-xl hover:bg-slate-800 text-cyan-300 font-bold flex items-center gap-2 transition">
+                    {% include 'partials/icon.html' with name='store' class='w-4 h-4 text-cyan-400 shrink-0' %}
+                    <span>Mis Paneles</span>
+                  </a>
+                {% else %}
+                  <a href="{% url 'register_business' %}"
+                     class="w-full min-h-[38px] px-3 py-2 rounded-xl hover:bg-slate-800 text-amber-300 font-bold flex items-center gap-2 transition">
+                    {% include 'partials/icon.html' with name='store' class='w-4 h-4 text-amber-400 shrink-0' %}
+                    <span>+ Publicar Perfil / Local</span>
+                  </a>
+                {% endif %}
+
+                {% if request.user.is_superuser or request.user.is_staff %}
+                  <div class="my-1 border-t border-slate-800"></div>
+                  <a href="{% url 'superadmin_dashboard' %}"
+                     class="w-full min-h-[38px] px-3 py-2 rounded-xl hover:bg-slate-800 text-amber-300 font-bold flex items-center gap-2 transition">
+                    {% include 'partials/icon.html' with name='settings' class='w-4 h-4 text-amber-400 shrink-0' %}
+                    <span>Panel de Administrador</span>
+                  </a>
+                  <a href="/admin/"
+                     class="w-full min-h-[38px] px-3 py-2 rounded-xl hover:bg-slate-800 text-slate-300 font-semibold flex items-center gap-2 transition">
+                    {% include 'partials/icon.html' with name='shield' class='w-4 h-4 text-slate-400 shrink-0' %}
+                    <span>Admin BD</span>
+                  </a>
+                {% endif %}
+
+                <div class="my-1 border-t border-slate-800"></div>
+                <form method="POST" action="{% url 'user_logout' %}">
+                  {% csrf_token %}
+                  <button type="submit"
+                          class="w-full min-h-[38px] px-3 py-2 rounded-xl hover:bg-rose-950/60 text-rose-400 font-extrabold flex items-center gap-2 transition text-left">
+                    {% include 'partials/icon.html' with name='log-out' class='w-4 h-4 shrink-0' %}
+                    <span>Salir</span>
+                  </button>
+                </form>
+              </div>
+            </div>
         </div>
     </div>
 </div>
+<script>
+  document.addEventListener('click', function (ev) {
+    var wrap = document.getElementById('mc-session-menu-wrap');
+    var panel = document.getElementById('mc-session-menu-panel');
+    var btn = document.getElementById('mc-session-menu-btn');
+    if (wrap && panel && !panel.classList.contains('hidden') && !wrap.contains(ev.target)) {
+      panel.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+  });
+</script>
 {% endif %}

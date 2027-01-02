@@ -4,31 +4,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reporte de Turno · {{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Reporte · {{ business.name }} · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen p-4 sm:p-8">
-  <div class="max-w-3xl mx-auto bg-white rounded-3xl shadow-lg border border-slate-200 p-6 space-y-6">
+  <div class="max-w-4xl mx-auto bg-white rounded-3xl shadow-lg border border-slate-200 p-6 space-y-6">
     <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
       <div class="flex items-start gap-3">
         {% if platform_settings and platform_settings.logo_url %}
-          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'Market City App' }}"
+          <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'MarketCity' }}"
                class="h-10 w-auto object-contain rounded-lg border border-slate-200 bg-slate-50 p-1 shrink-0">
         {% endif %}
         <div>
           <span class="text-[11px] font-black uppercase tracking-wider text-sky-700">
-            {{ platform_settings.site_name|default:'Market City App' }} · Cierre de Turno
+            {{ platform_settings.site_name|default:'MarketCity' }} ·
+            {% if report.report_type == 'turno_local' %}Reporte de Turno del Local
+            {% elif report.report_type == 'productos' %}Reporte Global de Ventas y Productos
+            {% elif report.report_type == 'por_persona' %}Reporte por Personal
+            {% else %}Reporte Fin de Turno Garzón{% endif %}
           </span>
           <h1 class="text-xl font-black text-slate-900 mt-0.5">{{ business.name }}</h1>
           <p class="text-xs text-slate-500">
-            Garzón: <strong>{{ waiter_display_name|default:request.user.username }}</strong> ·
-            Generado: {{ report.generated_at|date:"d/m/Y H:i" }}
+            {% if is_owner_admin %}Generado por: <strong>{{ waiter_display_name }}</strong>{% else %}Garzón: <strong>{{ waiter_display_name|default:request.user.username }}</strong>{% endif %} ·
+            {% if report.shift_started_at %}Apertura: <strong>{{ report.shift_started_at|date:"d/m H:i" }}</strong>{% endif %}
+            {% if report.shift_ended_at %} · Cierre: <strong>{{ report.shift_ended_at|date:"d/m H:i" }}</strong>{% endif %}
+            · Emitido: {{ report.generated_at|date:"d/m/Y H:i" }}
           </p>
         </div>
       </div>
       <div class="flex gap-2 print:hidden">
-        <a href="{% url 'waiter_shift_report' business.slug %}?format=csv" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">
+        <a href="?tipo={{ report.report_type }}{% if filter_staff_id %}&staff_id={{ filter_staff_id }}{% endif %}&format=csv"
+           class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold">
           Descargar CSV
         </a>
         <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold">
@@ -37,9 +43,26 @@
       </div>
     </div>
 
-    {% if shift_closed %}
-      <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
-        ✓ Tu turno fue cerrado y tu token de sesión quedó invalidado. Guarda o imprime este reporte antes de salir.
+    {% if is_owner_admin %}
+      <div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <div class="flex flex-wrap gap-1.5 text-xs font-extrabold">
+          <a href="?tipo=turno_local" class="px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 {% if report.report_type == 'turno_local' %}bg-sky-600 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">{% include 'partials/icon.html' with name='clock' class='w-3.5 h-3.5' %} Turno Local</a>
+          <a href="?tipo=productos" class="px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 {% if report.report_type == 'productos' %}bg-slate-900 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">{% include 'partials/icon.html' with name='package' class='w-3.5 h-3.5' %} Ventas y Productos</a>
+          <a href="?tipo=por_persona" class="px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 {% if report.report_type == 'por_persona' %}bg-amber-500 text-slate-950{% else %}bg-slate-100 text-slate-700{% endif %}">{% include 'partials/icon.html' with name='users' class='w-3.5 h-3.5' %} Por Personal</a>
+        </div>
+        {% if report.report_type == 'por_persona' and staff_members %}
+          <form method="get" class="flex items-center gap-1.5 text-xs">
+            <input type="hidden" name="tipo" value="por_persona">
+            <select name="staff_id" onchange="this.form.submit()" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-bold">
+              <option value="">Todos los garzones / personal</option>
+              {% for st in staff_members %}
+                <option value="{{ st.id }}" {% if filter_staff_id == st.id|stringformat:'s' %}selected{% endif %}>
+                  {{ st.first_name|default:st.username }} (@{{ st.username }})
+                </option>
+              {% endfor %}
+            </select>
+          </form>
+        {% endif %}
       </div>
     {% endif %}
 
@@ -50,13 +73,41 @@
       </div>
       <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
         <div class="text-2xl font-black text-emerald-700">${{ report.tips_total }}</div>
-        <div class="text-xs text-emerald-800">Total Propinas Turno</div>
+        <div class="text-xs text-emerald-800">Total Propinas</div>
       </div>
       <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200">
         <div class="text-2xl font-black text-sky-700">${{ report.net_sales_without_tips }}</div>
         <div class="text-xs text-sky-800">Ventas sin Propina</div>
       </div>
     </div>
+
+    {% if is_owner_admin and report.report_type == 'por_persona' and report.staff_breakdown %}
+    <div class="space-y-2">
+      <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">Rendimiento por Personal</h2>
+      <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-900 text-white">
+            <tr>
+              <th class="px-4 py-2.5">Personal / Garzón</th>
+              <th class="px-4 py-2.5 text-center">Mesas / Cuentas</th>
+              <th class="px-4 py-2.5 text-right">Ventas</th>
+              <th class="px-4 py-2.5 text-right">Propinas</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for srow in report.staff_breakdown %}
+              <tr>
+                <td class="px-4 py-2.5 font-bold">{{ srow.label }}</td>
+                <td class="px-4 py-2.5 text-center font-mono">{{ srow.orders_count }}</td>
+                <td class="px-4 py-2.5 text-right font-extrabold">${{ srow.sales }}</td>
+                <td class="px-4 py-2.5 text-right font-extrabold text-emerald-700">${{ srow.tips }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
 
     <div class="space-y-2">
       <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">Desglose por Medio de Pago</h2>
@@ -84,12 +135,82 @@
       </div>
     </div>
 
+    {% if report.products_breakdown %}
+    <div class="space-y-2">
+      <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">Productos Vendidos</h2>
+      <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-800 text-white">
+            <tr>
+              <th class="px-4 py-2">Producto</th>
+              <th class="px-4 py-2 text-center">Cantidad</th>
+              <th class="px-4 py-2 text-right">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for p in report.products_breakdown %}
+              <tr>
+                <td class="px-4 py-2 font-bold">{{ p.name }}</td>
+                <td class="px-4 py-2 text-center font-mono">{{ p.qty }}</td>
+                <td class="px-4 py-2 text-right font-extrabold">${{ p.subtotal }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if report.orders %}
+    <div class="space-y-2">
+      <h2 class="text-xs font-black uppercase tracking-wider text-slate-600">Detalle de Mesas y Cuentas Cerradas</h2>
+      <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-100 text-slate-700">
+            <tr>
+              <th class="px-3 py-2">Código</th>
+              <th class="px-3 py-2">Mesa</th>
+              <th class="px-3 py-2">Cobró / Cerró</th>
+              <th class="px-3 py-2">Pago</th>
+              <th class="px-3 py-2 text-right">Propina</th>
+              <th class="px-3 py-2 text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for o in report.orders %}
+              <tr>
+                <td class="px-3 py-2 font-mono font-bold">{{ o.short_code }}</td>
+                <td class="px-3 py-2">{{ o.table_number|default:"-" }}</td>
+                <td class="px-3 py-2">
+                  {% if o.waiter_staff %}
+                    <span class="font-semibold text-slate-800">{{ o.waiter_staff.first_name|default:o.waiter_staff.username }}</span>
+                    <span class="ml-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">{{ o.waiter_staff.get_staff_role_display }}</span>
+                  {% elif o.waiter %}
+                    <span class="font-semibold text-slate-800">{{ o.waiter.get_full_name|default:o.waiter.username }}</span>
+                    <span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">Administración (Rol Admin)</span>
+                  {% else %}
+                    <span class="text-slate-400">Autoservicio / Web</span>
+                  {% endif %}
+                  {% if o.initial_waiter_staff and o.initial_waiter_staff != o.waiter_staff %}
+                    <span class="block text-[10px] text-amber-700">Inició: {{ o.initial_waiter_staff.first_name|default:o.initial_waiter_staff.username }}</span>
+                  {% endif %}
+                  {% if o.handover_notes %}
+                    <span class="block text-[10px] text-slate-500 mt-0.5">{{ o.handover_notes|linebreaksbr }}</span>
+                  {% endif %}
+                </td>
+                <td class="px-3 py-2">{{ o.get_payment_method_display }}</td>
+                <td class="px-3 py-2 text-right text-emerald-700">${{ o.tip_amount }}</td>
+                <td class="px-3 py-2 text-right font-extrabold">${{ o.total_amount }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
     <div class="pt-2 flex justify-between items-center text-xs print:hidden">
-      {% if not shift_closed %}
-        <a href="{% url 'waiter_dashboard' business.slug %}" class="font-extrabold text-sky-700 hover:underline">← Volver al Panel de Garzones</a>
-      {% else %}
-        <a href="{% url 'staff_login' business.slug %}" class="font-extrabold text-sky-700 hover:underline">Ir a Iniciar Nuevo Turno →</a>
-      {% endif %}
+      <a href="{% url 'waiter_dashboard' business.slug %}" class="font-extrabold text-sky-700 hover:underline">← Volver al Panel de Garzones</a>
     </div>
   </div>
 </body>

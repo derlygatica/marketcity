@@ -1,0 +1,236 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reproductor de Pantallas · {{ platform_settings.site_name|default:'MarketCity' }}</title>
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #020617; }
+  </style>
+</head>
+<body class="bg-slate-950 text-white select-none">
+  <div id="app" class="w-full h-full relative">
+    <!-- ESTADO 1: VINCULACIÓN POR QR -->
+    <div id="pairing-view" class="hidden w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-5">
+      <div class="space-y-1">
+        <p class="text-xs font-extrabold uppercase tracking-widest text-cyan-400">{{ platform_settings.site_name|default:'MarketCity' }} · Cartelería Digital</p>
+        <h1 class="text-2xl sm:text-3xl font-black text-white">Vincular esta Pantalla</h1>
+        <p class="text-sm text-slate-300 max-w-md mx-auto">
+          Escanea este código QR desde tu celular, inicia sesión en tu cuenta de empresa y elige qué pantalla proyectar.
+        </p>
+      </div>
+      <div class="p-4 bg-white rounded-3xl shadow-2xl">
+        <div id="qr-container" class="w-[240px] h-[240px] flex items-center justify-center"></div>
+      </div>
+      <div class="space-y-1">
+        <p class="text-xs text-slate-400">Código de respaldo</p>
+        <p id="pairing-code-text" class="text-2xl font-mono font-black tracking-widest text-amber-300">------</p>
+        <p id="pairing-status-text" class="text-xs text-slate-400 pt-1">Esperando escaneo desde celular...</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <a id="pairing-direct-link" href="#" target="_blank" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold border border-slate-700">
+          Abrir enlace en este navegador ↗
+        </a>
+        <button type="button" onclick="startPairing()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">
+          ↻ Nuevo QR
+        </button>
+      </div>
+    </div>
+
+    <!-- ESTADO 2: REPRODUCTOR FULLSCREEN -->
+    <div id="player-view" class="hidden w-full h-full relative bg-black flex items-center justify-center">
+      <div id="slide-stage" class="w-full h-full flex items-center justify-center relative"></div>
+
+      <!-- Menú rápido discreto (sincronizar / desvincular) -->
+      <div id="player-controls" class="absolute bottom-4 right-4 z-30 flex items-center gap-2 bg-slate-900/85 backdrop-blur border border-slate-700 rounded-2xl px-3 py-2 text-xs shadow-2xl transition-opacity duration-300">
+        <span id="player-meta" class="text-slate-300 font-bold hidden sm:inline"></span>
+        <button type="button" onclick="syncNow(true)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold">
+          🔄 Sincronizar ahora
+        </button>
+        <button type="button" onclick="unbindLocal()" class="px-3 py-1.5 rounded-xl bg-rose-600/80 hover:bg-rose-600 text-white font-bold">
+          Desvincular
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LS_DEVICE_ID = 'mc_tv_device_id';
+    const LS_TOKEN = 'mc_tv_screen_token';
+    const LS_SCREEN_NAME = 'mc_tv_screen_name';
+    const LS_VERSION = 'mc_tv_content_version';
+    const LS_ITEMS = 'mc_tv_playlist_items';
+
+    function getDeviceId() {
+      let id = localStorage.getItem(LS_DEVICE_ID);
+      if (!id) {
+        id = 'webtv-' + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+        localStorage.setItem(LS_DEVICE_ID, id);
+      }
+      return id;
+    }
+
+    let pairingPollTimer = null;
+    let slideTimer = null;
+    let currentSlideIdx = 0;
+    let activeItems = [];
+
+    async function startPairing() {
+      if (pairingPollTimer) clearInterval(pairingPollTimer);
+      document.getElementById('player-view').classList.add('hidden');
+      document.getElementById('pairing-view').classList.remove('hidden');
+
+      const resp = await fetch('/api/pantallas/pairing/start/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          device_id: getDeviceId(),
+          device_name: 'Navegador Web (' + (navigator.platform || 'PC/TV') + ')',
+        }),
+      });
+      const data = await resp.json();
+      if (!data.ok) return;
+
+      document.getElementById('pairing-code-text').textContent = data.pairing_code;
+      document.getElementById('pairing-direct-link').href = data.qr_url;
+      const qrBox = document.getElementById('qr-container');
+      qrBox.innerHTML = '';
+      new QRCode(qrBox, { text: data.qr_url, width: 220, height: 220 });
+
+      pairingPollTimer = setInterval(async () => {
+        try {
+          const stResp = await fetch('/api/pantallas/pairing/status/' + encodeURIComponent(data.pairing_token) + '/?device_id=' + encodeURIComponent(getDeviceId()));
+          const st = await stResp.json();
+          if (st.status === 'paired' && st.screen_token) {
+            clearInterval(pairingPollTimer);
+            localStorage.setItem(LS_TOKEN, st.screen_token);
+            localStorage.setItem(LS_SCREEN_NAME, st.screen_name || 'Pantalla');
+            localStorage.setItem(LS_VERSION, '0');
+            enterPlayer();
+          } else if (st.status === 'expired') {
+            clearInterval(pairingPollTimer);
+            document.getElementById('pairing-status-text').textContent = 'QR expirado. Generando uno nuevo...';
+            setTimeout(startPairing, 1200);
+          }
+        } catch (e) {}
+      }, 5000);
+    }
+
+    async function syncNow(manual = false) {
+      const token = localStorage.getItem(LS_TOKEN);
+      if (!token) return startPairing();
+      const ver = localStorage.getItem(LS_VERSION) || '0';
+      const meta = document.getElementById('player-meta');
+      if (manual) meta.textContent = 'Sincronizando...';
+
+      try {
+        const resp = await fetch('/api/pantallas/sync/?version=' + encodeURIComponent(ver), {
+          headers: {
+            'Authorization': 'Bearer ' + token,
+            'X-Device-Id': getDeviceId(),
+          },
+        });
+        if (resp.status === 401 || resp.status === 403) {
+          unbindLocal();
+          return;
+        }
+        const data = await resp.json();
+        if (data.ok && data.changed) {
+          localStorage.setItem(LS_VERSION, String(data.content_version));
+          localStorage.setItem(LS_ITEMS, JSON.stringify(data.items || []));
+          if (data.screen_name) localStorage.setItem(LS_SCREEN_NAME, data.screen_name);
+          activeItems = data.items || [];
+          cacheMediaAssets(activeItems);
+          currentSlideIdx = 0;
+          renderCurrentSlide();
+        }
+        meta.textContent = (localStorage.getItem(LS_SCREEN_NAME) || 'TV') + ' · v' + (localStorage.getItem(LS_VERSION) || '0');
+      } catch (e) {
+        meta.textContent = 'Modo Offline · v' + (localStorage.getItem(LS_VERSION) || '0');
+      }
+    }
+
+    async function cacheMediaAssets(items) {
+      if (!('caches' in window)) return;
+      try {
+        const cache = await caches.open('mc-screens-v1');
+        for (const it of items) {
+          if (it.image_url) cache.add(it.image_url).catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    function renderCurrentSlide() {
+      if (slideTimer) clearTimeout(slideTimer);
+      const stage = document.getElementById('player-stage') || document.getElementById('slide-stage');
+      if (!activeItems || activeItems.length === 0) {
+        stage.innerHTML = '<div class="text-center space-y-2 p-8"><p class="text-2xl font-black text-cyan-300">' + (localStorage.getItem(LS_SCREEN_NAME) || 'Pantalla Lista') + '</p><p class="text-sm text-slate-400">Agrega imágenes, productos o avisos desde el Panel del Locatario y presiona "Sincronizar ahora".</p></div>';
+        return;
+      }
+
+      if (currentSlideIdx >= activeItems.length) currentSlideIdx = 0;
+      const item = activeItems[currentSlideIdx];
+      const durMs = Math.max(3, item.duration_seconds || 8) * 1000;
+
+      if (item.item_type === 'video' && item.video_url) {
+        stage.innerHTML = '<video src="' + item.video_url + '" autoplay muted playsinline class="w-full h-full object-contain"></video>';
+      } else if (item.image_url) {
+        stage.innerHTML =
+          '<div class="w-full h-full relative flex items-center justify-center bg-black">' +
+            '<img src="' + item.image_url + '" class="w-full h-full object-contain">' +
+            ((item.title || item.subtitle) ?
+              '<div class="absolute bottom-8 left-8 max-w-2xl bg-slate-950/80 backdrop-blur px-6 py-4 rounded-2xl border border-white/15">' +
+                (item.title ? '<h2 class="text-2xl sm:text-4xl font-black text-white">' + escapeHtml(item.title) + '</h2>' : '') +
+                (item.subtitle ? '<p class="text-lg sm:text-2xl font-bold text-amber-300 mt-1">' + escapeHtml(item.subtitle) + '</p>' : '') +
+              '</div>' : '') +
+          '</div>';
+      } else {
+        stage.innerHTML =
+          '<div class="w-full h-full flex flex-col items-center justify-center p-10 text-center bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950">' +
+            '<h2 class="text-3xl sm:text-6xl font-black text-white max-w-4xl">' + escapeHtml(item.title || 'MarketCity') + '</h2>' +
+            (item.subtitle ? '<p class="text-xl sm:text-3xl font-bold text-cyan-300 mt-4 max-w-3xl">' + escapeHtml(item.subtitle) + '</p>' : '') +
+          '</div>';
+      }
+
+      slideTimer = setTimeout(() => {
+        currentSlideIdx = (currentSlideIdx + 1) % activeItems.length;
+        renderCurrentSlide();
+      }, durMs);
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function unbindLocal() {
+      localStorage.removeItem(LS_TOKEN);
+      localStorage.removeItem(LS_SCREEN_NAME);
+      localStorage.removeItem(LS_VERSION);
+      localStorage.removeItem(LS_ITEMS);
+      if (slideTimer) clearTimeout(slideTimer);
+      startPairing();
+    }
+
+    function enterPlayer() {
+      document.getElementById('pairing-view').classList.add('hidden');
+      document.getElementById('player-view').classList.remove('hidden');
+      try {
+        activeItems = JSON.parse(localStorage.getItem(LS_ITEMS) || '[]');
+      } catch (e) { activeItems = []; }
+      renderCurrentSlide();
+      syncNow(false);
+      // Sincronización automática 1 vez cada 24 horas (86.400.000 ms)
+      setInterval(() => syncNow(false), 86400000);
+    }
+
+    if (localStorage.getItem(LS_TOKEN)) {
+      enterPlayer();
+    } else {
+      startPairing();
+    }
+  </script>
+</body>
+</html>

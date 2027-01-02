@@ -1,0 +1,160 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if print_mode == 'ticket' %}Comanda #{{ ticket.ticket_number }}{% else %}Comprobante {{ order.short_code }}{% endif %} · {{ business.name }}</title>
+  <style>
+    @page {
+      margin: 2mm;
+      size: {% if business.printer_paper_width == '58mm' %}58mm{% else %}80mm{% endif %} auto;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Courier New', Courier, monospace;
+      color: #000;
+      background: #f1f5f9;
+      margin: 0;
+      padding: 12px;
+    }
+    .ticket {
+      width: {% if business.printer_paper_width == '58mm' %}54mm{% else %}76mm{% endif %};
+      margin: 0 auto;
+      background: #fff;
+      padding: 8px;
+      border: 1px dashed #cbd5e1;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .center { text-align: center; }
+    .bold { font-weight: 700; }
+    .title { font-size: 15px; font-weight: 900; margin: 0; }
+    .big-code { font-size: 18px; font-weight: 900; margin: 4px 0; }
+    .divider { border-top: 1px dashed #000; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td { vertical-align: top; padding: 2px 0; }
+    .qty { width: 28px; font-weight: 900; }
+    .right { text-align: right; }
+    .actions {
+      max-width: 320px;
+      margin: 12px auto 0;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+    }
+    .btn {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-family: sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-print { background: #0f172a; color: #fff; }
+    .btn-close { background: #e2e8f0; color: #0f172a; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .ticket { border: none; padding: 0; width: 100%; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ticket">
+    <div class="center">
+      <p class="title">{{ business.name }}</p>
+      {% if business.printer_header_note %}
+        <p style="margin:2px 0;font-size:11px;">{{ business.printer_header_note }}</p>
+      {% endif %}
+      <p class="big-code">
+        {% if order.table_number %}MESA {{ order.table_number }}{% else %}{{ order.get_delivery_type_display|upper }}{% endif %}
+      </p>
+      <p style="margin:0;">
+        Pedido: <span class="bold">{{ order.short_code }}</span>
+        {% if print_mode == 'ticket' and ticket %} · Ticket #{{ ticket.ticket_number }}{% endif %}
+      </p>
+      {% if print_mode == 'ticket' and ticket %}
+        <p style="margin:2px 0;" class="bold">
+          ESTACIÓN: {{ ticket.get_station_display|upper }}{% if ticket.is_addon %} (ANEXO){% endif %}
+        </p>
+      {% endif %}
+      <p style="margin:2px 0;font-size:11px;">
+        {% if print_mode == 'ticket' and ticket %}{{ ticket.created_at|date:"d/m/Y H:i" }}{% else %}{{ order.created_at|date:"d/m/Y H:i" }}{% endif %}
+      </p>
+      {% if order.waiter_staff %}
+        <p style="margin:2px 0;font-size:11px;">Atiende: {{ order.waiter_staff.first_name|default:order.waiter_staff.username }}</p>
+      {% endif %}
+      {% if order.customer_name %}
+        <p style="margin:2px 0;font-size:11px;">Cliente: {{ order.customer_name }}</p>
+      {% endif %}
+    </div>
+
+    <div class="divider"></div>
+
+    <table>
+      {% for item in items %}
+        <tr>
+          <td class="qty">{{ item.quantity }}x</td>
+          <td class="bold">{{ item.product_name }}</td>
+          {% if print_mode == 'order' %}
+            <td class="right">${{ item.subtotal }}</td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+    </table>
+
+    {% if print_mode == 'ticket' and ticket.notes %}
+      <div class="divider"></div>
+      <p style="margin:2px 0;"><span class="bold">NOTA:</span> {{ ticket.notes }}</p>
+    {% elif print_mode == 'order' and order.notes %}
+      <div class="divider"></div>
+      <p style="margin:2px 0;"><span class="bold">NOTA:</span> {{ order.notes }}</p>
+    {% endif %}
+
+    {% if print_mode == 'order' %}
+      <div class="divider"></div>
+      <table>
+        <tr>
+          <td>Subtotal</td>
+          <td class="right">${{ subtotal|default:order.total_amount }}</td>
+        </tr>
+        {% if order.tip_amount %}
+          <tr>
+            <td>Propina</td>
+            <td class="right">${{ order.tip_amount }}</td>
+          </tr>
+        {% endif %}
+        <tr>
+          <td class="bold" style="font-size:14px;">TOTAL</td>
+          <td class="right bold" style="font-size:14px;">${{ order.total_amount }}</td>
+        </tr>
+        <tr>
+          <td colspan="2" style="font-size:11px;padding-top:4px;">
+            Estado: {% if order.is_paid %}PAGADO ({{ order.get_payment_method_display }}){% else %}PENDIENTE DE PAGO{% endif %}
+          </td>
+        </tr>
+      </table>
+    {% endif %}
+
+    <div class="divider"></div>
+    <p class="center" style="margin:4px 0 0;font-size:10px;">
+      {{ platform_settings.site_name|default:'MarketCity' }} · {{ business.printer_paper_width|default:'80mm' }}
+    </p>
+  </div>
+
+  <div class="actions no-print">
+    <button type="button" onclick="window.print()" class="btn btn-print">🖨️ Imprimir Comanda</button>
+    <button type="button" onclick="window.close()" class="btn btn-close">Cerrar</button>
+  </div>
+
+  {% if auto_print %}
+    <script>
+      window.addEventListener('load', function () {
+        setTimeout(function () { window.print(); }, 250);
+      });
+    </script>
+  {% endif %}
+</body>
+</html>

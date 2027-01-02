@@ -4,32 +4,79 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ business.name }} · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>{{ business.name }}{% if business.commune %} en {{ business.commune }}{% endif %} | {{ platform_settings.site_name|default:'MarketCity' }}</title>
+  <meta name="description" content="{% if business.description %}{{ business.description|truncatechars:155 }}{% else %}{{ business.name }}{% if business.category %} ({{ business.category.name }}){% endif %} en {{ business.commune|default:'Chile' }}. Consulta horarios, ubicación, carta digital y pedidos en {{ platform_settings.site_name|default:'MarketCity' }}.{% endif %}">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' business.slug %}">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_CL">
+  <meta property="og:title" content="{{ business.name }}{% if business.commune %} · {{ business.commune }}{% endif %} | {{ platform_settings.site_name|default:'MarketCity' }}">
+  <meta property="og:description" content="{% if business.description %}{{ business.description|truncatechars:160 }}{% else %}Visita {{ business.name }} en {{ platform_settings.site_name|default:'MarketCity' }}: horarios, dirección, promociones y carta digital.{% endif %}">
+  <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' business.slug %}">
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ business.cover_url_or_default }}">
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "name": "{{ business.name|escapejs }}",
+    "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'business_profile' business.slug %}",
+    "image": "{{ request.scheme }}://{{ request.get_host }}{{ business.cover_url_or_default }}",
+    "description": "{{ business.description|default:business.name|escapejs }}"{% if business.show_contact_phone and business.contact_phone %},
+    "telephone": "+{{ business.contact_phone|escapejs }}"{% endif %}{% if business.show_contact_email and business.contact_email %},
+    "email": "{{ business.contact_email|escapejs }}"{% endif %},
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "{{ business.address|default:''|escapejs }}",
+      "addressLocality": "{{ business.commune|default:''|escapejs }}",
+      "addressRegion": "{{ business.region|default:''|escapejs }}",
+      "addressCountry": "CL"
+    }{% if business.latitude and business.longitude %},
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": {{ business.latitude|unlocalize }},
+      "longitude": {{ business.longitude|unlocalize }}
+    }{% endif %}{% if business.has_active_catalog %},
+    "hasMenu": "{{ request.scheme }}://{{ request.get_host }}{% url 'public_menu' business.slug %}"{% endif %}{% if business.google_rating and business.google_reviews_count > 0 %},
+    "aggregateRating": {
+      "@type": "AggregateRating",
+      "ratingValue": "{{ business.google_rating|unlocalize }}",
+      "reviewCount": {{ business.google_reviews_count }},
+      "bestRating": "5",
+      "worstRating": "1"
+    }{% endif %}{% if business.google_reviews_url or business.website %},
+    "sameAs": [
+      {% if business.google_reviews_url %}"{{ business.google_reviews_url|escapejs }}"{% endif %}{% if business.google_reviews_url and business.website %},{% endif %}
+      {% if business.website %}"{{ business.website|escapejs }}"{% endif %}
+    ]{% endif %}
+  }
+  </script>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
-  <!-- Barra Superior de Ecosistema -->
-  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800">
-    {% include 'partials/session_bar.html' with bar_max_width='max-w-2xl' %}
-    <div class="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-      {% include 'partials/site_brand.html' %}
-      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-300 hover:text-white shrink-0">
-        <span>←</span>
-        <span>Explorar locales</span>
-      </a>
-    </div>
-  </header>
+  {% include 'partials/session_bar.html' %}
+  {% include 'partials/site_header.html' %}
 
-  <main class="flex-1 w-full max-w-2xl mx-auto pb-8">
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-5">
+    {% if business.has_active_catalog and star_products %}
+      <!-- Píldora discreta sticky superior (solo visible al hacer scroll más allá de la cabecera) -->
+      <div id="profile-sticky-cta" class="hidden sticky top-14 z-30 justify-end pointer-events-none">
+        <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}"
+           class="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-lg border border-sky-400/30 transition">
+          {% include 'partials/icon.html' with name='clipboard' class='w-3.5 h-3.5' %}
+          <span>Ver Carta Digital</span>
+        </a>
+      </div>
+    {% endif %}
+
     <!-- Portada y Cabecera Comercial -->
-    <div class="relative h-44 sm:h-52 bg-slate-900 overflow-hidden">
-      <img src="{{ business.cover_url_or_default }}" alt="Portada {{ business.name }}"
-           class="w-full h-full object-cover">
-    </div>
+    <div class="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
+      <div class="relative h-44 sm:h-52 bg-slate-900 overflow-hidden">
+        <img src="{{ business.cover_url_or_default }}" alt="Portada {{ business.name }}"
+             class="w-full h-full object-cover">
+      </div>
 
-    <div class="px-4 -mt-10 relative z-10">
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+      <div class="px-4 sm:px-6 pb-5 pt-0 -mt-10 relative z-10">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
         <div class="flex items-start gap-3.5">
           <img src="{{ business.logo_url_or_default }}" alt="{{ business.name }}"
                class="w-20 h-20 rounded-2xl object-cover border-2 border-white shadow-md shrink-0 bg-white">
@@ -53,6 +100,27 @@
               <p class="text-xs font-bold text-cyan-700 mt-1">
                 ✓ {{ business.get_institutional_badge_display }}
               </p>
+            {% endif %}
+            {% if loyalty_enabled %}
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold">
+                  {{ followers_count }} seguidor{{ followers_count|pluralize:"es" }}
+                </span>
+                {% if request.user.is_authenticated %}
+                  <form method="post" action="{% url 'toggle_follow_business' business.slug %}">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="px-3.5 py-1 rounded-xl text-xs font-black transition {% if is_following %}bg-slate-900 text-white{% else %}bg-sky-600 hover:bg-sky-700 text-white{% endif %}">
+                      {% if is_following %}✓ Siguiendo{% else %}+ Seguir{% endif %}
+                    </button>
+                  </form>
+                {% else %}
+                  <a href="{% url 'client_login' %}?next={{ request.path }}"
+                     class="px-3.5 py-1 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black">
+                    + Seguir (Inicia sesión)
+                  </a>
+                {% endif %}
+              </div>
             {% endif %}
           </div>
         </div>
@@ -80,40 +148,134 @@
 
         <!-- Botones Principales de Acción -->
         <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {% if business.has_active_catalog %}
+          {% if business.has_active_catalog and star_products %}
             <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}"
-               class="py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm text-center shadow-sm transition">
-              📋 Ver Carta / Catálogo Digital
+               class="py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition">
+              {% include 'partials/icon.html' with name='clipboard' class='w-4 h-4' %} Ver Carta / Catálogo Digital
             </a>
           {% endif %}
           {% if business.phone_whatsapp %}
-            <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }}%2C%20te%20encontr%C3%A9%20en%20{{ platform_settings.site_name|default:'Market City App'|urlencode }}"
+            <a href="https://wa.me/{{ business.phone_whatsapp }}?text=Hola%20{{ business.name|urlencode }}%2C%20te%20encontr%C3%A9%20en%20{{ platform_settings.site_name|default:'MarketCity'|urlencode }}"
                target="_blank" rel="noopener"
                onclick="sendMcTelemetry('click_whatsapp')"
-               class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm text-center shadow-sm transition">
-              💬 Escribir por WhatsApp
+               class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition">
+              {% include 'partials/icon.html' with name='message' class='w-4 h-4' %} Escribir por WhatsApp
             </a>
           {% endif %}
         </div>
+        {% if active_missions %}
+          <div class="mt-3 pt-3 border-t border-slate-100 space-y-2">
+            <p class="text-[11px] font-black uppercase tracking-wider text-emerald-700">Misiones y Premios del Local</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {% for m in active_missions %}
+                <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                  <p class="font-black text-emerald-950">{{ m.title }}</p>
+                  <p class="text-[11px] text-emerald-800">
+                    {% if m.condition_type == 'category' and m.target_category %}{{ m.target_purchases }} unid. en {{ m.target_category.name }}{% elif m.condition_type == 'product' and m.target_product %}{{ m.target_purchases }}x {{ m.target_product.name }}{% else %}{{ m.target_purchases }} compras sobre ${{ m.min_amount_per_purchase }}{% endif %}
+                    → <strong>{% if m.reward_type == 'free_product' and m.reward_product %}1x {{ m.reward_product.name }} Gratis{% elif m.reward_type == 'percent' %}{{ m.reward_value }}% dcto.{% else %}${{ m.reward_value }} dcto.{% endif %}</strong>
+                  </p>
+                  {% if m.expires_at or m.non_stackable or m.max_completions_per_user %}
+                    <p class="text-[10px] text-emerald-700 font-semibold mt-0.5">
+                      {% if m.expires_at %}Vigente hasta {{ m.expires_at|date:"d/m/Y" }}{% endif %}
+                      {% if m.max_completions_per_user %} · Máx. {{ m.max_completions_per_user }}x por cliente{% endif %}
+                      {% if m.non_stackable %} · No acumulable con ofertas{% endif %}
+                    </p>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
       </div>
     </div>
+    </div>
 
-    <div class="px-4 mt-4 space-y-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- Canales y Modalidades de Atención -->
+      {% if business.accepts_dine_in or business.accepts_pickup or business.accepts_delivery or business.has_active_web_orders or business.has_active_whatsapp_orders or business.uber_eats_url or business.pedidosya_url %}
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Canales de Atención</h2>
+          <div class="flex flex-wrap gap-1.5">
+            {% if business.accepts_dine_in %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='utensils' class='w-3.5 h-3.5 text-slate-600' %} Consumo en Local</span>
+            {% endif %}
+            {% if business.accepts_pickup %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='bag' class='w-3.5 h-3.5 text-slate-600' %} Retiro en Local</span>
+            {% endif %}
+            {% if business.accepts_delivery %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">{% include 'partials/icon.html' with name='truck' class='w-3.5 h-3.5 text-slate-600' %} Delivery Propio</span>
+            {% endif %}
+            {% if business.has_active_web_orders %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">{% include 'partials/icon.html' with name='globe' class='w-3.5 h-3.5 text-sky-600' %} Pedido Web</span>
+            {% endif %}
+            {% if business.has_active_whatsapp_orders %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">{% include 'partials/icon.html' with name='message' class='w-3.5 h-3.5 text-emerald-600' %} Pedido WhatsApp</span>
+            {% endif %}
+          </div>
+          {% if business.uber_eats_url or business.pedidosya_url %}
+            <div class="flex flex-wrap gap-2 pt-1">
+              {% if business.uber_eats_url %}
+                <a href="{{ business.uber_eats_url }}" target="_blank" rel="noopener"
+                   class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Pedir en Uber Eats</a>
+              {% endif %}
+              {% if business.pedidosya_url %}
+                <a href="{{ business.pedidosya_url }}" target="_blank" rel="noopener"
+                   class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white">Pedir en PedidosYa</a>
+              {% endif %}
+            </div>
+          {% endif %}
+        </section>
+      {% endif %}
+
+      <!-- Medios de Pago -->
+      {% if business.accepts_cash or business.accepts_transfer or business.accepts_card or business.web_payment_link_url %}
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Medios de Pago</h2>
+          <div class="flex flex-wrap gap-1.5">
+            {% if business.accepts_cash %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">{% include 'partials/icon.html' with name='cash' class='w-3.5 h-3.5' %} Efectivo</span>
+            {% endif %}
+            {% if business.accepts_transfer %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">{% include 'partials/icon.html' with name='bank' class='w-3.5 h-3.5' %} Transferencia</span>
+            {% endif %}
+            {% if business.accepts_card %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">{% include 'partials/icon.html' with name='card' class='w-3.5 h-3.5' %} Tarjeta (Local)</span>
+            {% endif %}
+            {% if business.web_payment_link_url %}
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-100 text-sky-900 border border-sky-300">{% include 'partials/icon.html' with name='link' class='w-3.5 h-3.5' %} {{ business.web_payment_link_label|default:'Pago Online Web' }}</span>
+            {% endif %}
+          </div>
+        </section>
+      {% endif %}
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-5 space-y-4">
       <!-- Ubicación y Navegación Universal -->
       <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
         <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Ubicación y Cómo Llegar</h2>
         <div class="text-sm text-slate-800 space-y-1">
           {% if business.address %}
-            <p class="font-bold">📍 {{ business.address }}, {{ business.commune }}</p>
+            <p class="font-bold inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='map-pin' class='w-4 h-4 text-sky-600' %} {{ business.address }}, {{ business.commune }}</p>
           {% else %}
-            <p class="font-bold">📍 {{ business.commune }}</p>
+            <p class="font-bold inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='map-pin' class='w-4 h-4 text-sky-600' %} {{ business.commune }}</p>
+          {% endif %}
+          {% if business.show_contact_phone and business.contact_phone %}
+            <p class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              {% include 'partials/icon.html' with name='phone' class='w-3.5 h-3.5 text-slate-500' %} Teléfono: <a href="tel:+{{ business.contact_phone }}" class="text-sky-700 hover:underline">+{{ business.contact_phone }}</a>
+            </p>
+          {% endif %}
+          {% if business.show_contact_email and business.contact_email %}
+            <p class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              {% include 'partials/icon.html' with name='mail' class='w-3.5 h-3.5 text-slate-500' %} Correo: <a href="mailto:{{ business.contact_email }}" class="text-sky-700 hover:underline">{{ business.contact_email }}</a>
+            </p>
           {% endif %}
           {% if business.location_reference %}
             <p class="text-xs text-slate-600">Referencia: {{ business.location_reference }}</p>
           {% endif %}
           {% if business.last_gps_update and business.operation_type.is_dynamic_gps %}
-            <p class="text-[11px] font-semibold text-cyan-700">
-              🛰️ Posición GPS actualizada: {{ business.last_gps_update|timesince }} atrás
+            <p class="text-[11px] font-semibold text-cyan-700 inline-flex items-center gap-1">
+              {% include 'partials/icon.html' with name='compass' class='w-3.5 h-3.5' %} Posición GPS actualizada: {{ business.last_gps_update|timesince }} atrás
             </p>
           {% endif %}
         </div>
@@ -123,117 +285,45 @@
             <a href="https://www.google.com/maps/search/?api=1&query={{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}"
                target="_blank" rel="noopener"
                onclick="sendMcTelemetry('click_map')"
-               class="flex-1 text-center py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
-              🗺️ Abrir en Google Maps
+               class="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+              {% include 'partials/icon.html' with name='map' class='w-3.5 h-3.5' %} Abrir en Google Maps
             </a>
             <a href="geo:{{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}?q={{ business.latitude|unlocalize }},{{ business.longitude|unlocalize }}({{ business.name|urlencode }})"
                onclick="sendMcTelemetry('click_map')"
-               class="flex-1 text-center py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold transition">
-              🧭 Waze / App Mapas
+               class="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold transition">
+              {% include 'partials/icon.html' with name='compass' class='w-3.5 h-3.5' %} Waze / App Mapas
             </a>
           </div>
         {% endif %}
       </section>
 
-      <!-- Modalidades de Atención y Medios de Pago -->
-      <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Atención y Medios de Pago</h2>
-        <div class="flex flex-wrap gap-1.5">
-          {% if business.accepts_dine_in %}
-            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">🪑 Consumo en Local</span>
-          {% endif %}
-          {% if business.accepts_pickup %}
-            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">🛍️ Retiro en Local</span>
-          {% endif %}
-          {% if business.accepts_delivery %}
-            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">🛵 Delivery Propio</span>
-          {% endif %}
-          {% if business.accepts_cash %}
-            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">💵 Efectivo</span>
-          {% endif %}
-          {% if business.accepts_transfer %}
-            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">🏦 Transferencia</span>
-          {% endif %}
-          {% if business.accepts_card %}
-            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">💳 Tarjeta</span>
-          {% endif %}
-        </div>
-        {% if business.uber_eats_url or business.pedidosya_url %}
-          <div class="flex flex-wrap gap-2 pt-1">
-            {% if business.uber_eats_url %}
-              <a href="{{ business.uber_eats_url }}" target="_blank" rel="noopener"
-                 class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">Pedir en Uber Eats</a>
-            {% endif %}
-            {% if business.pedidosya_url %}
-              <a href="{{ business.pedidosya_url }}" target="_blank" rel="noopener"
-                 class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white">Pedir en PedidosYa</a>
-            {% endif %}
-          </div>
-        {% endif %}
-      </section>
-
-      <!-- Promociones Activas -->
-      {% if active_promotions %}
-        <section class="bg-white border border-cyan-200 rounded-2xl p-4 shadow-sm space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-xs font-extrabold uppercase tracking-wider text-cyan-800">⚡ Promociones y Lotes Vigentes</h2>
-            <a href="{% url 'flash_deals_list' %}" class="text-[11px] font-extrabold text-amber-700 hover:underline">Ver todas →</a>
-          </div>
-          <div class="space-y-2.5">
-            {% for promo in active_promotions %}
-              <div class="p-3 rounded-xl bg-cyan-50/60 border border-cyan-200 flex items-center justify-between gap-3">
-                <div>
-                  <span class="text-[11px] font-bold text-cyan-800">{{ promo.get_promo_type_display }}</span>
-                  <h3 class="font-bold text-slate-900 text-sm">{{ promo.title }}</h3>
-                  {% if promo.description %}
-                    <p class="text-xs text-slate-600 mt-0.5">{{ promo.description }}</p>
+      <!-- Valoraciones en Google (si el comercio las vinculó) -->
+      {% if business.google_reviews_url or business.google_rating %}
+        <section class="bg-white border border-amber-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0 text-amber-500">
+              {% include 'partials/icon.html' with name='star' class='w-5 h-5' %}
+            </div>
+            <div class="min-w-0">
+              <p class="text-[10px] font-black uppercase tracking-wider text-amber-700">Valoraciones en Google</p>
+              {% if business.google_rating %}
+                <p class="text-sm font-black text-slate-900">
+                  {{ business.google_rating }} / 5.0
+                  {% if business.google_reviews_count > 0 %}
+                    <span class="text-xs font-semibold text-slate-500">({{ business.google_reviews_count }} reseñas)</span>
                   {% endif %}
-                  <p class="text-[11px] text-slate-500 mt-1">Válida hasta {{ promo.valid_until|date:"d/m/Y H:i" }} · Sujeta a stock</p>
-                </div>
-                {% if business.has_active_prices %}
-                  <div class="text-right shrink-0">
-                    <div class="text-base font-extrabold text-sky-600">${{ promo.promo_price }}</div>
-                    {% if promo.original_price > promo.promo_price %}
-                      <div class="text-xs text-slate-400 line-through">${{ promo.original_price }}</div>
-                    {% endif %}
-                  </div>
-                {% endif %}
-              </div>
-            {% endfor %}
+                </p>
+              {% else %}
+                <p class="text-xs font-bold text-slate-800">Conoce las opiniones reales de clientes en Google</p>
+              {% endif %}
+            </div>
           </div>
-        </section>
-      {% endif %}
-
-      <!-- Productos Destacados -->
-      {% if business.has_active_catalog and star_products %}
-        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Destacados de la Carta</h2>
-            <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}" class="text-xs font-bold text-sky-600 hover:underline">
-              Ver carta completa →
+          {% if business.google_reviews_url %}
+            <a href="{{ business.google_reviews_url }}" target="_blank" rel="noopener noreferrer"
+               class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shrink-0 transition">
+              Ver reseñas en Google ↗
             </a>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {% for prod in star_products %}
-              <div class="flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50">
-                <img src="{{ prod.image_url_or_default }}" alt="{{ prod.name }}"
-                     class="w-14 h-14 rounded-lg object-cover shrink-0 bg-white">
-                <div class="min-w-0 flex-1">
-                  <p class="font-bold text-slate-900 text-xs truncate">{{ prod.name }}</p>
-                  {% if business.has_active_prices %}
-                    {% if prod.active_promo %}
-                      <p class="text-xs font-extrabold text-sky-600 mt-0.5">
-                        ${{ prod.active_promo.promo_price }}
-                        <span class="text-[11px] text-slate-400 line-through font-normal">${{ prod.base_price }}</span>
-                      </p>
-                    {% else %}
-                      <p class="text-xs font-extrabold text-slate-800 mt-0.5">${{ prod.base_price }}</p>
-                    {% endif %}
-                  {% endif %}
-                </div>
-              </div>
-            {% endfor %}
-          </div>
+          {% endif %}
         </section>
       {% endif %}
 
@@ -255,48 +345,152 @@
           </div>
         </section>
       {% endif %}
+      </div>
 
+      <div class="lg:col-span-7 space-y-4">
+      <!-- Promociones Activas -->
+      {% if active_promotions %}
+        <section class="bg-white border border-cyan-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-cyan-800 inline-flex items-center gap-1">{% include 'partials/icon.html' with name='zap' class='w-3.5 h-3.5' %} Promociones y Lotes Vigentes</h2>
+            <a href="{% url 'flash_deals_list' %}?tienda={{ business.slug }}" class="text-[11px] font-extrabold text-amber-700 hover:underline">Ver todas →</a>
+          </div>
+          <div class="grid grid-cols-1 {% if active_promotions|length > 1 %}sm:grid-cols-2{% endif %} gap-3">
+            {% for promo in active_promotions %}
+              {% with promo_img=promo.image_url %}
+              <article class="group relative h-48 overflow-hidden rounded-2xl border border-slate-200 {% if not promo_img %}bg-slate-900{% endif %} text-white shadow-sm flex flex-col justify-between p-2.5">
+                {% if promo_img %}
+                  <img src="{{ promo_img }}" alt="{{ promo.title }}" class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                  <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent"></div>
+                {% endif %}
+
+                <div class="relative z-10 flex items-center justify-between gap-1.5">
+                  <span class="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 shadow-xs truncate">
+                    {{ promo.get_promo_type_display }}
+                  </span>
+                  {% if promo.discount_pct > 0 %}
+                    <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs shrink-0">
+                      -{{ promo.discount_pct }}%
+                    </span>
+                  {% endif %}
+                </div>
+
+                <div class="relative z-10 rounded-xl bg-slate-950/60 backdrop-blur-xs border border-white/15 px-2.5 py-2 space-y-1">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <h3 class="font-extrabold text-sm text-white leading-tight line-clamp-1">{{ promo.title }}</h3>
+                    {% if business.has_active_prices %}
+                      <div class="tabular-nums shrink-0 text-right">
+                        <span class="text-sm font-black text-emerald-300">${{ promo.promo_price }}</span>
+                        {% if promo.original_price > promo.promo_price %}
+                          <span class="text-[10px] text-slate-300 line-through ml-1">${{ promo.original_price }}</span>
+                        {% endif %}
+                      </div>
+                    {% endif %}
+                  </div>
+                  {% if promo.description %}
+                    <p class="text-[10px] text-slate-200 line-clamp-1">{{ promo.description }}</p>
+                  {% endif %}
+                  <div class="flex items-center justify-between gap-2 pt-0.5">
+                    <span class="text-[9px] text-slate-300 truncate inline-flex items-center gap-1">
+                      {% include 'partials/icon.html' with name='clock' class='w-3 h-3 text-amber-300' %}
+                      Hasta {{ promo.valid_until|date:"d/m H:i" }}
+                    </span>
+                    {% if business.has_active_catalog and promo.channel != 'local_only' %}
+                      <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}&add_promo={{ promo.id }}"
+                         class="h-7 px-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 inline-flex items-center justify-center text-[10px] font-extrabold transition shrink-0">
+                        Pedir →
+                      </a>
+                    {% endif %}
+                  </div>
+                </div>
+              </article>
+              {% endwith %}
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      <!-- Productos Destacados -->
+      {% if business.has_active_catalog and star_products %}
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Destacados de la Carta</h2>
+            <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}" class="text-xs font-bold text-sky-600 hover:underline">
+              Ver carta completa →
+            </a>
+          </div>
+          <div class="grid grid-cols-1 {% if star_products|length > 1 %}sm:grid-cols-2{% endif %} gap-2.5">
+            {% for prod in star_products %}
+              <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}#prod-{{ prod.id }}"
+                 class="group flex items-center gap-3 p-2.5 rounded-xl border border-slate-100 bg-slate-50 hover:border-sky-300 hover:bg-sky-50/50 transition">
+                <img src="{{ prod.image_url_or_default }}" alt="{{ prod.name }}"
+                     class="w-14 h-14 rounded-lg object-cover shrink-0 bg-white">
+                <div class="min-w-0 flex-1">
+                  <p class="font-bold text-slate-900 text-xs truncate group-hover:text-sky-700 transition">{{ prod.name }}</p>
+                  {% if business.has_active_prices %}
+                    {% if prod.active_promo %}
+                      <p class="text-xs font-extrabold text-sky-600 mt-0.5">
+                        ${{ prod.active_promo.promo_price }}
+                        <span class="text-[11px] text-slate-400 line-through font-normal">${{ prod.base_price }}</span>
+                      </p>
+                    {% else %}
+                      <p class="text-xs font-extrabold text-slate-800 mt-0.5">${{ prod.base_price }}</p>
+                    {% endif %}
+                  {% endif %}
+                </div>
+                {% if live_status.is_open and business.has_active_orders %}
+                  <span class="shrink-0 px-2.5 py-1 rounded-lg bg-sky-600 group-hover:bg-sky-700 text-white text-[10px] font-extrabold transition">
+                    Pedir →
+                  </span>
+                {% else %}
+                  <span class="shrink-0 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 group-hover:border-sky-300 group-hover:text-sky-700 text-[10px] font-bold transition">
+                    Ver →
+                  </span>
+                {% endif %}
+              </a>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      </div>
     </div>
   </main>
 
-  {% include 'partials/site_footer.html' with footer_extra_class='pb-36' %}
+  {% if show_ads %}
+    <!-- Publicidad Fija Inferior Unificada (oculta automáticamente en planes Sin Ads) -->
+    {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
+  {% endif %}
 
-  <!-- Publicidad Fija Inferior Rotativa cada 2 segundos (ubicada sobre la barra flotante) -->
-  {% include 'partials/rotating_ad_banner.html' with ad_bottom_class='bottom-16' %}
-
-  <!-- Barra Flotante Persistente Inferior -->
-  <div class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 shadow-lg">
-    <div class="max-w-2xl mx-auto flex items-center gap-2">
-      {% if business.has_active_catalog %}
-        <a href="{% url 'public_menu' business.slug %}?src={{ traffic_source }}"
-           class="flex-1 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs sm:text-sm text-center shadow-sm transition">
-          📋 Ver Carta / Catálogo Digital
-        </a>
-      {% else %}
-        <a href="{% url 'explore_directory' %}"
-           class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm text-center shadow-sm transition">
-          🧭 Explorar otros locales
-        </a>
-      {% endif %}
-      <a href="{% url 'explore_directory' %}"
-         class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shrink-0">
-        ← Directorio
-      </a>
-    </div>
-  </div>
+  {% include 'partials/site_footer.html' %}
 
   <script src="{% static 'js/semaforo.js' %}"></script>
   <script>
-    function sendMcTelemetry(eventType) {
-      const payload = JSON.stringify({
-        event_type: eventType,
-        source: '{{ traffic_source|escapejs }}'
-      });
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon('/api/telemetry/{{ business.id }}/', payload);
-      } else {
-        fetch('/api/telemetry/{{ business.id }}/', { method: 'POST', body: payload, keepalive: true }).catch(() => {});
+    (function () {
+      const stickyCta = document.getElementById('profile-sticky-cta');
+      if (stickyCta) {
+        const toggleStickyCta = () => {
+          const show = window.scrollY > 280;
+          stickyCta.classList.toggle('hidden', !show);
+          stickyCta.classList.toggle('flex', show);
+        };
+        window.addEventListener('scroll', toggleStickyCta, { passive: true });
+        toggleStickyCta();
       }
+    })();
+    function sendMcTelemetry(eventType) {
+      fetch('/api/telemetry/{{ business.id }}/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': '{{ csrf_token }}'
+        },
+        body: JSON.stringify({
+          event_type: eventType,
+          source: '{{ traffic_source|escapejs }}'
+        }),
+        keepalive: true
+      }).catch(() => {});
     }
     document.addEventListener('DOMContentLoaded', () => {
       const src = '{{ traffic_source|escapejs }}';

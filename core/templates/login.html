@@ -4,11 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ingresar al Panel · {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Ingresar al Panel · {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-4 gap-5">
+<body class="bg-slate-900 text-white min-h-dvh flex flex-col">
+  <main class="flex-1 w-full flex flex-col items-center justify-center p-3 sm:p-4 gap-3.5">
   <div class="w-full max-w-md flex items-center justify-between">
     <div class="text-white [&_a]:text-white [&_span]:text-white">
       {% include 'partials/site_brand.html' %}
@@ -18,12 +18,22 @@
     </a>
   </div>
 
-  <div class="w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-5">
-    <div class="text-center space-y-1">
-      <h1 class="text-2xl font-black text-slate-900">
-        {{ platform_settings.site_name|default:'Market City App' }}
-      </h1>
-      <p class="text-xs text-slate-500">Acceso para Locatarios, Garzones y Administración</p>
+  <div class="w-full max-w-md bg-white text-slate-900 rounded-3xl p-5 shadow-2xl space-y-4">
+    <div class="text-center space-y-1.5">
+      {% if platform_settings and platform_settings.logo_url %}
+        <img src="{{ platform_settings.logo_url }}" alt="{{ platform_settings.site_name|default:'MarketCity' }}"
+             class="w-14 h-14 rounded-2xl object-contain border border-slate-200 mx-auto shadow-sm bg-slate-50 p-1">
+      {% else %}
+        <div class="w-14 h-14 rounded-2xl bg-cyan-500 text-slate-950 flex items-center justify-center font-black text-xl mx-auto shadow-sm">
+          {{ platform_settings.site_name|slice:":1"|default:"M" }}
+        </div>
+      {% endif %}
+      <div>
+        <h1 class="text-2xl font-black text-slate-900">
+          {{ platform_settings.site_name|default:'MarketCity' }}
+        </h1>
+        <p class="text-xs text-slate-500">Acceso para Locatarios, Garzones y Administración</p>
+      </div>
     </div>
 
     {% if messages %}
@@ -39,7 +49,7 @@
     {% if pending_verification %}
       <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 space-y-3">
         <div class="space-y-1">
-          <h2 class="text-sm font-black text-sky-950">📧 Verificación de Turno por Correo</h2>
+          <h2 class="text-sm font-black text-sky-950 inline-flex items-center gap-1.5">{% include 'partials/icon.html' with name='mail' class='w-4 h-4 text-sky-700' %} Verificación de Turno por Correo</h2>
           <p class="text-xs text-sky-900">
             Enviamos un código de 6 dígitos y un enlace directo a <strong>{{ masked_email }}</strong>.
             Puedes ingresar el código aquí o abrir el enlace desde tu correo (válido durante todo tu turno hasta que cierres sesión).
@@ -74,7 +84,12 @@
                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:border-sky-600">
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold text-slate-700">Contraseña</label>
+            <a href="{% url 'client_password_reset' %}" class="text-[11px] font-bold text-sky-700 hover:underline">
+              ¿Olvidaste tu contraseña?
+            </a>
+          </div>
           <input type="password" name="password" required
                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:border-sky-600">
         </div>
@@ -85,9 +100,11 @@
     {% endif %}
 
     <div class="pt-3 border-t border-slate-100 text-center text-xs text-slate-600">
-      ¿Aún no tienes tu local en {{ platform_settings.site_name|default:'Market City App' }}?
+      ¿Aún no tienes tu local en {{ platform_settings.site_name|default:'MarketCity' }}?
       <a href="{% url 'register_business' %}" class="font-extrabold text-sky-700 hover:underline">Solicita el pre-registro gratis</a>
     </div>
   </div>
+  </main>
+  {% include 'partials/site_footer.html' %}
 </body>
 </html>

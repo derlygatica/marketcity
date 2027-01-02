@@ -4,138 +4,248 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ofertas Flash y Rescate | {{ platform_settings.site_name|default:'Market City App' }}</title>
+  <title>Ofertas Flash y Rescate | {{ platform_settings.site_name|default:'MarketCity' }}</title>
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}">
-  <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-dvh flex flex-col overflow-x-clip">
-  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
-    {% include 'partials/session_bar.html' with bar_max_width='max-w-5xl' %}
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-      <a href="{% url 'explore_directory' %}" class="inline-flex items-center gap-1.5 text-xs font-extrabold text-cyan-400 hover:text-white shrink-0">
-        <span>←</span>
-        <span>Volver al Directorio</span>
-      </a>
-      {% include 'partials/site_brand.html' %}
-    </div>
-  </header>
+  {% include 'partials/session_bar.html' %}
+  {% include 'partials/site_header.html' with active_nav='ofertas' %}
 
-  <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-5 pb-8 space-y-5">
-    <section class="bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-3xl p-5 shadow-sm">
-      <span class="inline-block text-[10px] font-black uppercase tracking-wider bg-slate-900/25 px-2.5 py-0.5 rounded-full">
-        ⚡ Vitrina de Oportunidades en Vivo
-      </span>
-      <h1 class="text-2xl font-black mt-1.5">Todas las Ofertas Flash Disponibles</h1>
-      <p class="text-xs text-amber-50 mt-1">
-        Promociones activas, horas valle y lotes de rescate de comercios locales. Disponibilidad sujeta a stock.
-      </p>
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 pt-4 pb-8 space-y-4">
+    <!-- Encabezado compacto + Publicidad Superior Patrocinada (distinta a la barra inferior) -->
+    <section class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div>
+        <span class="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-sky-700">
+          {% include 'partials/icon.html' with name='zap' class='w-3.5 h-3.5 text-amber-500' %} Oportunidades en Vivo
+        </span>
+        <h1 class="text-xl sm:text-2xl font-black text-slate-900 leading-tight">
+          {% if filtered_business %}Ofertas de {{ filtered_business.name }}{% else %}Ofertas Flash y Rescates{% endif %}
+        </h1>
+        <p class="text-xs text-slate-500">
+          {% if filtered_business %}
+            Mostrando promociones vigentes de este comercio ·
+            <a href="{% url 'flash_deals_list' %}" class="text-sky-700 font-bold hover:underline">Ver todo el directorio</a>
+          {% else %}
+            Promociones activas y lotes de cierre en comercios locales.
+          {% endif %}
+        </p>
+      </div>
+
+      {% if ad_banners %}
+        {% with top_ad=ad_banners.0 %}
+          <a href="{% url 'ad_click_redirect' top_ad.id %}" target="_blank" rel="noopener"
+             class="md:max-w-md w-full bg-slate-900 hover:bg-slate-800 text-white rounded-2xl p-3 border border-slate-800 shadow-sm flex items-center justify-between gap-3 transition">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              {% if top_ad.image %}
+                <img src="{{ top_ad.image.url }}" alt="{{ top_ad.title }}" class="w-11 h-11 rounded-xl object-cover border border-slate-700 shrink-0 bg-slate-800">
+              {% else %}
+                <div class="w-11 h-11 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                  {% include 'partials/icon.html' with name='zap' class='w-5 h-5' %}
+                </div>
+              {% endif %}
+              <div class="min-w-0 flex-1">
+                <span class="text-[9px] font-extrabold uppercase tracking-wider text-cyan-400 block">Patrocinado Destacado</span>
+                <p class="text-xs font-extrabold text-white truncate">{{ top_ad.title }}</p>
+                {% if top_ad.subtitle %}
+                  <p class="text-[11px] text-slate-300 truncate">{{ top_ad.subtitle }}</p>
+                {% endif %}
+              </div>
+            </div>
+            <span class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-extrabold shrink-0">
+              {{ top_ad.cta_text }} ↗
+            </span>
+          </a>
+        {% endwith %}
+      {% endif %}
     </section>
 
-    <!-- Buscador y Filtro por Canal -->
-    <form method="get" action="{% url 'flash_deals_list' %}" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm flex flex-col sm:flex-row gap-2.5">
-      <input type="text" name="q" value="{{ q }}" placeholder="Buscar oferta, producto o comercio..."
-             class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold focus:bg-white focus:outline-none focus:border-sky-600">
-      <select name="canal" onchange="this.form.submit()" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
-        <option value="all" {% if channel_filter == 'all' %}selected{% endif %}>Todos los canales</option>
-        <option value="local_only" {% if channel_filter == 'local_only' %}selected{% endif %}>Exclusiva en Local</option>
-        <option value="web_only" {% if channel_filter == 'web_only' %}selected{% endif %}>Solo Web</option>
-        <option value="marketcity_only" {% if channel_filter == 'marketcity_only' %}selected{% endif %}>Exclusiva {{ platform_settings.site_name|default:'Market City App' }}</option>
-      </select>
-      <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
-        Filtrar
-      </button>
+    <!-- Ubicación, Radio en KM y Buscador (misma lógica que Explorar) -->
+    <form id="flash-filter-form" method="get" action="{% url 'flash_deals_list' %}" class="space-y-2.5">
+      {% if filtered_business %}<input type="hidden" name="tienda" value="{{ filtered_business.slug }}">{% endif %}
+      <input type="hidden" name="lat" id="flash-lat" value="{{ user_lat }}">
+      <input type="hidden" name="lng" id="flash-lng" value="{{ user_lng }}">
+      <input type="hidden" name="radius" id="flash-radius" value="{{ radius_km }}">
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-stretch divide-y md:divide-y-0 md:divide-x divide-slate-200">
+        <div class="flex-1 flex items-center justify-between gap-2 text-[11px] text-slate-600 px-3 py-1.5 min-w-0">
+          <div class="flex items-start gap-2 min-w-0 flex-1">
+            <span class="shrink-0 text-sky-600 mt-0.5">{% include 'partials/icon.html' with name='map-pin' class='w-3.5 h-3.5' %}</span>
+            <div class="min-w-0 leading-tight">
+              {% if selected_commune %}
+                <span class="block text-[9px] uppercase tracking-wide text-slate-500 font-bold">Ciudad seleccionada</span>
+                <strong class="block text-[11px] font-bold text-slate-900 truncate">{{ selected_commune }}</strong>
+              {% elif selected_region %}
+                <span class="block text-[9px] uppercase tracking-wide text-slate-500 font-bold">Explorando región</span>
+                <strong class="block text-[11px] font-bold text-slate-900 truncate">{{ selected_region }}</strong>
+              {% elif has_gps %}
+                <span class="block text-[9px] uppercase tracking-wide text-slate-500 font-bold">Tu ubicación GPS</span>
+                <strong id="flash-gps-label" class="block text-[11px] font-bold text-emerald-700 truncate">Ubicación detectada</strong>
+              {% else %}
+                <span class="block text-[9px] uppercase tracking-wide text-slate-500 font-bold">Tu ubicación</span>
+                <strong class="block text-[11px] font-bold text-slate-700">Sin ubicación (elige ciudad o GPS)</strong>
+              {% endif %}
+            </div>
+          </div>
+          <button type="button" onclick="toggleFlashLocationPanel()"
+                  class="h-8 text-[11px] text-sky-700 hover:text-sky-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2.5 rounded-lg font-bold shrink-0 transition">
+            Cambiar
+          </button>
+        </div>
+
+        <div class="px-3 py-1.5 flex items-center gap-2.5 md:w-72 shrink-0">
+          <div class="flex-1">
+            <div class="flex items-center justify-between text-[10px] font-bold text-slate-700 mb-1">
+              <span>Radio de búsqueda</span>
+              <span id="flash-radius-label" class="text-sky-700 tabular-nums">
+                {% if selected_commune %}Toda la ciudad{% elif radius_km == 'all' %}Sin límite{% else %}Hasta {{ radius_slider_val }} km{% endif %}
+              </span>
+            </div>
+            <input type="range" id="flash-radius-slider" min="1" max="51" step="1" value="{{ radius_slider_val }}"
+                   oninput="updateFlashRadiusLabel(this.value)"
+                   onchange="applyFlashRadiusSlider(this.value)"
+                   class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600">
+          </div>
+        </div>
+      </div>
+
+      <div id="flash-location-panel" class="{% if not selected_region or selected_commune %}hidden {% endif %}bg-white border border-slate-200 rounded-xl p-3 space-y-2 shadow-xs">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-[11px] font-bold text-slate-700">Elige tu región y ciudad o usa GPS:</p>
+          <button type="button" onclick="toggleFlashLocationPanel(false)" class="text-slate-400 hover:text-slate-700 p-1" aria-label="Cerrar">
+            {% include 'partials/icon.html' with name='x' class='w-3.5 h-3.5' %}
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <select name="region" id="flash-select-region" onchange="onFlashRegionChange()"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+            <option value="">Todas las regiones</option>
+            {% for reg in regions_list %}
+              <option value="{{ reg }}" {% if selected_region == reg %}selected{% endif %}>{{ reg }}</option>
+            {% endfor %}
+          </select>
+          <select name="commune" id="flash-select-commune" onchange="onFlashCommuneChange()"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+            <option value="">Todas las ciudades</option>
+            {% for com in available_communes %}
+              <option value="{{ com }}" {% if selected_commune == com %}selected{% endif %}>{{ com }}</option>
+            {% endfor %}
+          </select>
+          <button type="button" onclick="activateFlashGps(true)"
+                  class="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition">
+            {% include 'partials/icon.html' with name='map-pin' class='w-3.5 h-3.5' %}
+            <span>Usar mi ubicación GPS</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-2 shadow-xs flex flex-col sm:flex-row gap-2">
+        <div class="relative flex-1 min-w-0">
+          <input type="text" name="q" value="{{ q }}" placeholder="¿Qué oferta buscas? (sushi, café, kuchen, completo...)"
+                 class="w-full rounded-xl bg-slate-50 pl-3 pr-7 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:bg-white focus:ring-1 focus:ring-sky-500">
+          {% if q %}
+            <a href="{% url 'flash_deals_list' %}?radius={{ radius_km }}{% if user_lat and user_lng %}&lat={{ user_lat }}&lng={{ user_lng }}{% endif %}{% if selected_region %}&region={{ selected_region|urlencode }}{% endif %}{% if selected_commune %}&commune={{ selected_commune|urlencode }}{% endif %}"
+               class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600">
+              {% include 'partials/icon.html' with name='x' class='w-3.5 h-3.5' %}
+            </a>
+          {% endif %}
+        </div>
+        <select name="canal" onchange="this.form.submit()" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+          <option value="all" {% if channel_filter == 'all' %}selected{% endif %}>Todos los canales</option>
+          <option value="local_only" {% if channel_filter == 'local_only' %}selected{% endif %}>Exclusiva en Local</option>
+          <option value="web_only" {% if channel_filter == 'web_only' %}selected{% endif %}>Solo Web</option>
+          <option value="marketcity_only" {% if channel_filter == 'marketcity_only' %}selected{% endif %}>Exclusiva {{ platform_settings.site_name|default:'MarketCity' }}</option>
+        </select>
+        <button type="submit" class="inline-flex items-center justify-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-xs shrink-0 transition">
+          {% include 'partials/icon.html' with name='search' class='w-3.5 h-3.5' %}
+          <span>Buscar</span>
+        </button>
+      </div>
     </form>
 
     <!-- Listado Completo de Ofertas Flash -->
     <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {% for promo in promotions %}
-        <article class="bg-white border-2 border-amber-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between space-y-3">
-          <div class="space-y-2">
-            <div class="flex items-center justify-between gap-1.5 flex-wrap">
-              <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-sky-100 text-sky-800">
+        {% with promo_img=promo.image_url %}
+        <article class="group relative h-52 overflow-hidden rounded-2xl border border-slate-200 {% if not promo_img %}bg-slate-900{% endif %} text-white shadow-sm flex flex-col justify-between p-2.5">
+          {% if promo_img %}
+            <img src="{{ promo_img }}" alt="{{ promo.title }}" class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+            <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent"></div>
+          {% endif %}
+
+          <div class="relative z-10 flex items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 shadow-xs truncate">
                 {{ promo.get_promo_type_display }}
               </span>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+              <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-900/80 text-white truncate">
                 {{ promo.get_channel_display }}
               </span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              {% if promo.is_sponsored_active %}
+                <span class="text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 shadow-xs">
+                  ★ Destacada
+                </span>
+              {% endif %}
               {% if promo.discount_pct > 0 %}
-                <span class="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500 text-white shadow-xs shrink-0">
                   -{{ promo.discount_pct }}%
                 </span>
               {% endif %}
             </div>
+          </div>
 
-            <h2 class="font-black text-base text-slate-900 leading-snug">{{ promo.title }}</h2>
+          <div class="relative z-10 rounded-xl bg-slate-950/60 backdrop-blur-xs border border-white/15 px-2.5 py-2 space-y-1">
+            <div class="flex items-baseline justify-between gap-2">
+              <h2 class="font-extrabold text-sm text-white leading-tight line-clamp-1">{{ promo.title }}</h2>
+              {% if promo.business.has_active_prices %}
+                <div class="tabular-nums shrink-0 text-right">
+                  <span class="text-sm font-black text-emerald-300">${{ promo.promo_price }}</span>
+                  {% if promo.original_price > promo.promo_price %}
+                    <span class="text-[10px] text-slate-300 line-through ml-1">${{ promo.original_price }}</span>
+                  {% endif %}
+                </div>
+              {% else %}
+                <span class="text-[10px] font-bold text-emerald-300 shrink-0">Consultar</span>
+              {% endif %}
+            </div>
 
-            <a href="{% url 'business_profile' promo.business.slug %}?src=web" class="flex items-center gap-2 text-xs font-bold text-sky-700 hover:underline">
-              <img src="{{ promo.business.logo_url_or_default }}" alt="{{ promo.business.name }}" class="w-6 h-6 rounded-lg object-cover border border-slate-200">
+            <a href="{% url 'business_profile' promo.business.slug %}?src=web" class="flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300 hover:underline">
+              <img src="{{ promo.business.logo_url_or_default }}" alt="{{ promo.business.name }}" class="w-4 h-4 rounded object-cover border border-white/30 bg-white shrink-0">
               <span class="truncate">{{ promo.business.name }} · {{ promo.business.commune }}</span>
             </a>
 
             {% if promo.description %}
-              <p class="text-xs text-slate-600">{{ promo.description }}</p>
+              <p class="text-[10px] text-slate-200 line-clamp-1">{{ promo.description }}</p>
             {% endif %}
 
-            {% if promo.items.all %}
-              <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-2 text-[11px] text-amber-950">
-                <span class="font-extrabold">Incluye:</span>
-                {% for it in promo.items.all %}
-                  <span>{{ it.quantity }}x {{ it.product.name }}{% if not forloop.last %}, {% endif %}</span>
-                {% endfor %}
-              </div>
-            {% endif %}
-
-            <div class="text-[11px] text-slate-600 space-y-0.5 pt-1">
-              <p class="font-bold text-amber-900">
-                ⏳ Válida hasta: {{ promo.valid_until|date:"d/m/Y H:i" }} hrs
-              </p>
-              <p class="text-slate-500">
-                📦 Disponibilidad sujeta a stock{% if promo.stock_limit %} ({{ promo.stock_limit }} cupos){% endif %}
-              </p>
-            </div>
-          </div>
-
-          <div class="pt-3 border-t border-slate-100 space-y-2.5">
-            <div class="flex items-baseline justify-between">
-              {% if promo.business.has_active_prices %}
-                <div>
-                  <span class="text-lg font-black text-emerald-700">${{ promo.promo_price }}</span>
-                  {% if promo.original_price > promo.promo_price %}
-                    <span class="text-xs text-slate-400 line-through ml-1.5">${{ promo.original_price }}</span>
-                  {% endif %}
-                </div>
-              {% else %}
-                <span class="text-xs font-extrabold text-emerald-700">Consultar valor en el local</span>
-              {% endif %}
-            </div>
-
-            <!-- Conversión Directa: Pedir en Carta / WhatsApp o Ver Perfil -->
-            <div class="grid grid-cols-2 gap-2">
-              {% if promo.business.has_active_catalog and promo.channel != 'local_only' %}
-                <a href="{% url 'public_menu' promo.business.slug %}?src=web&add_promo={{ promo.id }}"
-                   class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-center text-xs font-extrabold shadow-sm">
-                  🛒 Hacer Pedido
-                </a>
-              {% elif promo.business.phone_whatsapp %}
-                <a href="https://wa.me/{{ promo.business.phone_whatsapp }}?text=Hola%20{{ promo.business.name|urlencode }}%2C%20vi%20la%20oferta%20%C2%AB{{ promo.title|urlencode }}%C2%BB%20en%20{{ platform_settings.site_name|default:'Market City App'|urlencode }}%20y%20quiero%20consultar%20stock."
-                   target="_blank" rel="noopener"
-                   class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-center text-xs font-extrabold shadow-sm">
-                  💬 Pedir / Contactar
-                </a>
-              {% else %}
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <span class="text-[9px] text-slate-300 truncate inline-flex items-center gap-1">
+                {% if promo.distance_label %}{% include 'partials/icon.html' with name='map-pin' class='w-3 h-3 text-cyan-300' %} {{ promo.distance_label }} · {% else %}{% include 'partials/icon.html' with name='clock' class='w-3 h-3 text-amber-300' %}{% endif %}
+                Hasta {{ promo.valid_until|date:"d/m H:i" }}{% if promo.stock_limit %} · {{ promo.stock_limit }} cupos{% endif %}
+              </span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                {% if promo.business.has_active_catalog and promo.channel != 'local_only' %}
+                  <a href="{% url 'public_menu' promo.business.slug %}?src=web&add_promo={{ promo.id }}"
+                     class="h-7 px-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 inline-flex items-center justify-center gap-1 text-[10px] font-extrabold transition">
+                    {% include 'partials/icon.html' with name='cart' class='w-3 h-3' %} Pedir
+                  </a>
+                {% elif promo.business.phone_whatsapp %}
+                  <a href="https://wa.me/{{ promo.business.phone_whatsapp }}?text=Hola%20{{ promo.business.name|urlencode }}%2C%20vi%20la%20oferta%20%C2%AB{{ promo.title|urlencode }}%C2%BB%20en%20{{ platform_settings.site_name|default:'MarketCity'|urlencode }}%20y%20quiero%20consultar%20stock."
+                     target="_blank" rel="noopener"
+                     class="h-7 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center justify-center gap-1 text-[10px] font-extrabold transition">
+                    {% include 'partials/icon.html' with name='message' class='w-3 h-3' %} WA
+                  </a>
+                {% endif %}
                 <a href="{% url 'business_profile' promo.business.slug %}?src=web"
-                   class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-center text-xs font-extrabold shadow-sm">
-                  🏪 Ver Ficha
+                   class="h-7 px-2.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white inline-flex items-center justify-center text-[10px] font-bold transition">
+                  Local
                 </a>
-              {% endif %}
-
-              <a href="{% url 'business_profile' promo.business.slug %}?src=web"
-                 class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-center text-xs font-bold">
-                Ver Local →
-              </a>
+              </div>
             </div>
           </div>
         </article>
+        {% endwith %}
       {% empty %}
         <div class="md:col-span-3 bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center">
           <p class="text-base font-extrabold text-slate-800">No hay ofertas flash activas con este filtro</p>
@@ -149,14 +259,16 @@
 
   </main>
 
-  {% include 'partials/site_footer.html' with footer_extra_class='pb-24' %}
+  {% include 'partials/rotating_ad_banner.html' with ad_mode='docked' %}
+
+  {% include 'partials/site_footer.html' %}
 
   <!-- Barra Fija Publicitaria Dual (50% / 50% Horizontal) si existe -->
   {% if dual_banners %}
     <div class="fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-slate-800 p-2">
       <div class="max-w-5xl mx-auto grid grid-cols-2 gap-2">
         {% for b in dual_banners %}
-          <a href="{{ b.target_url }}" target="_blank" rel="noopener"
+          <a href="{% url 'ad_click_redirect' b.id %}" target="_blank" rel="noopener"
              class="bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-white min-w-0">
             <div class="min-w-0">
               <span class="text-[9px] font-extrabold uppercase text-cyan-400 block">Espacio Patrocinado</span>
@@ -168,5 +280,87 @@
       </div>
     </div>
   {% endif %}
+
+  <script>
+    const FLASH_COMMUNES_BY_REGION = {{ communes_by_region_json|default:'{}'|safe }};
+    const FLASH_HAS_GPS = {{ has_gps|yesno:"true,false" }};
+    const FLASH_HAS_TERRITORY = {{ has_manual_territory|yesno:"true,false" }};
+    const flashForm = document.getElementById('flash-filter-form');
+
+    function toggleFlashLocationPanel(forceState) {
+      const panel = document.getElementById('flash-location-panel');
+      if (!panel) return;
+      panel.classList.toggle('hidden', typeof forceState === 'boolean' ? !forceState : !panel.classList.contains('hidden'));
+    }
+
+    function updateFlashRadiusLabel(val) {
+      const lbl = document.getElementById('flash-radius-label');
+      if (lbl) lbl.textContent = (parseInt(val, 10) > 50) ? 'Sin límite' : `Hasta ${val} km`;
+    }
+
+    function applyFlashRadiusSlider(val) {
+      document.getElementById('flash-radius').value = (parseInt(val, 10) > 50) ? 'all' : String(val);
+      flashForm.submit();
+    }
+
+    function onFlashRegionChange() {
+      const reg = document.getElementById('flash-select-region').value;
+      const comSel = document.getElementById('flash-select-commune');
+      comSel.innerHTML = '<option value="">Todas las ciudades</option>';
+      const list = reg ? (FLASH_COMMUNES_BY_REGION[reg] || []) : Object.values(FLASH_COMMUNES_BY_REGION).flat().sort();
+      list.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        comSel.appendChild(opt);
+      });
+      document.getElementById('flash-lat').value = '';
+      document.getElementById('flash-lng').value = '';
+      flashForm.submit();
+    }
+
+    function onFlashCommuneChange() {
+      document.getElementById('flash-lat').value = '';
+      document.getElementById('flash-lng').value = '';
+      flashForm.submit();
+    }
+
+    function activateFlashGps(force) {
+      if (!navigator.geolocation) {
+        toggleFlashLocationPanel(true);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById('flash-lat').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('flash-lng').value = pos.coords.longitude.toFixed(6);
+          document.getElementById('flash-select-region').value = '';
+          document.getElementById('flash-select-commune').value = '';
+          if (document.getElementById('flash-radius').value === 'all') {
+            document.getElementById('flash-radius').value = '10';
+          }
+          flashForm.submit();
+        },
+        () => {
+          if (force) toggleFlashLocationPanel(true);
+        },
+        { enableHighAccuracy: false, timeout: 7000, maximumAge: 180000 }
+      );
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!FLASH_HAS_GPS && !FLASH_HAS_TERRITORY) {
+        activateFlashGps(false);
+      } else if (FLASH_HAS_GPS) {
+        const lbl = document.getElementById('flash-gps-label');
+        if (lbl) {
+          fetch(`/api/geocode/reverse/?lat={{ user_lat|urlencode }}&lng={{ user_lng|urlencode }}`)
+            .then((r) => r.json())
+            .then((d) => { if (d && (d.label || d.short_label)) lbl.textContent = d.label || d.short_label; })
+            .catch(() => {});
+        }
+      }
+    });
+  </script>
 </body>
 </html>
